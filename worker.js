@@ -1,0 +1,205 @@
+import SCHEMA from "./schema.sql";
+
+const PF = "https://api.printify.com/v1";
+const BP = [1159, 937, 555];
+const EUC = "DE FR GB NL AT CH BE IT ES PL SE DK IE CZ PT LU".split(" ");
+const PROV = ["DE", "NL", "CZ", "LV", "GB"];
+const L = ["de", "en", "fr"];
+const ROOMS = {
+  salon: "museum-grade grand European salon painting, rich oil texture",
+  abstract: "thick impasto abstract expressionism, avant-garde",
+  neoclassic: "contemporary surrealism with neo-classical European aesthetics",
+};
+
+const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "content-type": "application/json" } });
+
+// Auto-init D1 (schema.sql is bundled as text)
+let ready;
+const init = (env) => (ready ??= env.DB.batch(SCHEMA.split(";").map((s) => s.trim()).filter(Boolean).map((s) => env.DB.prepare(s))));
+
+async function pf(env, path, o = {}) {
+  const r = await fetch(PF + path, { ...o, headers: { Authorization: `Bearer ${env.PRINTIFY_API_KEY}`, "User-Agent": "AxtoDigitalGlobal", "Content-Type": "application/json" } });
+  if (!r.ok) throw new Error(`Printify ${r.status} ${(await r.text()).slice(0, 200)}`);
+  return r.json();
+}
+
+async function cached(key, ttl, fn) {
+  const c = caches.default, k = new Request("https://rubiy.de/__c/" + encodeURIComponent(key));
+  const hit = await c.match(k);
+  if (hit) return hit.json();
+  const d = await fn();
+  await c.put(k, new Response(JSON.stringify(d), { headers: { "cache-control": `max-age=${ttl}` } }));
+  return d;
+}
+
+const shopId = (env) => cached("shop", 86400, async () => {
+  const s = await pf(env, "/shops.json");
+  return (s.find((x) => x.title === "AXTO DIGITAL GLOBAL") || s[0]).id;
+});
+
+// Blueprint + European provider (auto) + real variants, cached 6h
+const catalog = (env, bp) => cached("cat" + bp, 21600, async () => {
+  const list = await pf(env, `/catalog/blueprints/${bp}/print_providers.json`);
+  const det = await Promise.all(list.slice(0, 15).map((p) => (p.location ? p : pf(env, `/catalog/print_providers/${p.id}.json`).catch(() => p))));
+  const eu = PROV.map((c) => det.find((p) => p.location?.country === c)).find(Boolean) || det.find((p) => /choice/i.test(p.title)) || list[0];
+  const [b, v] = await Promise.all([pf(env, `/catalog/blueprints/${bp}.json`), pf(env, `/catalog/blueprints/${bp}/print_providers/${eu.id}/variants.json`)]);
+  return {
+    pid: eu.id, title: b.title, desc: (b.description || "").replace(/<[^>]+>/g, " ").slice(0, 500),
+    variants: v.variants.map((x) => ({ id: x.id, title: x.title, cost: x.cost ?? x.price, pos: x.placeholders?.[0]?.position || "front" })),
+  };
+});
+
+// Price = ((cost*4 + shipping) + 0.35) / (1 - 0.044), never guessed: errors if Printify gives no cost/shipping
+async function quote(env, bp, vid, country) {
+  const c = await catalog(env, bp), v = c.variants.find((x) => x.id === vid);
+  if (!v || !(v.cost > 0)) throw new Error("Variant or cost unavailable from Printify");
+  const shop = await shopId(env);
+  const sh = await cached(`ship${bp}-${vid}-${country}`, 21600, () =>
+    pf(env, `/shops/${shop}/orders/shipping.json`, { method: "POST", body: JSON.stringify({ line_items: [{ print_provider_id: c.pid, blueprint_id: bp, variant_id: vid, quantity: 1 }], address_to: { country } }) }));
+  const ship = (sh.standard ?? sh.economy) / 100;
+  if (!(ship >= 0)) throw new Error("Shipping rate unavailable");
+  const art = (v.cost * 4) / 100; // cost treated as EUR cents per spec; add FX here if billed in USD
+  const total = Math.ceil(((art + ship + 0.35) / (1 - 0.044)) * 100) / 100;
+  return { pid: c.pid, variant: v, art, ship, fee: +(total - art - ship).toFixed(2), total };
+}
+
+const PPU = (env) => env.PAYPAL_API || "https://api-m.paypal.com";
+async function pp(env, path, body) {
+  const t = await fetch(PPU(env) + "/v1/oauth2/token", { method: "POST", headers: { Authorization: "Basic " + btoa(`${env.PAYPAL_CLIENT_ID}:${env.PAYPAL_SECRET}`), "Content-Type": "application/x-www-form-urlencoded" }, body: "grant_type=client_credentials" }).then((r) => r.json());
+  const r = await fetch(PPU(env) + path, { method: body ? "POST" : "GET", headers: { Authorization: "Bearer " + t.access_token, "Content-Type": "application/json" }, body: body && JSON.stringify(body) });
+  return r.json();
+}
+
+async function webhookId(env) {
+  const row = await env.DB.prepare("SELECT v FROM settings WHERE k='pp_wh'").first();
+  if (row) return row.v;
+  const url = env.SITE_URL + "/api/paypal-webhook";
+  const list = (await pp(env, "/v1/notifications/webhooks")).webhooks || [];
+  const wh = list.find((w) => w.url === url) || (await pp(env, "/v1/notifications/webhooks", { url, event_types: [{ name: "PAYMENT.CAPTURE.COMPLETED" }] }));
+  if (!wh.id) throw new Error("PayPal webhook setup failed");
+  await env.DB.prepare("INSERT OR REPLACE INTO settings VALUES ('pp_wh', ?)").bind(wh.id).run();
+  return wh.id;
+}
+
+// Autonomous curator: Llama (3-language JSON) + Flux -> R2 + D1
+async function paint(env, seed) {
+  await init(env);
+  if (seed) {
+    const lock = await env.DB.prepare("INSERT OR IGNORE INTO settings VALUES ('seed', ?)").bind(String(Date.now())).run();
+    if (!lock.meta.changes) return;
+  }
+  const room = Object.keys(ROOMS)[new Date().getUTCDate() % 3];
+  const sys = 'You are a Berlin/Paris gallery curator. Reply with ONLY valid JSON: {"prompt":"English image prompt, no text, no faces","de":{"title":"","story":"curatorial narrative and philosophy, 60-90 words","place":"interior placement advice, 25 words"},"en":{...},"fr":{...}}. Write de/en/fr natively in elevated gallery language.';
+  const out = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+    messages: [{ role: "system", content: sys }, { role: "user", content: `Invent one new unique artwork. Style: ${ROOMS[room]}. Seed ${Date.now()}` }],
+    max_tokens: 1500,
+  });
+  const j = typeof out.response === "string" ? JSON.parse(out.response.match(/\{[\s\S]*\}/)[0]) : out.response;
+  const img = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: `${j.prompt}, fine art, highly detailed`.slice(0, 2000), steps: 8 });
+  const id = crypto.randomUUID().slice(0, 12), key = `art/${id}.jpg`;
+  await env.ART_BUCKET.put(key, Uint8Array.from(atob(img.image), (c) => c.charCodeAt(0)), { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } });
+  await env.DB.prepare("INSERT INTO artworks (id, room, image_key, title_de, title_en, title_fr, story_de, story_en, story_fr, place_de, place_en, place_fr) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
+    .bind(id, room, key, ...["title", "story", "place"].flatMap((f) => L.map((l) => j[l][f]))).run();
+}
+
+// Paid -> upload image -> create product -> create order (idempotent via status claim)
+async function fulfill(env, cap) {
+  const id = cap.custom_id;
+  const claim = await env.DB.prepare("UPDATE orders SET status='paid', capture_id=? WHERE id=? AND status='created'").bind(cap.id, id).run();
+  if (!claim.meta.changes) return;
+  try {
+    const o = await env.DB.prepare("SELECT o.*, a.image_key, a.title_en, a.story_en FROM orders o JOIN artworks a ON a.id=o.artwork_id WHERE o.id=?").bind(id).first();
+    const po = await pp(env, `/v2/checkout/orders/${cap.supplementary_data.related_ids.order_id}`);
+    const s = po.purchase_units[0].shipping, a = s.address, [first, ...rest] = (s.name.full_name || "").split(" ");
+    if (a.country_code !== o.country) throw new Error("country mismatch: " + a.country_code);
+    const shop = await shopId(env), c = await catalog(env, o.blueprint_id), v = c.variants.find((x) => x.id === o.variant_id);
+    const img = await pf(env, "/uploads/images.json", { method: "POST", body: JSON.stringify({ file_name: o.image_key.split("/").pop(), url: `${env.R2_PUBLIC_URL}/${o.image_key}` }) });
+    const prod = await pf(env, `/shops/${shop}/products.json`, { method: "POST", body: JSON.stringify({
+      title: o.title_en, description: o.story_en || o.title_en, blueprint_id: o.blueprint_id, print_provider_id: c.pid,
+      variants: [{ id: v.id, price: Math.round(o.total_eur * 100), is_enabled: true }],
+      print_areas: [{ variant_ids: [v.id], placeholders: [{ position: v.pos, images: [{ id: img.id, x: 0.5, y: 0.5, scale: 1, angle: 0 }] }] }],
+    }) });
+    const ord = await pf(env, `/shops/${shop}/orders.json`, { method: "POST", body: JSON.stringify({
+      external_id: id, label: id.slice(0, 8), shipping_method: 1, send_shipping_notification: true,
+      line_items: [{ product_id: prod.id, variant_id: v.id, quantity: 1 }],
+      address_to: { first_name: first || "-", last_name: rest.join(" ") || "-", email: po.payer?.email_address, phone: po.payer?.phone?.phone_number?.national_number || "", country: a.country_code, region: a.admin_area_1 || "", address1: a.address_line_1, address2: a.address_line_2 || "", city: a.admin_area_2, zip: a.postal_code },
+    }) });
+    await env.DB.prepare("UPDATE orders SET status='fulfilled', printify_order_id=? WHERE id=?").bind(ord.id, id).run();
+  } catch (e) {
+    await env.DB.prepare("UPDATE orders SET status='error', payload=? WHERE id=?").bind(String(e.message).slice(0, 500), id).run();
+  }
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    const u = new URL(req.url), p = u.pathname, q = u.searchParams;
+    if (!p.startsWith("/api/")) return env.ASSETS.fetch(req);
+    try {
+      await init(env);
+      if (p === "/api/config") return json({ paypal: env.PAYPAL_CLIENT_ID });
+
+      if (p === "/api/artworks") {
+        const room = q.get("room") !== "salon" && ROOMS[q.get("room")] ? q.get("room") : null;
+        const { results } = await env.DB.prepare("SELECT * FROM artworks WHERE (?1 IS NULL OR room = ?1) ORDER BY created_at DESC LIMIT 60").bind(room).all();
+        if (!results.length && !room) ctx.waitUntil(paint(env, true)); // first-run seed, runs once
+        return json(results.map((a) => ({ ...a, image: `${env.R2_PUBLIC_URL}/${a.image_key}` })));
+      }
+
+      if (p === "/api/catalog-canvas") {
+        const bp = +q.get("bp");
+        if (!BP.includes(bp)) return json({ error: "unknown blueprint" }, 400);
+        const c = await catalog(env, bp);
+        return json({ title: c.title, desc: c.desc, sizes: c.variants.map((v) => ({ id: v.id, title: v.title })) });
+      }
+
+      if (p === "/api/price") {
+        const bp = +q.get("bp"), c = q.get("country");
+        if (!BP.includes(bp) || !EUC.includes(c)) return json({ error: "bad request" }, 400);
+        const { art, ship, fee, total } = await quote(env, bp, +q.get("variant"), c);
+        return json({ art, ship, fee, total });
+      }
+
+      if (p === "/api/checkout" && req.method === "POST") {
+        const b = await req.json();
+        const art = await env.DB.prepare("SELECT id, title_en FROM artworks WHERE id=?").bind(b.artwork_id).first();
+        if (!art || !BP.includes(+b.bp) || !EUC.includes(b.country)) return json({ error: "bad request" }, 400);
+        const z = await quote(env, +b.bp, +b.variant, b.country), id = crypto.randomUUID();
+        const o = await pp(env, "/v2/checkout/orders", { intent: "CAPTURE", purchase_units: [{ custom_id: id, description: `${art.title_en} - ${z.variant.title}`.slice(0, 120), amount: { currency_code: "EUR", value: z.total.toFixed(2) } }] });
+        if (!o.id) return json({ error: "paypal" }, 502);
+        await env.DB.prepare("INSERT INTO orders (id, artwork_id, blueprint_id, variant_id, size_label, country, total_eur, paypal_order_id) VALUES (?,?,?,?,?,?,?,?)")
+          .bind(id, art.id, +b.bp, z.variant.id, z.variant.title, b.country, z.total, o.id).run();
+        return json({ id: o.id });
+      }
+
+      if (p === "/api/capture" && req.method === "POST") {
+        const { orderID } = await req.json();
+        const row = await env.DB.prepare("SELECT id FROM orders WHERE paypal_order_id=?").bind(orderID).first();
+        if (!row) return json({ error: "unknown order" }, 404);
+        const r = await pp(env, `/v2/checkout/orders/${orderID}/capture`, {});
+        return json({ status: r.status });
+      }
+
+      if (p === "/api/setup-webhook") return json({ webhook_id: await webhookId(env) });
+
+      if (p === "/api/paypal-webhook" && req.method === "POST") {
+        const ev = await req.json(), h = (n) => req.headers.get(n);
+        const v = await pp(env, "/v1/notifications/verify-webhook-signature", {
+          auth_algo: h("paypal-auth-algo"), cert_url: h("paypal-cert-url"), transmission_id: h("paypal-transmission-id"),
+          transmission_sig: h("paypal-transmission-sig"), transmission_time: h("paypal-transmission-time"),
+          webhook_id: await webhookId(env), webhook_event: ev,
+        });
+        if (v.verification_status !== "SUCCESS") return json({ error: "bad signature" }, 400);
+        if (ev.event_type === "PAYMENT.CAPTURE.COMPLETED") ctx.waitUntil(fulfill(env, ev.resource));
+        return json({ ok: true });
+      }
+
+      return json({ error: "not found" }, 404);
+    } catch (e) {
+      return json({ error: e.message }, 500);
+    }
+  },
+
+  async scheduled(_ev, env, ctx) {
+    ctx.waitUntil(paint(env));
+  },
+};
