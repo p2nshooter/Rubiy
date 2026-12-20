@@ -45,7 +45,7 @@ const catalog = (env, bp) => cached("cat" + bp, 21600, async () => {
   const [b, v] = await Promise.all([pf(env, `/catalog/blueprints/${bp}.json`), pf(env, `/catalog/blueprints/${bp}/print_providers/${eu.id}/variants.json`)]);
   return {
     pid: eu.id, title: b.title, desc: (b.description || "").replace(/<[^>]+>/g, " ").slice(0, 500),
-    variants: v.variants.map((x) => ({ id: x.id, title: x.title, cost: x.cost ?? x.price, pos: x.placeholders?.[0]?.position || "front" })),
+    variants: v.variants.map((x) => { const pl = x.placeholders?.[0] || {}; return { id: x.id, title: x.title, cost: x.cost ?? x.price, pos: pl.position || "front", w: pl.width, h: pl.height }; }),
   };
 });
 
@@ -82,16 +82,11 @@ async function webhookId(env) {
 }
 
 // Autonomous curator: Llama (3-language JSON) + Flux -> R2 + D1
-async function paint(env, seed) {
+async function paint(env, room = Object.keys(ROOMS)[new Date().getUTCDate() % 3], idea) {
   await init(env);
-  if (seed) {
-    const lock = await env.DB.prepare("INSERT OR IGNORE INTO settings VALUES ('seed', ?)").bind(String(Date.now())).run();
-    if (!lock.meta.changes) return;
-  }
-  const room = Object.keys(ROOMS)[new Date().getUTCDate() % 3];
   const sys = 'You are a Berlin/Paris gallery curator. Reply with ONLY valid JSON: {"prompt":"English image prompt, no text, no faces","de":{"title":"","story":"curatorial narrative and philosophy, 60-90 words","place":"interior placement advice, 25 words"},"en":{...},"fr":{...}}. Write de/en/fr natively in elevated gallery language.';
   const out = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
-    messages: [{ role: "system", content: sys }, { role: "user", content: `Invent one new unique artwork. Style: ${ROOMS[room]}. Seed ${Date.now()}` }],
+    messages: [{ role: "system", content: sys }, { role: "user", content: idea ? `Visitor commission, turn this idea into a refined English image prompt: "${idea}"` : `Invent one new unique artwork. Style: ${ROOMS[room]}. Seed ${Date.now()}` }],
     max_tokens: 1500,
   });
   const j = typeof out.response === "string" ? JSON.parse(out.response.match(/\{[\s\S]*\}/)[0]) : out.response;
@@ -100,6 +95,7 @@ async function paint(env, seed) {
   await env.ART_BUCKET.put(key, Uint8Array.from(atob(img.image), (c) => c.charCodeAt(0)), { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" } });
   await env.DB.prepare("INSERT INTO artworks (id, room, image_key, title_de, title_en, title_fr, story_de, story_en, story_fr, place_de, place_en, place_fr) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")
     .bind(id, room, key, ...["title", "story", "place"].flatMap((f) => L.map((l) => j[l][f]))).run();
+  return { id, room, image: `${env.R2_PUBLIC_URL}/${key}`, ...Object.fromEntries(["title", "story", "place"].flatMap((f) => L.map((l) => [`${f}_${l}`, j[l][f]]))) };
 }
 
 // Paid -> upload image -> create product -> create order (idempotent via status claim)
@@ -117,7 +113,7 @@ async function fulfill(env, cap) {
     const prod = await pf(env, `/shops/${shop}/products.json`, { method: "POST", body: JSON.stringify({
       title: o.title_en, description: o.story_en || o.title_en, blueprint_id: o.blueprint_id, print_provider_id: c.pid,
       variants: [{ id: v.id, price: Math.round(o.total_eur * 100), is_enabled: true }],
-      print_areas: [{ variant_ids: [v.id], placeholders: [{ position: v.pos, images: [{ id: img.id, x: 0.5, y: 0.5, scale: 1, angle: 0 }] }] }],
+      print_areas: [{ variant_ids: [v.id], placeholders: [{ position: v.pos, images: [{ id: img.id, x: 0.5, y: 0.5, scale: Math.max(1, v.h / v.w || 1), angle: 0 }] }] }],
     }) });
     const ord = await pf(env, `/shops/${shop}/orders.json`, { method: "POST", body: JSON.stringify({
       external_id: id, label: id.slice(0, 8), shipping_method: 1, send_shipping_notification: true,
@@ -130,6 +126,15 @@ async function fulfill(env, cap) {
   }
 }
 
+const allow = async (env, k, max) => +(await env.DB.prepare("INSERT INTO settings (k, v) VALUES (?1, '1') ON CONFLICT(k) DO UPDATE SET v = CAST(v AS INTEGER) + 1 RETURNING v").bind(k).first()).v <= max;
+const sha = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].slice(0, 8).map((b) => b.toString(16).padStart(2, "0")).join("");
+const tr = (env, bp, lg, text) => (lg === "en" || !text ? text : cached(`tr${bp}${lg}`, 86400, async () => (await env.AI.run("@cf/meta/m2m100-1.2b", { text, source_lang: "en", target_lang: lg })).translated_text).catch(() => text));
+const paintAll = (env) => Promise.all(Object.keys(ROOMS).map((r) => paint(env, r).catch((e) => console.error(r, e.message))));
+const seedAll = async (env) => {
+  const l = await env.DB.prepare("INSERT OR IGNORE INTO settings VALUES ('seed', ?)").bind(String(Date.now())).run();
+  if (l.meta.changes) await paintAll(env);
+};
+
 export default {
   async fetch(req, env, ctx) {
     const u = new URL(req.url), p = u.pathname, q = u.searchParams;
@@ -140,16 +145,27 @@ export default {
 
       if (p === "/api/artworks") {
         const room = q.get("room") !== "salon" && ROOMS[q.get("room")] ? q.get("room") : null;
-        const { results } = await env.DB.prepare("SELECT * FROM artworks WHERE (?1 IS NULL OR room = ?1) ORDER BY created_at DESC LIMIT 60").bind(room).all();
-        if (!results.length && !room) ctx.waitUntil(paint(env, true)); // first-run seed, runs once
+        const { results } = await env.DB.prepare("SELECT * FROM artworks WHERE room <> 'atelier' AND (?1 IS NULL OR room = ?1) ORDER BY created_at DESC LIMIT 60").bind(room).all();
+        if (!results.length && !room) ctx.waitUntil(seedAll(env)); // first-run seed, runs once
         return json(results.map((a) => ({ ...a, image: `${env.R2_PUBLIC_URL}/${a.image_key}` })));
+      }
+
+      if (p === "/api/atelier" && req.method === "POST") {
+        const idea = String((await req.json()).idea || "").trim().slice(0, 300);
+        if (idea.length < 3) return json({ error: "idea" }, 400);
+        const hr = Math.floor(Date.now() / 36e5), who = await sha(req.headers.get("cf-connecting-ip") || "x");
+        if (!(await allow(env, `rl:${who}:${hr}`, 3)) || !(await allow(env, `rl:all:${Math.floor(hr / 24)}`, 150))) return json({ error: "limit" }, 429);
+        const g = await env.AI.run("@cf/meta/llama-guard-3-8b", { messages: [{ role: "user", content: idea }] }).catch(() => null);
+        if (g?.response?.safe === false) return json({ error: "unsafe" }, 400);
+        return json(await paint(env, "atelier", idea));
       }
 
       if (p === "/api/catalog-canvas") {
         const bp = +q.get("bp");
         if (!BP.includes(bp)) return json({ error: "unknown blueprint" }, 400);
         const c = await catalog(env, bp);
-        return json({ title: c.title, desc: c.desc, sizes: c.variants.map((v) => ({ id: v.id, title: v.title })) });
+        const lg = ["de", "fr"].includes(q.get("lang")) ? q.get("lang") : "en";
+        return json({ title: c.title, desc: await tr(env, bp, lg, c.desc), sizes: c.variants.map((v) => ({ id: v.id, title: v.title })) });
       }
 
       if (p === "/api/price") {
@@ -200,6 +216,6 @@ export default {
   },
 
   async scheduled(_ev, env, ctx) {
-    ctx.waitUntil(paint(env));
+    ctx.waitUntil(paintAll(env));
   },
 };

@@ -25,7 +25,7 @@ bucket_name = "rubiy-art"
 [[d1_databases]]
 binding = "DB"
 database_name = "rubiy"
-database_id = "ISI_DENGAN_ID_D1"
+database_id = "c90d9052-c153-4cdc-979f-f3554d5c33b8"
 
 [vars]
 R2_PUBLIC_URL = "https://cdn.rubiy.de"
