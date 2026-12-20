@@ -1,0 +1,35 @@
+# Secrets: wrangler secret put PRINTIFY_API_KEY | PAYPAL_CLIENT_ID | PAYPAL_SECRET
+# Setup:   wrangler d1 create rubiy && wrangler r2 bucket create rubiy-art
+# R2 custom domain cdn.rubiy.de -> bucket rubiy-art (Dashboard > R2 > Settings)
+name = "rubiy"
+main = "worker.js"
+compatibility_date = "2025-01-01"
+routes = [{ pattern = "rubiy.de/*", zone_name = "rubiy.de" }]
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[rules]]
+type = "Text"
+globs = ["**/*.sql"]
+fallthrough = true
+
+[ai]
+binding = "AI"
+
+[[r2_buckets]]
+binding = "ART_BUCKET"
+bucket_name = "rubiy-art"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "rubiy"
+database_id = "ISI_DENGAN_ID_D1"
+
+[vars]
+R2_PUBLIC_URL = "https://cdn.rubiy.de"
+SITE_URL = "https://rubiy.de"
+
+[triggers]
+crons = ["0 0 * * *"]
