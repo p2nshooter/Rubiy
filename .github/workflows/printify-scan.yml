@@ -1,27 +1,30 @@
 name: Printify scan
-# Reads LIVE catalog data from Printify (all canvas blueprints: materials, print providers, shipping) so nothing is guessed.
+# Reads LIVE catalog data from Printify (materials text, print providers, variants, shipping) for every Rubiy product line, so nothing is guessed.
 on:
   workflow_dispatch:
   push:
     paths:
       - ".github/workflows/printify-scan.yml"
-      - "scripts/printify-scan.sh"
+      - "scripts/printify-scan.mjs"
 permissions:
   contents: read
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Scan every canvas blueprint (live Printify data)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Scan product lines (live Printify data)
         env:
           PF: ${{ secrets.PRINTIFY_API_KEY }}
-        run: bash scripts/printify-scan.sh
+        run: node scripts/printify-scan.mjs
       - name: Upload raw scan
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: printify-scan
           path: scan
-          retention-days: 7
+          retention-days: 14
