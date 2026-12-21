@@ -52,6 +52,8 @@ test('owner sign-in: password, then TOTP enrolment, then code; wrong password co
   assert.equal(r.status, 200);
   let html = await r.text();
   assert.match(html, /Zwei-Faktor/);
+  assert.match(html, /<div class="qr"><svg/, 'the enrolment page shows a QR code');
+  assert.match(r.headers.get('referrer-policy'), /same-origin/);
   const t = html.match(/name="t" value="([^"]+)"/)[1];
   const { secret } = await env.DATA.get('private/admin-totp.json').then((o) => o.json());
   r = await form('/admin/2fa', { t, code: '000000' });
@@ -68,6 +70,13 @@ test('owner sign-in: password, then TOTP enrolment, then code; wrong password co
   const t2 = html.match(/name="t" value="([^"]+)"/)[1];
   r = await form('/admin/2fa', { t: t2, code: await totp(secret, Math.floor(Date.now() / 30_000)) });
   assert.equal(r.status, 401, 'a code is accepted only once');
+});
+
+test('a form post with Origin: null from the same site (Sec-Fetch-Site) is accepted, from elsewhere refused', async () => {
+  const post = (h) => req('/admin/login', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...h }, body: 'email=x%40y.z&password=wrong' });
+  assert.equal((await post({ origin: 'null', 'sec-fetch-site': 'same-origin' })).status, 401);
+  assert.equal((await post({ origin: 'null', 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await post({ origin: 'https://evil.example' })).status, 403);
 });
 
 test('customer portal: sign in with order number + e-mail, see orders, file one complaint', async () => {

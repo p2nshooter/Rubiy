@@ -436,3 +436,7 @@ body.menu-open { overflow: hidden; }
 .secret code { display: inline-block; font-size: 1.2rem; letter-spacing: .12em; padding: 10px 14px; border: 1px dashed var(--gold3); border-radius: 10px; }
 .admin details summary { cursor: pointer; color: var(--muted); margin: 10px 0; }
 @media (prefers-reduced-motion: reduce) { .progress { display: none; } .dots i, .chat-hint { animation: none; } }
+
+/* admin 2FA QR code (dark modules on white, so every authenticator reads it) */
+.qr{width:min(240px,100%);margin:12px 0;padding:10px;background:#fff;border-radius:6px}
+.qr svg{display:block;width:100%;height:auto}

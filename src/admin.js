@@ -2,6 +2,7 @@
 // warnings), NFT and webhook state, withdrawals, and the two things only the owner can provide (Impressum details and
 // the NFT owner wallet). No GitHub step: the access key is created by the Worker itself and stored in the private
 // bucket – the owner reads it in the Cloudflare dashboard (R2 → rubiy-data → private/admin-key.txt).
+import qrcode from 'qrcode-generator';
 import { getJSON, putJSON } from './store.js';
 import { esc, json, html, sign, verify, b64url, same, log } from './util.js';
 import { loadIndex, loadCatalog, loadRates } from './catalog.js';
@@ -17,7 +18,8 @@ import { complaintsAdmin } from './member.js';
 
 const KEY_FILE = 'private/admin-key.txt';
 const COOKIE = 'rb_admin';
-const H = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer' };
+// same-origin, not no-referrer: with no-referrer browsers send `Origin: null` on form posts, which the origin check refuses
+const H = { 'cache-control': 'no-store', 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'same-origin' };
 
 async function adminKey(env) {
   const o = await env.DATA.get(KEY_FILE);
@@ -36,6 +38,8 @@ async function session(request, env) {
 
 const sameOrigin = (request) => {
   const o = request.headers.get('origin');
+  // `Origin: null` (privacy settings, older pages still open with no-referrer): trust the browser's own Sec-Fetch-Site
+  if (o === 'null') return request.headers.get('sec-fetch-site') === 'same-origin';
   return !o || o === new URL(request.url).origin;
 };
 
@@ -65,11 +69,20 @@ function codePage(t, msg = '') {
 <button class="btn gold">Anmelden</button>${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</form>`);
 }
 
+// QR code of the otpauth link, drawn on the server as SVG (no external service sees the key)
+function qrSvg(text) {
+  const q = qrcode(0, 'M');
+  q.addData(text);
+  q.make();
+  return q.createSvgTag({ cellSize: 5, margin: 3, scalable: true });
+}
+
 function enrolPage(t, secret, account, msg = '') {
   const grouped = secret.match(/.{1,4}/g).join(' ');
   return shell('Zwei-Faktor einrichten', `<form method="post" action="/admin/2fa" class="admin-card narrow"><h1>Zwei-Faktor-Anmeldung einrichten</h1>
 <ol class="small"><li>Öffnen Sie eine Authenticator-App (Google Authenticator, Microsoft Authenticator, 1Password, Aegis …).</li>
 <li>Fügen Sie ein Konto hinzu: <a href="${esc(A.otpauth(secret, account))}">direkt in der App öffnen</a> oder den Schlüssel von Hand eingeben:</li></ol>
+<div class="qr">${qrSvg(A.otpauth(secret, account))}</div><p class="small">Auf einem anderen Gerät: diesen QR-Code mit der Authenticator-App scannen.</p>
 <p class="secret"><code>${esc(grouped)}</code></p><p class="small muted">Konto: Rubiy Admin · zeitbasiert · 6 Ziffern. Dieser Schlüssel wird nur jetzt angezeigt.</p>
 <input type="hidden" name="t" value="${esc(t)}"><input type="hidden" name="enrol" value="1">
 <label class="field"><span>Code aus der App</span><input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autocomplete="one-time-code"></label>
