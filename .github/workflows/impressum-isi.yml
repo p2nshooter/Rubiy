@@ -27,14 +27,14 @@ jobs:
           echo "fields saved before: $(echo "$cur" | jq -c 'keys')"
           new=$(jq -n --argjson cur "$cur" '$cur + {
             operator: "PT AXTO DIGITAL GLOBAL",
-            person: "Ulyah Munayah (Direktur)",
+            person: "Ulyah Munayah",
             street: "Kp Kuda Kuda, Desa Sukakarya, Kec. Sukakarya",
             zip: "17641",
             city: "Kabupaten Bekasi, Jawa Barat",
             country: "Indonesia",
             email: "ptperorangan@gmail.com",
             register: "Perseroan Perorangan · SK Menteri Hukum RI Nr. AHU-014548.AH.01.30.Tahun 2026 (09.03.2026) · NIB 1203260145462",
-            responsible: "Ulyah Munayah, Kp Kuda Kuda, Desa Sukakarya, Kec. Sukakarya, Kabupaten Bekasi 17641, Indonesia",
+            responsible: "Ulyah Munayah (Anschrift wie oben)",
             certTitle: "Nomor Induk Berusaha (NIB) – Perizinan Berusaha Berbasis Risiko, E-Commerce (KBLI 62012)",
             certNumber: "1203260145462",
             certIssuer: "Pemerintah Republik Indonesia – Lembaga OSS (Kementerian Investasi dan Hilirisasi/BKPM)",
