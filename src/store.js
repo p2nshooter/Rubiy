@@ -39,6 +39,6 @@ export async function cached(bucket, key, ttlMs = 60_000) {
   const hit = memo.get(key);
   if (hit && Date.now() - hit.t < ttlMs) return hit.v;
   const v = await getJSON(bucket, key);
-  memo.set(key, { t: Date.now(), v });
+  if (v != null) memo.set(key, { t: Date.now(), v }); // a missing object is never cached: it may appear any moment (rates after a deploy)
   return v;
 }
