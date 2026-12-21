@@ -1,0 +1,158 @@
+name: Deploy Rubiy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+      CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check Printify and PayPal credentials
+        continue-on-error: true
+        env:
+          PF: ${{ secrets.PRINTIFY_API_KEY }}
+          PP_ID: ${{ secrets.PAYPAL_LIVE_CLIENT_ID }}
+          PP_SECRET: ${{ secrets.PAYPAL_LIVE_CLIENT_SECRET }}
+        run: |
+          clean() { printf %s "$1" | tr -d '[:space:]'; }
+          C=$(curl -sS -o /tmp/pf.json -w '%{http_code}' -H "Authorization: Bearer $(clean "$PF")" -H "User-Agent: AxtoDigitalGlobal" https://api.printify.com/v1/shops.json)
+          echo "printify http: $C shops: $(jq -c '[.[]? | .title]' /tmp/pf.json 2>/dev/null)"
+          Q=$(curl -sS -u "$(clean "$PP_ID"):$(clean "$PP_SECRET")" -d grant_type=client_credentials https://api-m.paypal.com/v1/oauth2/token)
+          echo "paypal live oauth: $(echo "$Q" | jq -c '{ok: (.access_token != null), error: .error}')"
+      - name: Detect Cloudflare auth
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          API=https://api.cloudflare.com/client/v4
+          clean() { printf %s "$1" | tr -d '[:space:]'; }
+          K=$(clean "$CLOUDFLARE_API_KEY"); E=$(clean "$CLOUDFLARE_EMAIL"); TK=$(clean "$CF_TOKEN")
+          [ -n "$K" ] && echo "::add-mask::$K"
+          [ -n "$TK" ] && echo "::add-mask::$TK"
+          echo "shape: key_len=${#K} token_len=${#TK} email_has_at=$([[ "$E" == *@* ]] && echo yes || echo no)"
+          ok() { jq -r '.success'; }
+          msg() { jq -c '{success, errors: [.errors[]? | {code, message}]}'; }
+          vt() { curl -sS -H "Authorization: Bearer $1" "$API/user/tokens/verify"; }
+          if [ -n "$TK" ]; then T1=$(vt "$TK"); else T1='{"success":false,"errors":[{"code":0,"message":"CLOUDFLARE_API_TOKEN not set"}]}'; fi
+          G=$(curl -sS -H "X-Auth-Email: $E" -H "X-Auth-Key: $K" "$API/user")
+          T2=$(vt "$K")
+          echo "new token: $(echo "$T1" | msg)"
+          echo "global key: $(echo "$G" | msg)"
+          echo "key as token: $(echo "$T2" | msg)"
+          if [ "$(echo "$T1" | ok)" = true ]; then MODE=token; USE="$TK"
+          elif [ "$(echo "$G" | ok)" = true ]; then MODE=global
+          elif [ "$(echo "$T2" | ok)" = true ]; then MODE=token; USE="$K"
+          else MODE=none; fi
+          echo "auth mode: $MODE"
+          [ "$MODE" = none ] && exit 1
+          if [ "$MODE" = token ]; then
+            echo "CLOUDFLARE_API_TOKEN=$USE" >> "$GITHUB_ENV"; echo "CLOUDFLARE_API_KEY=" >> "$GITHUB_ENV"; echo "CLOUDFLARE_EMAIL=" >> "$GITHUB_ENV"
+          else
+            echo "CLOUDFLARE_API_KEY=$K" >> "$GITHUB_ENV"; echo "CLOUDFLARE_EMAIL=$E" >> "$GITHUB_ENV"
+            A=$(curl -sS -H "X-Auth-Email: $E" -H "X-Auth-Key: $K" "$API/accounts?per_page=50")
+            echo "secret account id valid: $(echo "$A" | jq --arg id "$CLOUDFLARE_ACCOUNT_ID" '[.result[]?.id] | index($id) != null') (accounts: $(echo "$A" | jq '.result | length'))"
+          fi
+          echo "CF_MODE=$MODE" >> "$GITHUB_ENV"
+      - name: Ensure DNS for rubiy.de
+        continue-on-error: true
+        run: |
+          API=https://api.cloudflare.com/client/v4
+          if [ "$CF_MODE" = token ]; then H=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json"); else H=(-H "X-Auth-Email: $CLOUDFLARE_EMAIL" -H "X-Auth-Key: $CLOUDFLARE_API_KEY" -H "Content-Type: application/json"); fi
+          ZR=$(curl -sS "${H[@]}" "$API/zones?name=rubiy.de")
+          echo "zones: $(echo "$ZR" | jq -c '{success, errors: [.errors[]? | {code, message}], n: (.result | length)}')"
+          Z=$(echo "$ZR" | jq -r '.result[0].id // empty')
+          echo "zone: ${Z:-NOT FOUND}"
+          if [ -n "$Z" ]; then
+            N=$(curl -sS "${H[@]}" "$API/zones/$Z/dns_records?name=rubiy.de" | jq '.result | length')
+            echo "apex dns records: $N"
+            if [ "$N" = "0" ]; then
+              curl -sS "${H[@]}" -X POST "$API/zones/$Z/dns_records" --data '{"type":"AAAA","name":"rubiy.de","content":"100::","proxied":true}' | jq -c '{success, errors}'
+            fi
+          fi
+          echo "ZONE=$Z" >> "$GITHUB_ENV"
+      - name: Install and check
+        run: |
+          npm ci --no-audit --no-fund
+          node --check src/index.js
+          node contracts/compile.mjs
+          node contracts/build.mjs --check
+          node --test test/*.test.mjs
+      - name: Ensure R2 buckets (rubiy-data private, rubiy-art public CDN, rubiy-backups private)
+        run: |
+          API=https://api.cloudflare.com/client/v4
+          if [ "$CF_MODE" = token ]; then H=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json"); else H=(-H "X-Auth-Email: $CLOUDFLARE_EMAIL" -H "X-Auth-Key: $CLOUDFLARE_API_KEY" -H "Content-Type: application/json"); fi
+          for B in rubiy-data rubiy-art rubiy-backups; do
+            R=$(curl -sS "${H[@]}" -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets" --data "{\"name\":\"$B\",\"locationHint\":\"weur\"}")
+            echo "$B: $(echo "$R" | jq -c '{success, errors: [.errors[]? | {code, message}]}')"
+          done
+      - name: Ensure workers.dev subdomain (required by Cloudflare for cron triggers)
+        run: |
+          API=https://api.cloudflare.com/client/v4
+          if [ "$CF_MODE" = token ]; then H=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json"); else H=(-H "X-Auth-Email: $CLOUDFLARE_EMAIL" -H "X-Auth-Key: $CLOUDFLARE_API_KEY" -H "Content-Type: application/json"); fi
+          CUR=$(curl -sS "${H[@]}" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
+          if [ -n "$CUR" ]; then echo "workers.dev subdomain already set: $CUR"; exit 0; fi
+          for S in rubiy rubiy-de axto-rubiy axtodigital "rubiy-$RANDOM"; do
+            R=$(curl -sS "${H[@]}" -X PUT "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" --data "{\"subdomain\":\"$S\"}")
+            echo "try $S: $(echo "$R" | jq -c '{success, errors: [.errors[]? | {code, message}]}')"
+            if [ "$(echo "$R" | jq -r '.success')" = true ]; then echo "workers.dev subdomain created: $S"; exit 0; fi
+          done
+          echo "could not create a workers.dev subdomain"; exit 1
+      - name: Deploy Worker, assets and cron
+        run: npx --yes wrangler@4 deploy
+      - name: Sync Worker secrets (values never printed)
+        env:
+          PF: ${{ secrets.PRINTIFY_API_KEY }}
+          PP_ID: ${{ secrets.PAYPAL_LIVE_CLIENT_ID }}
+          PP_SECRET: ${{ secrets.PAYPAL_LIVE_CLIENT_SECRET }}
+          ADMIN_EMAIL: ${{ secrets.RUBIY_ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.RUBIY_ADMIN_PASSWORD }}
+          NFT_DEPLOYER_KEY: ${{ secrets.RUBIY_NFT_DEPLOYER_KEY }}
+          NFT_OWNER: ${{ secrets.RUBIY_NFT_OWNER }}
+          AI_POOL: ${{ secrets.AI_POOL }}
+        run: |
+          clean() { printf %s "$1" | tr -d '[:space:]'; }
+          EXIST=$(npx --yes wrangler@4 secret list --format json 2>/dev/null | jq -r '.[].name' || true)
+          has() { echo "$EXIST" | grep -qx "$1"; }
+          J='{}'
+          add() { [ -n "$2" ] && J=$(echo "$J" | jq --arg k "$1" --arg v "$2" '. + {($k): $v}'); return 0; }
+          add PRINTIFY_API_KEY "$(clean "$PF")"
+          add PAYPAL_CLIENT_ID "$(clean "$PP_ID")"
+          add PAYPAL_SECRET "$(clean "$PP_SECRET")"
+          add ADMIN_EMAIL "$(clean "$ADMIN_EMAIL")"
+          add ADMIN_PASSWORD "$ADMIN_PASSWORD"
+          add NFT_DEPLOYER_KEY "$(clean "$NFT_DEPLOYER_KEY")"
+          add NFT_OWNER "$(clean "$NFT_OWNER")"
+          add AI_POOL "$AI_POOL"
+          # Keys the Worker needs that nobody has to type: created once, then kept (order links and vouchers stay valid).
+          has SIGNING_KEY || add SIGNING_KEY "$(openssl rand -hex 32)"
+          has NFT_SIGNER_KEY || add NFT_SIGNER_KEY "0x$(openssl rand -hex 32)"
+          echo "$J" | jq -r 'keys | "setting: " + join(", ")'
+          echo "$J" > "$RUNNER_TEMP/s.json"
+          npx --yes wrangler@4 secret bulk "$RUNNER_TEMP/s.json"
+          rm -f "$RUNNER_TEMP/s.json"
+          [ -z "$ADMIN_EMAIL" ] && echo "::notice::Repo secrets RUBIY_ADMIN_EMAIL / RUBIY_ADMIN_PASSWORD fehlen – Admin-Anmeldung nur mit Notfall-Schlüssel." || true
+          [ -z "$NFT_DEPLOYER_KEY" ] && echo "::notice::RUBIY_NFT_DEPLOYER_KEY nicht gesetzt – NFT-Verträge werden nicht angelegt (kein Gas wird ausgegeben)." || true
+      - name: R2 custom domain cdn.rubiy.de
+        continue-on-error: true
+        run: |
+          if [ -n "$ZONE" ]; then npx --yes wrangler@4 r2 bucket domain add rubiy-art --domain cdn.rubiy.de --zone-id "$ZONE" --force; else echo "zone not found, skipped"; fi
+      - name: Smoke test
+        run: |
+          sleep 20
+          fail=0
+          for p in / /werke /nft /versand /zertifikat /konto /impressum /api/status /kb/de.json /sitemap.xml /rubiy.css /img/favicon.svg; do
+            c=$(curl -sS -o /dev/null -w '%{http_code}' "https://rubiy.de$p"); echo "$c $p"; [ "$c" = 200 ] || fail=1
+          done
+          curl -sS https://rubiy.de/api/status | jq -c .
+          exit $fail
