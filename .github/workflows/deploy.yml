@@ -19,12 +19,42 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Detect Cloudflare auth
+        run: |
+          API=https://api.cloudflare.com/client/v4
+          fmt='{success, errors: [.errors[]? | {code, message}], accounts: (.result | length)}'
+          G=$(curl -sS -H "X-Auth-Email: $CLOUDFLARE_EMAIL" -H "X-Auth-Key: $CLOUDFLARE_API_KEY" "$API/accounts?per_page=50")
+          T=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_KEY" "$API/accounts?per_page=50")
+          V=$(curl -sS -H "Authorization: Bearer $CLOUDFLARE_API_KEY" "$API/user/tokens/verify")
+          echo "global key: $(echo "$G" | jq -c "$fmt")"
+          echo "bearer accounts: $(echo "$T" | jq -c "$fmt")"
+          echo "token verify: $(echo "$V" | jq -c '{success, errors: [.errors[]? | {code, message}], status: .result.status}')"
+          R=""
+          if [ "$(echo "$G" | jq -r .success)" = true ]; then MODE=global; R="$G"
+          elif [ "$(echo "$V" | jq -r .success)" = true ]; then MODE=token; R="$T"
+          else MODE=none; fi
+          echo "auth mode: $MODE"
+          [ "$MODE" = none ] && exit 1
+          if [ "$(echo "$R" | jq -r .success)" = true ]; then
+            N=$(echo "$R" | jq '.result | length')
+            HAS=$(echo "$R" | jq --arg id "$CLOUDFLARE_ACCOUNT_ID" '[.result[]?.id] | index($id) != null')
+            echo "secret account id valid: $HAS (accounts visible: $N)"
+            if [ "$HAS" != true ] && [ "$N" = 1 ]; then echo "CLOUDFLARE_ACCOUNT_ID=$(echo "$R" | jq -r '.result[0].id')" >> "$GITHUB_ENV"; fi
+          fi
+          if [ "$MODE" = token ]; then
+            echo "CLOUDFLARE_API_TOKEN=$CLOUDFLARE_API_KEY" >> "$GITHUB_ENV"
+            echo "CLOUDFLARE_API_KEY=" >> "$GITHUB_ENV"
+            echo "CLOUDFLARE_EMAIL=" >> "$GITHUB_ENV"
+          fi
+          echo "CF_MODE=$MODE" >> "$GITHUB_ENV"
       - name: Ensure DNS for rubiy.de
         continue-on-error: true
         run: |
           API=https://api.cloudflare.com/client/v4
-          H=(-H "X-Auth-Email: $CLOUDFLARE_EMAIL" -H "X-Auth-Key: $CLOUDFLARE_API_KEY" -H "Content-Type: application/json")
-          Z=$(curl -sS "${H[@]}" "$API/zones?name=rubiy.de" | jq -r '.result[0].id // empty')
+          if [ "$CF_MODE" = token ]; then H=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json"); else H=(-H "X-Auth-Email: $CLOUDFLARE_EMAIL" -H "X-Auth-Key: $CLOUDFLARE_API_KEY" -H "Content-Type: application/json"); fi
+          ZR=$(curl -sS "${H[@]}" "$API/zones?name=rubiy.de")
+          echo "zones: $(echo "$ZR" | jq -c '{success, errors: [.errors[]? | {code, message}], n: (.result | length)}')"
+          Z=$(echo "$ZR" | jq -r '.result[0].id // empty')
           echo "zone: ${Z:-NOT FOUND}"
           if [ -n "$Z" ]; then
             N=$(curl -sS "${H[@]}" "$API/zones/$Z/dns_records?name=rubiy.de" | jq '.result | length')
