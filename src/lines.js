@@ -6,6 +6,9 @@
 // Metal prints are not offered: Printify's metal art print (bp 1206) does not ship to Germany and bp 12841 is a
 // cut-out garden sign, not an art print.
 
+import { EXTRA } from './langs.js';
+import { LOC } from './locales/index.js';
+
 export const GROUPS = {
   wall: { de: 'Wandkunst', en: 'Wall art', fr: 'Art mural' },
   home: { de: 'Wohnen', en: 'Living', fr: 'Maison' },
@@ -182,6 +185,13 @@ export const LINES = [
     },
   },
 ];
+
+// Group and product names in the other languages (hand-written, src/locales/<lang>.js); the maker's material text stays
+// in English there, as Printify publishes it.
+for (const l of EXTRA) {
+  for (const [k, g] of Object.entries(GROUPS)) g[l] = LOC[l]?.groups?.[k] || g.en;
+  for (const ln of LINES) { ln.name[l] = LOC[l]?.lines?.[ln.key] || ln.name.en; if (ln.facts) ln.facts[l] = ln.facts.en; }
+}
 
 export const line = (key) => LINES.find((l) => l.key === key);
 

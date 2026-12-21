@@ -4,6 +4,9 @@
 // Brief = [orientation, subject]: P portrait 3:4, L landscape 4:3, S square. Subjects are original scenes — no real
 // persons, no brands, no copies of existing paintings.
 
+import { EXTRA } from './langs.js';
+import { LOC } from './locales/index.js';
+
 export const SIZES = { P: [960, 1280], L: [1280, 960], S: [1024, 1024] };
 
 export const GALLERIES = [
@@ -229,7 +232,14 @@ export const GALLERIES = [
   },
 ];
 
+// Languages the studio writes itself (title and story of every new work); see src/langs.js for the site's languages.
 export const LANGS = ['de', 'en', 'fr'];
+// Hall names and lines in the other languages: hand-written in src/locales/<lang>.js, English where missing.
+for (const l of EXTRA) for (const g of GALLERIES) {
+  const t = LOC[l]?.galleries?.[g.slug];
+  g.name[l] = t?.[0] || g.name.en;
+  g.line[l] = t?.[1] || g.line.en;
+}
 export const gallery = (slug) => GALLERIES.find((g) => g.slug === slug);
 // brief key: "<slug>#<n>" (n = 1..10); later works invented by the engine use "<slug>+<n>"
 export const briefKey = (slug, n) => `${slug}#${n}`;

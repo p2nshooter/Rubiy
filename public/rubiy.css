@@ -53,8 +53,17 @@ a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible
 .nav a::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--gold); transform: scaleX(0); transform-origin: right; transition: transform .5s var(--ease); }
 .nav a:hover::after, .nav a.on::after { transform: scaleX(1); transform-origin: left; }
 .tools { display: flex; align-items: center; gap: 1.2rem; }
-.langs { display: flex; gap: .5rem; font: 500 .7rem/1 var(--sans); letter-spacing: .1em; }
-.langs a { color: var(--muted); padding: 4px 2px; } .langs a.on { color: var(--gold2); }
+.langs { position: relative; font: 500 .74rem/1 var(--sans); letter-spacing: .04em; }
+.langs summary { list-style: none; cursor: pointer; color: var(--muted); padding: 6px 2px; display: flex; align-items: center; gap: .45em; white-space: nowrap; }
+.langs summary::-webkit-details-marker { display: none; }
+.langs summary::after { content: ''; width: .38em; height: .38em; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: translateY(-2px) rotate(45deg); }
+.langs summary:hover, .langs[open] summary { color: var(--gold2); }
+.langs ul { position: absolute; inset-inline-end: 0; top: calc(100% + 10px); z-index: 60; margin: 0; padding: .45rem 0; list-style: none; min-width: 13.5rem; background: var(--ink2); border: 1px solid var(--line); box-shadow: 0 22px 48px -20px rgba(0, 0, 0, .85); }
+.langs li a { display: block; padding: .6rem 1.1rem; color: var(--ivory); font-size: .9rem; letter-spacing: 0; }
+.langs li a:hover, .langs li a.on { color: var(--gold2); background: rgba(200, 164, 93, .07); }
+.langs li a.on::before { content: '·'; margin-inline-end: .4em; color: var(--gold); }
+.langs li.auto { border-top: 1px solid var(--line); margin-top: .35rem; padding-top: .35rem; }
+.langs li.auto a { color: var(--muted); font-size: .8rem; }
 .cart { position: relative; width: 26px; height: 26px; color: var(--ivory); }
 .cart svg { width: 26px; height: 26px; }
 .cart b { position: absolute; top: -6px; right: -9px; min-width: 18px; height: 18px; border-radius: 9px; background: var(--ruby2); color: #fff; font: 600 .66rem/18px var(--sans); text-align: center; padding: 0 4px; }
@@ -440,3 +449,14 @@ body.menu-open { overflow: hidden; }
 /* admin 2FA QR code (dark modules on white, so every authenticator reads it) */
 .qr{width:min(240px,100%);margin:12px 0;padding:10px;background:#fff;border-radius:6px}
 .qr svg{display:block;width:100%;height:auto}
+
+/* ---------- Scripts other than Latin: no letter-spacing inside Arabic and Devanagari words (it breaks the joins), lighter
+   tracking for Chinese, Japanese and Korean; the RUBIY wordmark keeps its own spacing. Right-to-left for Arabic. ---------- */
+html:is(:lang(ar), :lang(hi)) body *:not(.word):not(.intro-word):not(.intro-word *) { letter-spacing: normal !important; }
+html:is(:lang(ja), :lang(zh), :lang(ko)) :is(.kicker, .eyebrow, .nav a, .btn, .hall-name, .display) { letter-spacing: .06em; }
+html:is(:lang(ar), :lang(hi), :lang(ja), :lang(zh), :lang(ko)) :is(.kicker, .eyebrow, .btn) { text-transform: none; }
+html[dir="rtl"] .skiplink { left: auto; right: -999px; }
+html[dir="rtl"] .nav a::after { transform-origin: left; }
+html[dir="rtl"] .intro-skip { right: auto; left: 34px; }
+html[dir="rtl"] .hall-nav a:first-child, html[dir="rtl"] .hall-nav a:last-child { direction: rtl; }
+.legal-note { border-inline-start: 2px solid var(--gold3); padding-inline-start: .9rem; }

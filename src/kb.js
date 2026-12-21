@@ -2,7 +2,7 @@
 // published as /kb/<lang>.json. Only public facts – no costs, margins, keys, wallets or internal notes.
 import { LINES, GROUPS } from './lines.js';
 import { GALLERIES } from './galleries.js';
-import { COUNTRIES } from './i18n.js';
+import { COUNTRIES, T } from './i18n.js';
 
 const span = (xs) => (xs.length ? [Math.min(...xs), Math.max(...xs)] : null);
 
@@ -19,10 +19,11 @@ export function facts(catalog) {
   return { make: span(make), ship: span(ship), sizes: span(sizes) };
 }
 
-const range = (r, lang) => (r ? (r[0] === r[1] ? `${r[0]}` : `${r[0]}–${r[1]}`) : { de: 'einige', en: 'a few', fr: 'quelques' }[lang]);
+const range = (r, lang) => (r ? (r[0] === r[1] ? `${r[0]}` : `${r[0]}–${r[1]}`) : (T[lang]?.x?.someDays || 'a few'));
 
 function topics(lang, f, p, mail) {
-  const L = (de, en, fr) => ({ de, en, fr })[lang];
+  // Topic answers are written in de/en/fr; other languages read the English answer (the AI answers in their language).
+  const L = (de, en, fr) => ({ de, en, fr })[lang] ?? en;
   const make = range(f.make, lang), ship = range(f.ship, lang), sizes = f.sizes ? `${f.sizes[0]}–${f.sizes[1]} cm` : '';
   return [
     { id: 'track', flow: 'track', k: ['bestellung', 'sendung', 'paket', 'tracking', 'sendungsnummer', 'verfolgen', 'bestellstatus', 'lieferstatus', 'wo ist meine bestellung', 'order', 'parcel', 'where is my order', 'status', 'commande', 'colis', 'suivi', 'livree'],

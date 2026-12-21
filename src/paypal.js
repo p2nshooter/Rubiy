@@ -1,5 +1,6 @@
 // PayPal Orders v2 for rubiy.de. The webhook is registered by the Worker itself (no manual setup, no GitHub step):
 // ensureWebhook() runs from the cron and stores the webhook id in R2.
+import { META } from './langs.js';
 import { getJSON, putJSON } from './store.js';
 
 const base = (env) => (env.PAYPAL_MODE === 'sandbox' ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com');
@@ -34,7 +35,8 @@ export async function pp(env, path, { method = 'GET', body, raw, requestId, pref
 }
 
 const eur = (v) => ({ currency_code: 'EUR', value: v.toFixed(2) });
-const LOCALE = { de: 'de-DE', en: 'en-GB', fr: 'fr-FR' };
+// PayPal page language: the documented PayPal locales only (Arabic and Hindi pages fall back to English).
+const LOCALE = Object.fromEntries(Object.entries(META).map(([l, m]) => [l, m.pp.replace('_', '-')]));
 
 // One purchase unit: all-inclusive item prices (shipping, VAT and fees are inside the price, so no extra lines).
 export function purchaseUnit(order) {

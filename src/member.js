@@ -4,6 +4,8 @@
 // complaint form, and the saved shopping basket (kept in the browser and mirrored here so it follows the customer).
 // Complaints about print or delivery are handled with the print partner Printify: the complaint is recorded on the
 // order, appears in /admin/reklamationen and is forwarded to Printify's support from there.
+import { EXTRA } from './langs.js';
+import { LOC } from './locales/index.js';
 import { getJSON, putJSON, update } from './store.js';
 import { esc, enc, hex, json, readJSON, sign, verify, money } from './util.js';
 import { summary } from './track.js';
@@ -47,7 +49,9 @@ export const TX = {
     sent: 'Merci – votre signalement a été reçu et est transmis au service client de Printify.', already: 'Un signalement existe déjà pour cette commande.',
     wrong: 'Le numéro de commande ou l’adresse e-mail ne correspondent pas.', error: 'Cela n’a pas fonctionné. Veuillez réessayer plus tard.',
   },
-};
+};// Other languages: the hand-written locale file (src/locales/<lang>.js, key `account`), English where missing.
+for (const l of EXTRA) TX[l] = { ...TX.en, ...(LOC[l]?.account || {}), kinds: { ...TX.en.kinds, ...(LOC[l]?.account?.kinds || {}) } };
+
 
 // Called once an order is paid: the customer index lets the portal list all orders of one e-mail.
 export async function rememberCustomer(env, id) {
