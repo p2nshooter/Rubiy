@@ -148,7 +148,7 @@ export function workPage(env, lang, w, ctx) {
   const p = pre(lang);
   const paras = workStory(w, lang).split(/\n\n+/).map((x) => `<p>${esc(x)}</p>`).join('');
   const countries = EU.map((c) => `<option value="${c}" ${c === ctx.country ? 'selected' : ''}>${esc(COUNTRIES[c][lang])}</option>`).sort((a, b) => a.localeCompare(b, lang)).join('');
-  const boot = { work: { id: w.id, title: workTitle(w, lang), w: w.w, h: w.h, orient: w.orient, gallery: w.gallery }, country: ctx.country, offers: ctx.offers, lang };
+  const boot = { work: { id: w.id, title: workTitle(w, lang), w: w.w, h: w.h, orient: w.orient, gallery: w.gallery }, country: ctx.country, offers: ctx.boot || ctx.offers, lang };
   const body = `<article class="work" style="--hall:${g.color}">
 <div class="work-art"><figure class="frame gilded zoomable">${img(env, w, 'w', '', true, lang)}</figure>
 <p class="work-tools"><span>${esc(t.format[w.orient])}</span><span>${esc(t.hall)} ${g.hall} · ${esc(g.name[lang])}</span></p></div>

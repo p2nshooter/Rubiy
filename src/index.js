@@ -4,7 +4,7 @@
 import { html, json, esc } from './util.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { EU } from './pricing.js';
-import { loadIndex, loadCatalog, loadRates, loadWork, offers } from './catalog.js';
+import { loadIndex, loadCatalog, loadRates, loadWork, offers, staticOffers, priceTable } from './catalog.js';
 import * as P from './pages.js';
 import * as C from './content.js';
 import * as O from './orders.js';
@@ -100,7 +100,14 @@ async function routePage(request, env, url, lang, rest) {
     if (!work) return notFound();
     const [catalog, rates] = await Promise.all([loadCatalog(env), loadRates(env)]);
     const country = countryOf(request, url);
-    const ctx = { country, offers: offers(env, work, catalog, rates, country, lang), paypal: paypalReady(env), catalogReady: Boolean(catalog && rates) };
+    const priced = offers(env, work, catalog, rates, country, lang);
+    const all = priced.flatMap((o) => o.variants.map((v) => v.price));
+    // The page script needs every product that suits the work (with its Printify blueprint) and takes the prices of the
+    // visitor's country from /p/<country>.json – the same formula as checkout, so a country change needs no reload.
+    const ctx = {
+      country, offers: priced, boot: rates ? staticOffers(work, catalog, lang) : [], paypal: paypalReady(env), catalogReady: Boolean(catalog && rates),
+      lowPrice: all.length ? Math.min(...all) : null, highPrice: all.length ? Math.max(...all) : null,
+    };
     return pageRes(env, P.workPage(env, lang, work, ctx), 200, { vary: 'cf-ipcountry' });
   }
   if (rest === '/warenkorb') return privateRes(env, P.cartPage(env, lang, { country: countryOf(request, url), clientId: paypalReady(env) ? env.PAYPAL_CLIENT_ID : '' }));
@@ -213,6 +220,14 @@ async function handle(request, env) {
   let m = path.match(/^\/nft\/([a-z-]+)\/(contract\.json|cover\.svg|\d{1,3}\.json)$/);
   if (m) return (await nftRoute(env, m[1], m[2])) || json({ error: 'NOT_FOUND' }, 404);
   if (path === '/sitemap.xml') return sitemap(env);
+  m = path.match(/^\/p\/([A-Z]{2})\.json$/);
+  if (m) {
+    // Prices of every product line for one delivery country: { "<line>:<blueprint>": { "<variant>": euro } }.
+    if (!EU.includes(m[1])) return json({}, 404);
+    const [catalog, rates] = await Promise.all([loadCatalog(env), loadRates(env)]);
+    const ready = Boolean(catalog && rates);
+    return json(ready ? priceTable(env, catalog, rates, m[1]) : {}, 200, { 'cache-control': ready ? 'public, max-age=300' : 'no-store' });
+  }
   m = path.match(/^\/kb\/([a-z]{2})\.json$/);
   if (m && !LANGS.includes(m[1])) m = null;
   if (m) return json(await knowledge(env, m[1]), 200, { 'cache-control': 'public, max-age=600' });

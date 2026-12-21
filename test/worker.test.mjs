@@ -173,3 +173,38 @@ test('locale files only use keys and placeholders that exist in English', async 
     for (const [id, v] of Object.entries(WORKS[l])) assert.ok(/^[a-z-]+-\d{2,3}$/.test(id) && Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'string' && x.trim()), `${l}: work ${id}`);
   }
 });
+
+test('work page: the script gets every product with its blueprint, and /p/<country>.json prices them like checkout', async () => {
+  const day = new Date().toISOString().slice(0, 10);
+  await env.DATA.put('rates/current.json', JSON.stringify({ usd: 1.07, vat: { DE: 0.19, FR: 0.2 }, date: day }));
+  await env.DATA.put('catalog/current.json', JSON.stringify({
+    built: new Date().toISOString(),
+    lines: {
+      'tasse:441': {
+        title: 'Mug 11oz', brand: 'Generic', text: ['Ceramic'], handling: { value: 3 }, delivery: { DE: [3, 6], FR: [4, 7] },
+        provider: { title: 'Maker CZ', country: 'CZ', city: 'Prague' },
+        variants: [{ id: 62327, title: '11oz', cost: 520, ship: { DE: [450, 200], FR: [480, 200] } }, { id: 62328, title: '15oz', cost: 640, ship: { DE: [450, 200] } }],
+      },
+    },
+  }));
+  await env.DATA.put('works/moderne-90.json', JSON.stringify({ id: 'moderne-90', gallery: 'moderne', w: 1600, h: 1600, mw: 6400, mh: 6400, orient: 'S', title: { de: 'Probe', en: 'Test', fr: 'Essai' }, story: { de: 'Text.', en: 'Text.', fr: 'Texte.' } }));
+  const html = await (await req('/werk/moderne-90')).text();
+  const boot = JSON.parse(html.match(/<script type="application\/json" id="boot">(.*?)<\/script>/s)[1]);
+  const mug = boot.offers.find((o) => o.key === 'tasse');
+  assert.ok(mug, 'the mug is offered');
+  assert.equal(mug.bp, 441, 'the script keys prices by line and blueprint');
+  assert.deepEqual(mug.delivery.FR, [4, 7], 'delivery days for every country, so a country change needs no reload');
+  assert.match(html, /"lowPrice":\d/, 'search engines see a price');
+
+  const de = await (await req('/p/DE.json')).json();
+  const fr = await (await req('/p/FR.json')).json();
+  // The page script's own rule (public/rubiy.js): a variant is buyable when the table has its price.
+  const avail = (table) => mug.variants.filter((v) => table[`${mug.key}:${mug.bp}`]?.[v.id] != null).map((v) => v.id);
+  assert.deepEqual(avail(de), [62327, 62328]);
+  assert.deepEqual(avail(fr), [62327], 'only what ships to France');
+  // Same price as the server-side offer (the one checkout charges).
+  const { offers } = await (await req('/api/offers/moderne-90?land=DE')).json();
+  const server = offers.find((o) => o.key === 'tasse').variants.find((v) => v.id === 62327).price;
+  assert.equal(de['tasse:441']['62327'], server);
+  assert.equal((await req('/p/US.json')).status, 404);
+});
