@@ -1,0 +1,232 @@
+// Server-rendered pages of rubiy.de (German default, /en and /fr). Styles: public/rubiy.css, behaviour: public/rubiy.js.
+import { esc } from './util.js';
+import { T, COUNTRIES, LANGS } from './i18n.js';
+import { GALLERIES, gallery } from './galleries.js';
+import { EU } from './pricing.js';
+
+const cdnOf = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
+const siteOf = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
+export const pre = (lang) => (lang === 'de' ? '' : `/${lang}`);
+const VERSION = '20261221';
+
+export function img(env, w, size = 'w', cls = '', eager = false, lang = 'de') {
+  const c = cdnOf(env);
+  const alt = esc(typeof w.title === 'object' ? w.title[lang] || w.title.de : w.title || '');
+  return `<img class="${cls}" src="${c}/${size}/${w.id}.webp" ${size === 't' ? '' : `srcset="${c}/t/${w.id}.webp 640w, ${c}/w/${w.id}.webp 1600w" sizes="(max-width: 700px) 100vw, 60vw"`} width="${w.w}" height="${w.h}" alt="${alt}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" style="background-image:url('${w.lqip || ''}')">`;
+}
+const titleOf = (w, lang) => esc(w.title?.[lang] || w.title?.de || '');
+
+function head(env, lang, o) {
+  const t = T[lang];
+  const site = siteOf(env);
+  const path = o.path || '/';
+  const alts = LANGS.map((l) => `<link rel="alternate" hreflang="${l}" href="${site}${pre(l)}${path === '/' && l !== 'de' ? '' : path}">`).join('');
+  return `<!doctype html><html lang="${t.htmlLang}" class="no-js"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>${esc(o.title || t.title)}</title><meta name="description" content="${esc(o.description || t.description)}">
+<link rel="canonical" href="${site}${pre(lang)}${path === '/' && lang !== 'de' ? '' : path}">${alts}<link rel="alternate" hreflang="x-default" href="${site}${path}">
+<meta property="og:type" content="${o.ogType || 'website'}"><meta property="og:site_name" content="Rubiy"><meta property="og:title" content="${esc(o.title || t.title)}">
+<meta property="og:description" content="${esc(o.description || t.description)}"><meta property="og:image" content="${esc(o.image || `${site}/img/og.jpg`)}">
+<meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0d0b09">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="preload" href="/fonts/cinzel-500-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/cormorantgaramond-500-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/fonts/fonts.css?v=${VERSION}"><link rel="stylesheet" href="/rubiy.css?v=${VERSION}">
+<script src="/boot.js?v=${VERSION}"></script>
+${o.jsonld ? `<script type="application/ld+json">${JSON.stringify(o.jsonld).replace(/</g, '\\u003c')}</script>` : ''}
+${o.extraHead || ''}</head>`;
+}
+
+function header(lang, path, active) {
+  const t = T[lang];
+  const p = pre(lang);
+  const sw = LANGS.map((l) => `<a href="${pre(l)}${path === '/' && l !== 'de' ? '' : path}" hreflang="${l}" lang="${l}" class="${l === lang ? 'on' : ''}">${l.toUpperCase()}</a>`).join('');
+  const nav = [['/#hallen', t.nav.galleries, 'halls'], ['/werke', t.nav.works, 'works'], ['/nft', t.nav.nft, 'nft'], ['/ueber', t.nav.about, 'about']];
+  return `<header class="top"><a class="mark" href="${p || '/'}" aria-label="Rubiy"><span class="word">RUBIY</span><span class="sub">${esc(t.tagline)}</span></a>
+<nav class="nav" aria-label="Navigation">${nav.map(([h, n, k]) => `<a href="${p}${h}" class="${active === k ? 'on' : ''}">${esc(n)}</a>`).join('')}</nav>
+<div class="tools"><div class="langs">${sw}</div><a class="cart" href="${p}/warenkorb" aria-label="${esc(t.nav.cart)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h12l-1.2 12.2a1 1 0 0 1-1 .8H8.2a1 1 0 0 1-1-.8z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M9 7a3 3 0 0 1 6 0" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><b data-cart-count hidden>0</b></a>
+<button class="burger" aria-label="Menu" aria-expanded="false"><i></i><i></i></button></div></header>`;
+}
+
+function footer(lang) {
+  const t = T[lang];
+  const p = pre(lang);
+  const L = t.legal;
+  return `<footer class="foot"><div class="foot-in"><div class="foot-brand"><span class="word">RUBIY</span><p>${esc(t.footer)}</p></div>
+<div class="foot-halls">${GALLERIES.map((g) => `<a href="${p}/galerie/${g.slug}"><i>${g.hall}</i> ${esc(g.name[lang])}</a>`).join('')}</div>
+<div class="foot-legal"><a href="${p}/konto">${esc({ de: 'Mein Konto', en: 'My account', fr: 'Mon compte' }[lang])}</a><a href="${p}/bestellstatus">${esc(L.status)}</a><a href="${p}/zertifikat">${esc({ de: 'Zertifikat', en: 'Certificate', fr: 'Certificat' }[lang])}</a><a href="${p}/versand">${esc(L.versand)}</a><a href="${p}/agb">${esc(L.agb)}</a><a href="${p}/widerruf">${esc(L.widerruf)}</a><a href="${p}/datenschutz">${esc(L.datenschutz)}</a><a href="${p}/impressum">${esc(L.impressum)}</a></div></div>
+<div class="foot-base"><span>© ${new Date().getUTCFullYear()} Rubiy</span><span class="pay">PayPal · Visa · Mastercard · SEPA</span></div></footer>`;
+}
+
+export function page(env, lang, o) {
+  return `${head(env, lang, o)}<body class="${o.bodyClass || ''}" data-lang="${lang}" data-cdn="${cdnOf(env)}"${o.chatHint ? ' data-chat-hint="1"' : ''}>
+<a class="skiplink" href="#main">${esc(T[lang].skip)}</a>${o.intro ? intro(lang) : ''}<div class="grain" aria-hidden="true"></div>
+${header(lang, o.path || '/', o.active)}<main id="main">${o.body}</main>${footer(lang)}
+<button class="chat-fab" type="button" data-chat-open aria-haspopup="dialog" aria-label="${esc(T[lang].chatOpen)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="9" cy="10.5" r="1" fill="currentColor"/><circle cx="12" cy="10.5" r="1" fill="currentColor"/><circle cx="15" cy="10.5" r="1" fill="currentColor"/></svg><span>${esc(T[lang].chatFab)}</span></button>
+<section class="chat" data-chat hidden role="dialog" aria-modal="false" aria-label="${esc(T[lang].chatOpen)}"></section>
+<script type="application/json" id="i18n">${JSON.stringify(T[lang].ui).replace(/</g, '\\u003c')}</script>
+<script type="module" src="/rubiy.js?v=${VERSION}"></script>${o.scripts || ''}</body></html>`;
+}
+
+function intro(lang) {
+  const t = T[lang];
+  return `<div class="intro" id="intro" aria-hidden="true"><div class="curtain l"></div><div class="curtain r"></div>
+<div class="intro-in"><span class="intro-line"></span><svg class="intro-word" viewBox="0 0 640 120"><text x="320" y="86" text-anchor="middle">RUBIY</text></svg>
+<p class="intro-sub">${esc(t.tagline)}</p></div><button class="intro-skip" type="button">${esc(t.enter)} →</button></div>`;
+}
+
+// ---------- Home ----------
+export function home(env, lang, index) {
+  const t = T[lang];
+  const p = pre(lang);
+  const works = index?.works || [];
+  const day = Math.floor(Date.now() / 86400_000);
+  const hero = works.length ? works[day % works.length] : null;
+  const latest = [...works].sort((a, b) => (b.created || '').localeCompare(a.created || '')).slice(0, 8);
+  const halls = GALLERIES.map((g) => {
+    const ws = works.filter((w) => w.gallery === g.slug);
+    const thumbs = ws.slice(0, 3).map((w) => `<img src="${cdnOf(env)}/t/${w.id}.webp" alt="" loading="lazy" width="${w.w}" height="${w.h}" style="background-image:url('${w.lqip || ''}')">`).join('');
+    return `<a class="hall reveal" href="${p}/galerie/${g.slug}" style="--hall:${g.color}"><span class="numeral">${g.hall}</span>
+<span class="hall-thumbs">${thumbs || '<span class="hall-empty"></span>'}</span><span class="hall-name">${esc(g.name[lang])}</span>
+<span class="hall-line">${esc(g.line[lang])}</span><span class="hall-count">${ws.length} ${esc(t.works)}</span></a>`;
+  }).join('');
+  const body = `<section class="hero">${hero ? `<div class="hero-art"><a class="frame gilded kenburns" href="${p}/werk/${hero.id}">${img(env, hero, 'w', '', true, lang)}</a>
+<p class="hero-caption"><span>${esc(t.heroCta2)}</span> ${titleOf(hero, lang)} · ${esc(gallery(hero.gallery)?.name[lang] || '')}</p></div>` : ''}
+<div class="hero-copy"><p class="kicker">${esc(t.heroKicker)}</p><h1 class="display split">${esc(t.heroTitle)}</h1><p class="lead">${esc(t.heroText)}</p>
+<p class="ctas"><a class="btn gold" href="${p}/#hallen">${esc(t.heroCta)}</a>${hero ? `<a class="btn ghost" href="${p}/werk/${hero.id}">${esc(t.heroCta2)}</a>` : ''}</p></div></section>
+<section class="band promise reveal"><h2 class="eyebrow">${esc(t.promiseTitle)}</h2><ul>${t.promise.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>
+<section class="halls-wrap" id="hallen"><header class="section-head reveal"><p class="kicker">I – X</p><h2 class="display">${esc(t.hallsTitle)}</h2><p class="lead">${esc(t.hallsText)}</p></header>
+<div class="halls">${halls}</div></section>
+${latest.length ? `<section class="latest"><header class="section-head reveal"><h2 class="display">${esc(t.newTitle)}</h2></header><div class="wall-grid">${latest.map((w) => card(env, lang, w)).join('')}</div>
+<p class="center"><a class="btn ghost" href="${p}/werke">${esc(t.allWorks)}</a></p></section>` : ''}
+<section class="how"><header class="section-head reveal"><h2 class="display">${esc(t.howTitle)}</h2></header><ol class="steps">${t.how.map(([h, x], i) => `<li class="reveal"><span class="step-n">${['I', 'II', 'III', 'IV'][i]}</span><h3>${esc(h)}</h3><p>${esc(x)}</p></li>`).join('')}</ol></section>`;
+  return page(env, lang, {
+    path: '/', body, intro: true, chatHint: true, bodyClass: 'home', image: hero ? `${cdnOf(env)}/og/${hero.id}.jpg` : undefined,
+    jsonld: { '@context': 'https://schema.org', '@type': 'ArtGallery', name: 'Rubiy', url: siteOf(env), description: t.description },
+  });
+}
+
+export function card(env, lang, w) {
+  const g = gallery(w.gallery);
+  return `<a class="card reveal" href="${pre(lang)}/werk/${w.id}" style="--hall:${g?.color || '#c8a45d'};--ar:${w.w}/${w.h}"><span class="frame">${img(env, w, 't', '', false, lang)}</span>
+<span class="card-meta"><span class="card-title">${titleOf(w, lang)}</span><span class="card-hall">${esc(T[lang].hall)} ${g?.hall || ''} · ${esc(g?.name[lang] || '')}</span></span></a>`;
+}
+
+// ---------- Gallery hall ----------
+export function hallPage(env, lang, g, works) {
+  const t = T[lang];
+  const i = GALLERIES.indexOf(g);
+  const prev = GALLERIES[(i + 9) % 10], next = GALLERIES[(i + 1) % 10];
+  const body = `<section class="hall-head" style="--hall:${g.color}"><p class="numeral big">${g.hall}</p><p class="kicker">${esc(t.hall)} ${g.hall}</p>
+<h1 class="display">${esc(g.name[lang])}</h1><p class="lead">${esc(g.line[lang])}</p></section>
+<section class="wall-grid hall-grid" style="--hall:${g.color}">${works.map((w) => card(env, lang, w)).join('') || `<p class="center muted">${esc(t.soon)}</p>`}</section>
+<nav class="hall-nav"><a href="${pre(lang)}/galerie/${prev.slug}">← ${prev.hall} · ${esc(prev.name[lang])}</a><a href="${pre(lang)}/galerie/${next.slug}">${next.hall} · ${esc(next.name[lang])} →</a></nav>`;
+  return page(env, lang, { path: `/galerie/${g.slug}`, title: `${g.name[lang]} – ${t.hall} ${g.hall} · Rubiy`, description: g.line[lang], body, active: 'halls', bodyClass: 'hall-page', image: works[0] ? `${cdnOf(env)}/og/${works[0].id}.jpg` : undefined });
+}
+
+export function worksPage(env, lang, index) {
+  const t = T[lang];
+  const works = index?.works || [];
+  const body = `<section class="section-head"><h1 class="display">${esc(t.allWorks)}</h1></section>
+<div class="filters" role="tablist">${['<button class="on" data-filter="*">∗</button>', ...GALLERIES.map((g) => `<button data-filter="${g.slug}" style="--hall:${g.color}">${g.hall} · ${esc(g.name[lang])}</button>`)].join('')}</div>
+<section class="wall-grid" data-filterable>${works.map((w) => card(env, lang, w).replace('class="card reveal"', `class="card reveal" data-hall="${w.gallery}"`)).join('')}</section>`;
+  return page(env, lang, { path: '/werke', title: `${t.allWorks} · Rubiy`, body, active: 'works' });
+}
+
+// ---------- Work ----------
+export function workPage(env, lang, w, ctx) {
+  const t = T[lang];
+  const g = gallery(w.gallery);
+  const p = pre(lang);
+  const paras = (w.story?.[lang] || w.story?.de || '').split(/\n\n+/).map((x) => `<p>${esc(x)}</p>`).join('');
+  const countries = EU.map((c) => `<option value="${c}" ${c === ctx.country ? 'selected' : ''}>${esc(COUNTRIES[c][lang])}</option>`).sort((a, b) => a.localeCompare(b, lang)).join('');
+  const boot = { work: { id: w.id, title: w.title[lang] || w.title.de, w: w.w, h: w.h, orient: w.orient, gallery: w.gallery }, country: ctx.country, offers: ctx.offers, lang };
+  const body = `<article class="work" style="--hall:${g.color}">
+<div class="work-art"><figure class="frame gilded zoomable">${img(env, w, 'w', '', true, lang)}</figure>
+<p class="work-tools"><span>${esc(t.format[w.orient])}</span><span>${esc(t.hall)} ${g.hall} · ${esc(g.name[lang])}</span></p></div>
+<div class="work-copy"><p class="kicker"><a href="${p}/galerie/${g.slug}">${esc(t.fromGallery)} ${esc(g.name[lang])}</a></p>
+<h1 class="display">${titleOf(w, lang)}</h1><div class="story"><h2 class="eyebrow">${esc(t.story)}</h2>${paras}</div></div></article>
+<section class="configurator" id="kaufen" style="--hall:${g.color}"><div class="conf-preview"><h2 class="eyebrow">${esc(t.preview)}</h2>
+<div class="room" data-room><div class="room-wall"></div><div class="room-floor"></div><div class="room-art" data-room-art></div><div class="room-furniture" data-furniture></div></div>
+<div class="goods" data-goods hidden></div><p class="note" data-preview-note>${esc(t.previewNote)}</p>
+<div class="room-controls"><span>${esc(t.wall)}</span><button data-wall="#ece6dc" style="--c:#ece6dc" aria-label="ivory"></button><button data-wall="#cfd5cb" style="--c:#cfd5cb" aria-label="sage"></button><button data-wall="#2c2a28" style="--c:#2c2a28" aria-label="charcoal"></button><button data-wall="#b9a58d" style="--c:#b9a58d" aria-label="sand"></button>
+<span>${esc(t.furniture)}</span><button data-furn="sofa">${esc(t.sofa)}</button><button data-furn="sideboard">${esc(t.sideboard)}</button><button data-furn="bed">${esc(t.bed)}</button></div></div>
+<div class="conf-panel"><h2 class="display small">${esc(t.configure)}</h2>
+<label class="field"><span>${esc(t.country)}</span><select data-country>${countries}</select></label>
+<div class="groups" data-groups></div><div class="products" data-products></div>
+<label class="field"><span>${esc(t.chooseVariant)}</span><select data-variant></select></label>
+<label class="field qty"><span>${esc(t.qty)}</span><select data-qty>${[1, 2, 3, 4, 5].map((n) => `<option>${n}</option>`).join('')}</select></label>
+<p class="price"><span data-price>—</span><small>${esc(t.priceNote)}</small></p>
+<button class="btn gold wide" data-add>${esc(t.addToCart)}</button><p class="nft-note">◆ ${esc(t.nftIncluded)}</p>
+<p class="eta" data-eta></p><div class="material" data-material></div><p class="muted" data-empty hidden>${esc(ctx.offers?.length ? t.notOffered : t.soon)}</p></div></section>
+<script type="application/json" id="boot">${JSON.stringify(boot).replace(/</g, '\\u003c')}</script>`;
+  const site = siteOf(env);
+  return page(env, lang, {
+    path: `/werk/${w.id}`, title: `${w.title[lang] || w.title.de} – ${g.name[lang]} · Rubiy`, description: (w.story?.[lang] || '').split('\n')[0].slice(0, 155),
+    image: `${cdnOf(env)}/og/${w.id}.jpg`, ogType: 'product', body, bodyClass: 'work-page', active: 'works',
+    jsonld: {
+      '@context': 'https://schema.org', '@type': 'VisualArtwork', name: w.title[lang] || w.title.de, image: `${cdnOf(env)}/w/${w.id}.webp`, url: `${site}${p}/werk/${w.id}`,
+      artform: 'Painting (digital original)', creator: { '@type': 'Organization', name: 'Rubiy Studio' }, isPartOf: { '@type': 'Collection', name: g.name[lang] },
+      offers: ctx.lowPrice ? { '@type': 'AggregateOffer', priceCurrency: 'EUR', lowPrice: ctx.lowPrice, highPrice: ctx.highPrice, offerCount: ctx.offers.reduce((n, o) => n + o.variants.length, 0), availability: 'https://schema.org/InStock' } : undefined,
+    },
+  });
+}
+
+// ---------- Cart, order, lookup ----------
+export function cartPage(env, lang, ctx) {
+  const t = T[lang];
+  const countries = EU.map((c) => `<option value="${c}" ${c === ctx.country ? 'selected' : ''}>${esc(COUNTRIES[c][lang])}</option>`).sort((a, b) => a.localeCompare(b, lang)).join('');
+  const body = `<section class="narrow cart-page"><h1 class="display">${esc(t.cartTitle)}</h1>
+<label class="field"><span>${esc(t.country)}</span><select data-cart-country>${countries}</select></label>
+<div data-cart-list><p class="muted">${esc(t.cartEmpty)}</p></div><p class="total" data-cart-total hidden></p>
+<div id="paypal-buttons" class="paypal" data-paypal="${esc(ctx.clientId || '')}"></div><p class="muted small" data-pay-msg>${ctx.clientId ? '' : esc(t.payOff)}</p>
+<p class="small muted">${esc(t.checkoutNote)}</p></section>`;
+  return page(env, lang, { path: '/warenkorb', title: `${t.cartTitle} · Rubiy`, body, bodyClass: 'cart-body' });
+}
+
+const LOC = { de: 'de-DE', en: 'en-GB', fr: 'fr-FR' };
+const date = (iso, lang, opt = { day: 'numeric', month: 'long', year: 'numeric' }) => (iso ? new Date(iso).toLocaleDateString(LOC[lang], { timeZone: 'Europe/Berlin', ...opt }) : '');
+const when = (iso, lang) => (iso ? new Date(iso).toLocaleString(LOC[lang], { timeZone: 'Europe/Berlin', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const eur = (n, lang) => `${n.toFixed(2).replace('.', lang === 'en' ? '.' : ',')} €`;
+
+export function orderPage(env, lang, o, ctx) {
+  const t = T[lang];
+  const p = pre(lang);
+  const s = ctx.summary;
+  const paid = ['paid', 'submitting', 'submitted', 'in_production', 'shipped', 'delivered'].includes(o.status);
+  const items = s.items.map((i, n) => `<li><img src="${esc(i.image)}" alt="" width="80" height="80"><div><b>${esc(i.name)}</b><span>${esc(i.detail)} · × ${i.qty}</span></div><span class="money">${eur(o.items[n].unit * i.qty, lang)}</span></li>`).join('');
+  const steps = s.steps.map((x) => `<li class="${x.done ? 'done' : ''}"><i></i><b>${esc(t.statuses[x.key])}</b><span>${x.at ? esc(when(x.at, lang)) : ''}</span></li>`).join('');
+  const ship = s.shipments.map((x) => `<div class="parcel"><span class="eyebrow">${esc(t.carrier)}</span><b>${esc((x.carrier || '').toUpperCase())}</b>
+<span class="track-no"><code>${esc(x.number)}</code><button type="button" class="copy" data-copy="${esc(x.number)}">${esc(t.copy)}</button></span>${x.url ? `<a class="btn ghost" href="${esc(x.url)}" rel="noopener" target="_blank">${esc(t.trackParcel)} →</a>` : ''}</div>`).join('');
+  const etaLine = s.eta ? `<p class="eta-big">${esc(t.etaLabel)}: <b>${esc(date(s.eta[0], lang, { day: 'numeric', month: 'short' }))} – ${esc(date(s.eta[1], lang, { day: 'numeric', month: 'short', year: 'numeric' }))}</b></p>` : '';
+  const sad = ['refunded', 'cancelled', 'payment_failed'].includes(o.status);
+  const body = `<section class="narrow order-page"><p class="kicker">${esc(t.orderNumber)} ${esc(o.id)} · ${esc(date(o.created, lang))}</p><h1 class="display">${esc(t.orderTitle)}</h1>
+${ctx.justPaid && paid ? `<p class="okay big">${esc(t.thanks)}</p>` : ''}
+<div class="status-card ${sad ? 'sad' : ''}"><p class="eyebrow">${esc(t.status)}</p><p class="status-now">${esc(t.statuses[o.status] || o.status)}</p>${etaLine}
+${sad ? '' : `<ol class="track">${steps}</ol>`}${ship ? `<div class="parcels">${ship}</div>` : paid && !sad ? `<p class="muted small">${esc(t.trackSoon)}</p>` : ''}</div>
+<ul class="order-items">${items}</ul><p class="total">${esc(t.total)}: ${eur(o.total, lang)}</p>
+<section class="claims" data-claims data-order="${esc(o.id)}" data-k="${esc(ctx.k)}"><h2 class="display small">${esc(t.claimTitle)}</h2>
+<p>${esc(paid ? t.claimText : t.claimAfterPay)}</p>${paid ? `<div data-claim-list>${ctx.rights.map((r) => `<div class="claim" data-item="${r.item}" data-unit="${r.unit}"><img src="${cdnOf(env)}/t/${esc(r.work)}.webp" alt="" width="64" height="64"><span>${esc(r.title)}</span>
+<button class="btn ghost" data-claim ${ctx.deployed[r.gallery] && !ctx.claimed[`${r.item}/${r.unit}`] ? '' : 'disabled'}>${ctx.claimed[`${r.item}/${r.unit}`] ? esc(t.claimed) : esc(t.claim)}</button></div>`).join('')}</div>
+${Object.values(ctx.deployed).some(Boolean) ? '' : `<p class="muted">${esc(t.claimWait)}</p>`}` : ''}</section>
+<p class="muted small">${esc(t.keepLink)} · <a href="${p}/vertrag-widerrufen?bestellung=${esc(o.id)}">${esc(t.withdrawLink)}</a></p></section>`;
+  return page(env, lang, { path: `/bestellung/${o.id}`, title: `${t.orderTitle} ${o.id} · Rubiy`, body, extraHead: '<meta name="robots" content="noindex">' });
+}
+
+export function lookupPage(env, lang) {
+  const t = T[lang];
+  const body = `<section class="narrow"><h1 class="display">${esc(t.lookupTitle)}</h1><p>${esc(t.lookupText)}</p>
+<form class="lookup" data-lookup><label class="field"><span>${esc(t.orderNumber)}</span><input name="id" required pattern="[Rr][Bb]-\\d{6}-[A-Za-z0-9]{6}" placeholder="RB-261221-ABC234" autocomplete="off"></label>
+<label class="field"><span>${esc(t.email)}</span><input name="email" type="email" required autocomplete="email"></label><button class="btn gold">${esc(t.find)}</button><p class="muted" data-lookup-msg></p></form></section>`;
+  return page(env, lang, { path: '/bestellstatus', title: `${t.lookupTitle} · Rubiy`, body, extraHead: '<meta name="robots" content="noindex">' });
+}
+
+export function notFound(env, lang) {
+  const t = T[lang];
+  return page(env, lang, { path: '/404', title: '404 · Rubiy', body: `<section class="narrow center"><p class="numeral big">404</p><p class="lead">${esc(t.notFoundPage)}</p><p><a class="btn gold" href="${pre(lang) || '/'}">${esc(t.home)}</a></p></section>`, extraHead: '<meta name="robots" content="noindex">' });
+}
+
+export function textPage(env, lang, path, title, html, opts = {}) {
+  return page(env, lang, { path, title: `${title} · Rubiy`, body: `<article class="narrow prose"><h1 class="display">${esc(title)}</h1>${html}</article>`, active: opts.active, extraHead: opts.noindex ? '<meta name="robots" content="noindex">' : '' });
+}
+
+export { cdnOf, siteOf };

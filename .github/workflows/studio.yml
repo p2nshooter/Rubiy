@@ -1,0 +1,58 @@
+name: Rubiy studio
+# Builds the product catalog from LIVE Printify data and paints new works with the account's FREE Workers AI allocation
+# (stops below 9,000 of the 10,000 daily neurons, real usage read before every work). Runs daily and continues where it
+# stopped; a push to the studio code runs it once so new code is exercised at once.
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "Works to paint in this run (0 = catalog only)"
+        default: "60"
+  push:
+    paths:
+      - ".github/workflows/studio.yml"
+      - "studio/**"
+      - "src/galleries.js"
+      - "src/lines.js"
+permissions:
+  contents: read
+concurrency:
+  group: studio
+  cancel-in-progress: false
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+      CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      PRINTIFY_API_KEY: ${{ secrets.PRINTIFY_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci --no-audit --no-fund
+      - name: Catalog (Printify, live)
+        run: node studio/catalog.mjs
+      - name: Upscaler (CPU, free) – PyTorch CPU + Real-ESRGAN general x4v3 weights (BSD-3-Clause)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.limit != '0' }}
+        run: |
+          python -m pip install -q --index-url https://download.pytorch.org/whl/cpu torch
+          python -m pip install -q numpy pillow
+          mkdir -p weights
+          curl -sSL -o weights/realesr-general-x4v3.pth https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesr-general-x4v3.pth
+      - name: Paint works (free Workers AI only)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.limit != '0' }}
+        env:
+          LIMIT: ${{ inputs.limit || '60' }}
+          BATAS_NEURON: "9000"
+        run: node studio/paint.mjs

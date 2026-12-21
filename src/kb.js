@@ -1,0 +1,123 @@
+// Knowledge base of the Rubiy chat (customer service + advisor), built from the site's own data at build time and
+// published as /kb/<lang>.json. Only public facts – no costs, margins, keys, wallets or internal notes.
+import { LINES, GROUPS } from './lines.js';
+import { GALLERIES } from './galleries.js';
+import { COUNTRIES } from './i18n.js';
+
+const span = (xs) => (xs.length ? [Math.min(...xs), Math.max(...xs)] : null);
+
+// Facts derived from the live catalog: production days, delivery days to Germany, canvas sizes in cm.
+export function facts(catalog) {
+  const make = [], ship = [], sizes = [];
+  for (const l of LINES) {
+    const c = catalog?.lines?.[`${l.key}:${l.bp}`];
+    if (!c) continue;
+    if (l.wall && Number(c.handling?.value)) make.push(Number(c.handling.value));
+    if (l.wall && c.delivery?.DE) ship.push(...c.delivery.DE);
+    if (l.canvas) for (const v of c.variants) { const m = v.title.match(/(\d+(?:\.\d+)?)\D+?(\d+(?:\.\d+)?)/); if (m) sizes.push(Math.round(Math.max(+m[1], +m[2]) * 2.54)); }
+  }
+  return { make: span(make), ship: span(ship), sizes: span(sizes) };
+}
+
+const range = (r, lang) => (r ? (r[0] === r[1] ? `${r[0]}` : `${r[0]}–${r[1]}`) : { de: 'einige', en: 'a few', fr: 'quelques' }[lang]);
+
+function topics(lang, f, p, mail) {
+  const L = (de, en, fr) => ({ de, en, fr })[lang];
+  const make = range(f.make, lang), ship = range(f.ship, lang), sizes = f.sizes ? `${f.sizes[0]}–${f.sizes[1]} cm` : '';
+  return [
+    { id: 'track', flow: 'track', k: ['bestellung', 'sendung', 'paket', 'tracking', 'sendungsnummer', 'verfolgen', 'bestellstatus', 'lieferstatus', 'wo ist meine bestellung', 'order', 'parcel', 'where is my order', 'status', 'commande', 'colis', 'suivi', 'livree'],
+      a: L('Gern sehe ich nach! Nennen Sie mir Ihre Bestellnummer (RB-…) und die E-Mail-Adresse Ihres PayPal-Kontos – oder öffnen Sie den Link aus Ihrer Bestellbestätigung.', 'Happy to check! Tell me your order number (RB-…) and the e-mail address of your PayPal account – or open the link from your order confirmation.', 'Je regarde volontiers ! Indiquez votre numéro de commande (RB-…) et l’adresse e-mail de votre compte PayPal – ou ouvrez le lien de votre confirmation.'),
+      l: [[L('Bestellstatus', 'Order status', 'Suivi de commande'), `${p}/bestellstatus`]] },
+    { id: 'versand', k: ['versand', 'versandkosten', 'lieferzeit', 'lieferung', 'liefern', 'dauer', 'wann kommt', 'shipping', 'delivery', 'deliver', 'how long', 'livraison', 'delai', 'expedition'],
+      a: L(`Der Versand in alle 27 EU-Länder ist im Preis enthalten. Jedes Stück wird auf Bestellung gefertigt (meist ${make} Werktage) und dann versandt – nach Deutschland meist ${ship} Werktage. Den genauen Zeitraum für Ihr Land sehen Sie bei jedem Produkt.`,
+        `Shipping to all 27 EU countries is included in the price. Every piece is made to order (usually ${make} working days) and then shipped – to Germany usually ${ship} working days. Each product shows the exact window for your country.`,
+        `La livraison dans les 27 pays de l’UE est incluse. Chaque pièce est fabriquée à la commande (en général ${make} jours ouvrés) puis expédiée – vers l’Allemagne en général ${ship} jours ouvrés. Chaque produit indique le délai pour votre pays.`),
+      l: [[L('Versand & Zahlung', 'Shipping & payment', 'Livraison & paiement'), `${p}/versand`]] },
+    { id: 'preis', k: ['preis', 'kosten', 'teuer', 'gunstig', 'inklusive', 'mwst', 'mehrwertsteuer', 'gebuhr', 'price', 'cost', 'vat', 'fee', 'prix', 'tva', 'frais', 'cher'],
+      a: L('Der angezeigte Preis ist der Endpreis: Mehrwertsteuer, Versand, Zoll und Zahlungsgebühr sind enthalten – es kommt nichts hinzu. Er hängt vom Lieferland ab, deshalb wählen Sie es zuerst.', 'The price shown is the final price: VAT, shipping, customs and the payment fee are included – nothing is added. It depends on the delivery country, so please choose it first.', 'Le prix affiché est le prix final : TVA, livraison, douane et frais de paiement inclus – rien ne s’ajoute. Il dépend du pays de livraison, choisissez-le d’abord.') },
+    { id: 'zahlung', k: ['zahlung', 'bezahlen', 'zahlen', 'paypal', 'kreditkarte', 'karte', 'visa', 'mastercard', 'lastschrift', 'sepa', 'payment', 'pay', 'card', 'paiement', 'payer', 'carte'],
+      a: L('Sie bezahlen sicher über PayPal – mit PayPal-Konto oder, je nach Land, auch mit Kreditkarte oder Lastschrift über PayPal. Wir sehen keine Kartendaten.', 'You pay securely via PayPal – with a PayPal account or, depending on your country, by card or direct debit through PayPal. We never see card data.', 'Vous payez en toute sécurité via PayPal – avec un compte PayPal ou, selon le pays, par carte ou prélèvement via PayPal. Nous ne voyons jamais vos données de carte.') },
+    { id: 'widerruf', k: ['widerruf', 'widerrufen', 'ruckgabe', 'zuruckgeben', 'zurucksenden', 'umtausch', 'retoure', 'geld zuruck', 'return', 'refund', 'withdraw', 'money back', 'retour', 'retractation', 'rembourse'],
+      a: L('Sie haben ein 14-tägiges Widerrufsrecht ab Erhalt der Ware. Den Widerruf können Sie direkt online erklären – Sie erhalten sofort eine Eingangsbestätigung.', 'You have a 14-day right of withdrawal from receipt of the goods. You can declare it online and get an acknowledgement at once.', 'Vous disposez d’un droit de rétractation de 14 jours à compter de la réception. Vous pouvez le déclarer en ligne et recevez aussitôt un accusé de réception.'),
+      l: [[L('Widerrufsbelehrung', 'Cancellation policy', 'Droit de rétractation'), `${p}/widerruf`], [L('Vertrag widerrufen', 'Withdraw from the contract', 'Se rétracter'), `${p}/vertrag-widerrufen`]] },
+    { id: 'schaden', k: ['beschadigt', 'kaputt', 'defekt', 'fehler', 'falsch', 'reklamation', 'mangel', 'damaged', 'broken', 'wrong', 'defect', 'endommage', 'casse', 'defaut', 'erreur'],
+      a: L(`Das tut uns leid! Schreiben Sie uns bitte mit Bestellnummer und Fotos an ${mail} – ein beschädigtes oder fehlerhaftes Stück ersetzen wir kostenlos. Ihre gesetzlichen Gewährleistungsrechte bleiben unberührt.`, `We are sorry! Please write to ${mail} with your order number and photos – we replace a damaged or faulty piece free of charge. Your statutory rights remain unaffected.`, `Nous en sommes désolés ! Écrivez-nous à ${mail} avec le numéro de commande et des photos – nous remplaçons gratuitement une pièce endommagée ou défectueuse. Vos droits légaux restent intacts.`) },
+    { id: 'aendern', k: ['andern', 'anderung', 'adresse andern', 'stornieren', 'storno', 'abbrechen', 'change', 'cancel', 'modify', 'address', 'modifier', 'annuler', 'adresse'],
+      a: L(`Die Fertigung beginnt gleich nach der Zahlung. Schreiben Sie uns sofort mit Bestellnummer an ${mail} – solange noch nicht gedruckt wurde, ändern oder stornieren wir gern.`, `Production starts right after payment. Write to ${mail} with your order number straight away – as long as nothing has been printed, we gladly change or cancel.`, `La fabrication commence juste après le paiement. Écrivez-nous tout de suite à ${mail} avec le numéro de commande – tant que rien n’est imprimé, nous modifions ou annulons volontiers.`) },
+    { id: 'rechnung', k: ['rechnung', 'quittung', 'beleg', 'invoice', 'receipt', 'facture', 'recu'],
+      a: L(`Die Zahlungsbestätigung erhalten Sie von PayPal. Eine Rechnung schicken wir Ihnen gern – schreiben Sie uns mit Bestellnummer an ${mail}.`, `PayPal sends you the payment confirmation. We are happy to send an invoice – write to ${mail} with your order number.`, `PayPal vous envoie la confirmation de paiement. Nous envoyons volontiers une facture – écrivez à ${mail} avec le numéro de commande.`) },
+    { id: 'leinwand', k: ['leinwand', 'keilrahmen', 'canvas', 'stretcher', 'toile', 'chassis', 'gemalde', 'painting', 'tableau'],
+      a: L(`Unsere Leinwände: Künstlerleinwand aus 100 % Baumwolle (matt, die Oberfläche, auf der auch gemalt wird), Galerie-Leinwand auf 3,2 cm Keilrahmen, Klassik-Leinwand 1,9 cm und Leinwand im Schattenfugenrahmen – in Größen von etwa ${sizes}. Bei jedem Produkt steht die Materialangabe im Wortlaut des Herstellers.`,
+        `Our canvases: artist canvas of 100% cotton (matte – the surface painters paint on), gallery canvas on a 1.25″ stretcher, classic canvas 0.75″ and framed canvas – in sizes of about ${sizes}. Each product shows the maker’s own material description.`,
+        `Nos toiles : toile d’artiste 100 % coton (mate – la surface des peintres), toile galerie sur châssis de 3,2 cm, toile classique 1,9 cm et toile encadrée – d’environ ${sizes}. Chaque produit reprend la description du fabricant.`) },
+    { id: 'material', k: ['material', 'papier', 'qualitat', 'druck', 'drucken', 'farbe', 'farben', 'verblassen', 'haltbar', 'material', 'paper', 'quality', 'print', 'fade', 'matiere', 'papier', 'qualite', 'impression'],
+      a: L('Wir nennen Materialien genau so, wie der Hersteller sie angibt – ohne Raten. Jedes Produkt zeigt unter „Material & Verarbeitung“ den Originaltext des Herstellers, wer es fertigt und wo.', 'We state materials exactly as the maker does – no guessing. Under “Material & make” every product shows the maker’s original text, who makes it and where.', 'Nous décrivons les matériaux exactement comme le fabricant – sans supposition. Sous « Matière & fabrication », chaque produit montre le texte du fabricant, qui le fabrique et où.') },
+    { id: 'unterschied', k: ['unterschied', 'poster oder leinwand', 'was ist besser', 'difference', 'canvas or poster', 'which is better', 'toile ou affiche', 'mieux'],
+      a: L('Leinwand wirkt wie ein Gemälde: Gewebe auf Holzrahmen, ohne Glas, sofort aufhängbar. Ein Kunstdruck auf Papier ist leichter und günstiger; gerahmt mit Plexiglas wirkt er wie im Museum. Für das Gefühl eines echten Bildes empfehlen wir die Galerie-Leinwand.', 'Canvas looks like a painting: cloth on a wooden frame, no glass, ready to hang. A paper print is lighter and cheaper; framed behind acrylic it looks like a museum piece. For the feel of a real painting we recommend the gallery canvas.', 'La toile ressemble à un tableau : tissu sur châssis bois, sans verre, prête à accrocher. Un tirage papier est plus léger et moins cher ; encadré sous plexiglas, il a l’allure d’un musée. Pour l’effet d’un vrai tableau, nous conseillons la toile galerie.') },
+    { id: 'groesse', k: ['grosse', 'format', 'masse', 'zentimeter', 'cm', 'wie gross', 'size', 'dimensions', 'how big', 'taille', 'dimension'],
+      a: L('Jedes Werk zeigt nur Formate, die exakt zu seinem Seitenverhältnis passen – nichts wird abgeschnitten. Die Wandvorschau zeigt die echte Größe neben einem 210 cm breiten Sofa. Faustregel: Das Bild sollte etwa zwei Drittel so breit sein wie das Möbel darunter.', 'Each work only offers formats that match its proportions exactly – nothing is cropped. The wall preview shows the true size next to a 210 cm sofa. Rule of thumb: the picture should be about two thirds as wide as the furniture below it.', 'Chaque œuvre ne propose que des formats fidèles à ses proportions – rien n’est rogné. L’aperçu mural montre la taille réelle à côté d’un canapé de 210 cm. Repère : l’image doit faire environ deux tiers de la largeur du meuble.') },
+    { id: 'ki', k: ['handgemalt', 'gemalt', 'original', 'ki', 'kunstliche intelligenz', 'kunstler', 'wer malt', 'hand painted', 'ai', 'artist', 'who paints', 'peint', 'ia', 'artiste'],
+      a: L('Die Werke sind digitale Originale des Rubiy-Studios, entstanden mit generativer Bildsoftware und kuratiert von uns; jede Geschichte wurde für ihr Bild geschrieben. Sie erhalten einen hochwertigen Druck, kein handgemaltes Bild.', 'The works are digital originals by the Rubiy studio, created with generative imaging software and curated by us; every story was written for its picture. You receive a high-quality print, not a hand-painted picture.', 'Les œuvres sont des originaux numériques de l’atelier Rubiy, créés avec un logiciel d’image génératif et sélectionnés par nous ; chaque histoire a été écrite pour son image. Vous recevez une impression de qualité, pas une peinture à la main.'),
+      l: [[L('Über Rubiy', 'About', 'À propos'), `${p}/ueber`]] },
+    { id: 'nft', k: ['nft', 'blockchain', 'base', 'krypto', 'token', 'edition', 'digital', 'crypto', 'numerique'],
+      a: L('Zu jedem gekauften Druck gehört eine kostenlose NFT-Edition des Werks auf Base (höchstens 10.000 je Werk). Sie holen sie nach der Zahlung auf Ihrer Bestellseite ab; die kleine Netzwerkgebühr zahlt, wer abholt.', 'Every print you buy includes a free NFT edition of the work on Base (at most 10,000 per work). Collect it on your order page after payment; whoever collects pays the small network fee.', 'Chaque tirage acheté inclut une édition NFT gratuite de l’œuvre sur Base (10 000 au maximum par œuvre). Récupérez-la sur votre page de commande après paiement ; les petits frais de réseau sont à votre charge.'),
+      l: [[L('NFT-Editionen', 'NFT editions', 'Éditions NFT'), `${p}/nft`]] },
+    { id: 'claim', k: ['abholen', 'einlosen', 'claim', 'wallet', 'metamask', 'coinbase', 'gas', 'netzwerkgebuhr', 'collect', 'recuperer', 'portefeuille'],
+      a: L('So holen Sie Ihre Edition ab: Bestellseite öffnen → „Wallet verbinden“ (z. B. Coinbase Wallet oder MetaMask) → „Edition abholen“ und die Transaktion auf Base bestätigen. Die Netzwerkgebühr beträgt meist wenige Cent.', 'To collect your edition: open your order page → “Connect wallet” (e.g. Coinbase Wallet or MetaMask) → “Collect edition” and confirm the transaction on Base. The network fee is usually a few cents.', 'Pour récupérer votre édition : ouvrez la page de commande → « Connecter le wallet » (p. ex. Coinbase Wallet ou MetaMask) → « Récupérer l’édition » et confirmez la transaction sur Base. Les frais sont souvent de quelques centimes.') },
+    { id: 'kontakt', k: ['kontakt', 'email', 'e-mail', 'mail', 'telefon', 'anrufen', 'mensch', 'mitarbeiter', 'support', 'contact', 'phone', 'human', 'humain', 'telephone'],
+      a: L(`Sie erreichen uns per E-Mail an ${mail}. Nennen Sie bei Fragen zu einer Bestellung bitte die Bestellnummer.`, `You can reach us by e-mail at ${mail}. For questions about an order, please include the order number.`, `Vous pouvez nous écrire à ${mail}. Pour une commande, indiquez le numéro de commande.`),
+      l: [[L('Impressum', 'Legal notice', 'Mentions légales'), `${p}/impressum`]] },
+    { id: 'laender', k: ['lander', 'land', 'ausland', 'schweiz', 'osterreich', 'usa', 'england', 'countries', 'country', 'abroad', 'switzerland', 'uk', 'pays', 'suisse', 'etranger'],
+      a: L(`Wir liefern in alle 27 EU-Länder, z. B. ${COUNTRIES.DE.de}, ${COUNTRIES.AT.de}, ${COUNTRIES.FR.de} und ${COUNTRIES.IT.de}. Außerhalb der EU (z. B. Schweiz, Vereinigtes Königreich, USA) liefern wir derzeit nicht.`, 'We deliver to all 27 EU countries. Outside the EU (e.g. Switzerland, the UK or the USA) we do not deliver at the moment.', 'Nous livrons dans les 27 pays de l’UE. Hors UE (p. ex. Suisse, Royaume-Uni, États-Unis), nous ne livrons pas pour le moment.') },
+    { id: 'zoll', k: ['zoll', 'einfuhr', 'einfuhrabgaben', 'customs', 'import', 'duty', 'douane', 'droits'],
+      a: L('Zoll und Einfuhrabgaben sind bereits im Preis enthalten – bei der Zustellung zahlen Sie nichts.', 'Customs and import charges are already included – you pay nothing on delivery.', 'Les droits de douane sont déjà inclus – vous ne payez rien à la livraison.') },
+    { id: 'pakete', k: ['mehrere pakete', 'teillieferung', 'getrennt', 'nicht alles', 'separate', 'several parcels', 'plusieurs colis', 'separement'],
+      a: L('Verschiedene Produkte fertigen unterschiedliche Werkstätten – sie kommen dann in getrennten Paketen. Jedes Paket erscheint mit eigener Sendungsnummer in Ihrer Bestellung.', 'Different products are made by different workshops and may arrive in separate parcels. Each parcel appears with its own tracking number in your order.', 'Des produits différents sont fabriqués par des ateliers différents et peuvent arriver en colis séparés. Chaque colis apparaît avec son numéro de suivi dans votre commande.') },
+    { id: 'rabatt', k: ['rabatt', 'gutschein', 'gutscheincode', 'angebot', 'sale', 'discount', 'coupon', 'voucher', 'promo', 'reduction', 'code promo'],
+      a: L('Gutscheincodes gibt es derzeit nicht – dafür ist im Preis bereits alles enthalten, auch Versand und Zoll.', 'There are no discount codes at the moment – instead everything is included in the price, shipping and customs too.', 'Pas de codes promo pour le moment – en revanche, tout est inclus dans le prix, livraison et douane comprises.') },
+    { id: 'geschenk', k: ['geschenk', 'verschenken', 'andere adresse', 'lieferadresse', 'gift', 'present', 'other address', 'cadeau', 'offrir'],
+      a: L('Als Geschenk: Wählen Sie bei PayPal einfach die Lieferadresse der beschenkten Person in der EU. Eine Geschenkverpackung bieten wir nicht an.', 'As a gift: simply choose the recipient’s delivery address in the EU at PayPal. We do not offer gift wrapping.', 'En cadeau : choisissez simplement chez PayPal l’adresse du destinataire dans l’UE. Nous ne proposons pas d’emballage cadeau.') },
+    { id: 'rechte', k: ['rechte', 'lizenz', 'kommerziell', 'urheberrecht', 'nutzungsrechte', 'license', 'copyright', 'commercial', 'licence', 'droits'],
+      a: L('Sie erwerben das gedruckte Stück und die NFT-Edition. Nutzungsrechte am Motiv (z. B. für Werbung oder Weiterverkauf von Drucken) sind nicht enthalten.', 'You acquire the printed piece and the NFT edition. Usage rights to the motif (e.g. for advertising or reselling prints) are not included.', 'Vous acquérez la pièce imprimée et l’édition NFT. Les droits d’utilisation du motif (publicité, revente de tirages) ne sont pas inclus.'),
+      l: [[L('AGB', 'Terms', 'CGV'), `${p}/agb`]] },
+    { id: 'datenschutz', k: ['datenschutz', 'daten', 'cookies', 'privatsphare', 'privacy', 'data', 'confidentialite', 'donnees'],
+      a: L('Wir speichern nur, was für Ihre Bestellung nötig ist, und setzen keine Werbe-Cookies. Details stehen in der Datenschutzerklärung.', 'We only store what your order needs and use no advertising cookies. Details are in the privacy policy.', 'Nous ne conservons que ce qu’exige votre commande, sans cookies publicitaires. Détails dans la politique de confidentialité.'),
+      l: [[L('Datenschutz', 'Privacy', 'Confidentialité'), `${p}/datenschutz`]] },
+    { id: 'hallen', k: ['hallen', 'halle', 'galerie', 'stil', 'stile', 'kategorie', 'kunstrichtung', 'gallery', 'halls', 'style', 'salles', 'salle', 'galerie'],
+      a: L(`Rubiy hat zehn Hallen: ${GALLERIES.map((g) => `${g.hall} ${g.name.de}`).join(', ')}. Jede Halle hat ihren eigenen Stil und ihre eigenen Geschichten.`, `Rubiy has ten halls: ${GALLERIES.map((g) => `${g.hall} ${g.name.en}`).join(', ')}. Each hall has its own style and stories.`, `Rubiy compte dix salles : ${GALLERIES.map((g) => `${g.hall} ${g.name.fr}`).join(', ')}. Chacune a son style et ses histoires.`),
+      l: [[L('Die Hallen', 'The halls', 'Les salles'), `${p}/#hallen`]] },
+    { id: 'aufhaengen', k: ['aufhangen', 'aufhangung', 'montage', 'nagel', 'haken', 'hang', 'hanging', 'mount', 'accrocher', 'fixation'],
+      a: L('Galerie-, Klassik- und gerahmte Leinwand kommen mit montierter Aufhängung. Die Baumwoll-Künstlerleinwand wird laut Hersteller ohne Aufhängematerial geliefert; gerahmte Kunstdrucke haben Aufhänger am Rahmen.', 'Gallery, classic and framed canvases arrive with hanging hardware fitted. According to the maker, the cotton artist canvas comes without hanging material; framed prints have hangers on the frame.', 'Les toiles galerie, classique et encadrée arrivent avec leur système d’accroche. Selon le fabricant, la toile d’artiste en coton est livrée sans fixation ; les tirages encadrés ont des attaches au cadre.') },
+    { id: 'pflege', k: ['reinigen', 'pflege', 'staub', 'putzen', 'sonne', 'clean', 'care', 'dust', 'nettoyer', 'entretien', 'poussiere'],
+      a: L('Abstauben mit einem weichen, trockenen Tuch genügt. Bitte keine Flüssigkeiten verwenden und dauerhafte direkte Sonne vermeiden.', 'Dusting with a soft dry cloth is enough. Please avoid liquids and constant direct sunlight.', 'Un chiffon doux et sec suffit. Évitez les liquides et le soleil direct permanent.') },
+    { id: 'bestellen', k: ['bestellen', 'kaufen', 'wie bestelle', 'how to order', 'buy', 'purchase', 'commander', 'acheter'],
+      a: L('So einfach: Werk öffnen → Lieferland, Produkt und Größe wählen → in den Warenkorb → mit PayPal bezahlen. Danach geht Ihr Stück sofort in die Fertigung.', 'Simple: open a work → choose delivery country, product and size → add to cart → pay with PayPal. Your piece then goes straight into production.', 'Simple : ouvrez une œuvre → pays de livraison, produit et taille → panier → paiement PayPal. Votre pièce part aussitôt en fabrication.') },
+    { id: 'beratung', flow: 'advise', k: ['beratung', 'beraten', 'empfehlung', 'empfehlen', 'welches bild', 'was passt', 'unsicher', 'hilfe beim', 'advice', 'recommend', 'which picture', 'help me choose', 'conseil', 'conseiller', 'quelle oeuvre'],
+      a: L('Sehr gern helfe ich bei der Auswahl – vier kurze Fragen.', 'I’d love to help you choose – four quick questions.', 'Avec plaisir – quatre petites questions.') },
+  ];
+}
+
+// The whole knowledge base for one language. `data` = { catalog, index, contact, site }.
+export function buildKB(lang, data) {
+  const p = lang === 'de' ? '' : `/${lang}`;
+  const f = facts(data.catalog);
+  const mail = data.contact || 'support@rubiy.de';
+  const works = (data.index?.works || []).map((w) => ({ id: w.id, t: w.title?.[lang] || w.title?.de || w.id, g: w.gallery, o: w.orient, s: w.subject || '' }));
+  return {
+    lang, contact: mail, facts: f,
+    topics: topics(lang, f, p, mail),
+    galleries: GALLERIES.map((g) => ({ slug: g.slug, hall: g.hall, name: g.name[lang], line: g.line[lang], color: g.color })),
+    lines: LINES.map((l) => ({ key: l.key, group: l.group, groupName: GROUPS[l.group][lang], name: l.name[lang], wall: Boolean(l.wall), canvas: Boolean(l.canvas), framed: Boolean(l.framed) })),
+    works,
+  };
+}
+
+// Advisor: moods → halls, and which product lines fit a budget and a use.
+export const MOODS = {
+  classic: ['alte-meister', 'legenden', 'portraets'], light: ['impressionen', 'landschaften'], modern: ['moderne', 'abstraktion'],
+  calm: ['landschaften', 'stillleben'], fun: ['heiterkeit'], dream: ['traumwelten'],
+};
+export const BUDGET_LINES = {
+  low: ['poster', 'leinwand-baumwolle'], mid: ['leinwand-klassik', 'poster-rahmen', 'leinwand-baumwolle'],
+  high: ['leinwand-galerie', 'leinwand-rahmen', 'acryl'], any: ['leinwand-galerie', 'leinwand-rahmen', 'poster-rahmen'],
+};

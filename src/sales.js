@@ -1,0 +1,138 @@
+// /admin/verkaeufe – the owner's sales ledger: every order with filters (period, status, country, search), totals
+// (gross sales, PayPal fees, Printify production + shipping cost, result), a day-by-day chart, best-selling works and
+// product lines, CSV export, and a detail page per order with its full history, payments, shipments and notes.
+import { getJSON } from './store.js';
+import { esc } from './util.js';
+
+const PAID = ['paid', 'submitting', 'submitted', 'in_production', 'shipped', 'delivered'];
+const STATUS_DE = {
+  created: 'angelegt (nicht bezahlt)', payment_pending: 'Zahlung ausstehend', payment_failed: 'Zahlung fehlgeschlagen', paid: 'bezahlt',
+  submitting: 'wird an Druck übergeben', submitted: 'beim Druckpartner', in_production: 'in Produktion', shipped: 'versandt',
+  delivered: 'zugestellt', cancelled: 'storniert', refunded: 'erstattet',
+};
+const eur = (n) => `${(Number(n) || 0).toFixed(2).replace('.', ',')} €`;
+const day = (d) => d.toISOString().slice(0, 10);
+const ymd = (d) => d.toISOString().slice(2, 10).replace(/-/g, '');
+
+function period(url) {
+  const to = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get('bis') || '') ? new Date(`${url.searchParams.get('bis')}T00:00:00Z`) : new Date();
+  const fromQ = url.searchParams.get('von') || '';
+  const from = /^\d{4}-\d{2}-\d{2}$/.test(fromQ) ? new Date(`${fromQ}T00:00:00Z`) : new Date(to.getTime() - 29 * 86400_000);
+  const days = Math.max(1, Math.min(366, Math.round((to - from) / 86400_000) + 1));
+  return { from, to, days };
+}
+
+// Orders are keyed orders/RB-<yymmdd>-xxxxxx.json, so one list call per day finds a day's orders.
+export async function ordersIn(env, from, days, max = 2000) {
+  const keys = [];
+  for (let i = 0; i < days && keys.length < max; i += 1) {
+    const d = new Date(from.getTime() + i * 86400_000);
+    let cursor;
+    do {
+      const l = await env.DATA.list({ prefix: `orders/RB-${ymd(d)}-`, limit: 1000, cursor });
+      keys.push(...l.objects.map((o) => o.key));
+      cursor = l.truncated ? l.cursor : undefined;
+    } while (cursor && keys.length < max);
+  }
+  const out = [];
+  for (let i = 0; i < keys.length; i += 50) out.push(...(await Promise.all(keys.slice(i, i + 50).map((k) => getJSON(env.DATA, k)))));
+  return out.filter(Boolean).sort((a, b) => (a.created < b.created ? 1 : -1));
+}
+
+// Printify cost is in its shop currency (cents, normally USD); converted with the ECB rate stored on the order date.
+function money(o, usdPerEur) {
+  const fee = Number(o.paypal?.fee) || 0;
+  const c = o.printify?.cost;
+  const pfUsd = c ? (c.items + c.shipping + c.tax) / 100 : 0;
+  const pf = usdPerEur ? pfUsd / usdPerEur : 0;
+  const gross = PAID.includes(o.status) ? o.total : 0;
+  return { gross, fee, pf, result: gross ? gross - fee - pf : 0, costKnown: Boolean(c) };
+}
+
+function filter(orders, url) {
+  const st = url.searchParams.get('status') || 'bezahlt';
+  const cc = (url.searchParams.get('land') || '').toUpperCase();
+  const q = (url.searchParams.get('q') || '').trim().toLowerCase();
+  return orders.filter((o) => {
+    if (st === 'bezahlt' && !PAID.includes(o.status)) return false;
+    if (st !== 'bezahlt' && st !== 'alle' && o.status !== st) return false;
+    if (cc && o.country !== cc) return false;
+    if (q && ![o.id, o.payer?.email, o.payer?.name, o.address?.email, o.paypal?.capture, ...o.items.map((i) => i.name)].some((x) => String(x || '').toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+
+export async function salesPage(env, url) {
+  const { from, to, days } = period(url);
+  const rates = await getJSON(env.DATA, 'rates/current.json');
+  const usd = Number(rates?.usd) || 0;
+  const all = await ordersIn(env, from, days);
+  const list = filter(all, url);
+  const sum = list.reduce((m, o) => { const x = money(o, usd); return { gross: m.gross + x.gross, fee: m.fee + x.fee, pf: m.pf + x.pf, result: m.result + x.result, unknown: m.unknown + (x.gross && !x.costKnown ? 1 : 0) }; }, { gross: 0, fee: 0, pf: 0, result: 0, unknown: 0 });
+  const paid = list.filter((o) => PAID.includes(o.status));
+  const pieces = paid.reduce((n, o) => n + o.items.reduce((k, i) => k + i.qty, 0), 0);
+  const perDay = new Map();
+  for (const o of paid) perDay.set(o.created.slice(0, 10), (perDay.get(o.created.slice(0, 10)) || 0) + o.total);
+  const max = Math.max(1, ...perDay.values());
+  const bars = Array.from({ length: days }, (_, i) => { const d = day(new Date(from.getTime() + i * 86400_000)); const v = perDay.get(d) || 0; return `<i title="${esc(d)}: ${eur(v)}" style="--h:${Math.round((v / max) * 100)}%"></i>`; }).join('');
+  const tally = (fn) => [...paid.flatMap((o) => o.items.map((i) => [fn(i), i.qty, i.unit * i.qty])).reduce((m, [k, q, v]) => m.set(k, [((m.get(k) || [0, 0])[0]) + q, ((m.get(k) || [0, 0])[1]) + v]), new Map())].sort((a, b) => b[1][1] - a[1][1]).slice(0, 8);
+  const top = (rows) => rows.map(([k, [q, v]]) => `<tr><td>${esc(k)}</td><td>${q}</td><td>${eur(v)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">–</td></tr>';
+  const countries = [...new Set(all.map((o) => o.country))].sort();
+  const qs = url.searchParams.toString();
+  const sel = (v, cur) => (v === cur ? 'selected' : '');
+  const st = url.searchParams.get('status') || 'bezahlt';
+  return `<section class="admin-card"><h1>Verkäufe</h1>
+<form method="get" class="admin-filter" data-autosubmit>
+<label>Von <input type="date" name="von" value="${day(from)}"></label><label>Bis <input type="date" name="bis" value="${day(to)}"></label>
+<label>Status <select name="status"><option value="bezahlt" ${sel('bezahlt', st)}>alle bezahlten</option><option value="alle" ${sel('alle', st)}>alle</option>${Object.entries(STATUS_DE).map(([k, v]) => `<option value="${k}" ${sel(k, st)}>${esc(v)}</option>`).join('')}</select></label>
+<label>Land <select name="land"><option value="">alle</option>${countries.map((c) => `<option ${sel(c, (url.searchParams.get('land') || '').toUpperCase())}>${esc(c)}</option>`).join('')}</select></label>
+<label>Suche <input name="q" value="${esc(url.searchParams.get('q') || '')}" placeholder="Nr., E-Mail, Name, Werk"></label>
+<button class="btn ghost">Filtern</button> <a class="btn ghost" href="/admin/verkaeufe.csv?${esc(qs)}">CSV exportieren</a></form>
+<div class="kpis"><div><span>Umsatz (brutto)</span><b>${eur(sum.gross)}</b></div><div><span>Bestellungen</span><b>${paid.length}</b><small>${pieces} Stück</small></div>
+<div><span>Ø Bestellwert</span><b>${eur(paid.length ? sum.gross / paid.length : 0)}</b></div><div><span>PayPal-Gebühren</span><b>− ${eur(sum.fee)}</b></div>
+<div><span>Druck + Versand (Printify)</span><b>− ${eur(sum.pf)}</b>${sum.unknown ? `<small>${sum.unknown} Kosten noch offen</small>` : ''}</div><div class="hl"><span>Ergebnis vor Steuern</span><b>${eur(sum.result)}</b></div></div>
+<div class="bars" aria-label="Umsatz pro Tag">${bars}</div><p class="small muted">${esc(day(from))} bis ${esc(day(to))} · Printify-Kosten in Euro zum EZB-Kurs ${usd ? `1 € = ${usd} USD` : '(fehlt)'} · MwSt. ist im Bruttoumsatz enthalten.</p></section>
+<section class="admin-grid"><div class="admin-card"><h2>Meistverkaufte Werke</h2><table class="admin-table"><thead><tr><th>Werk</th><th>Stück</th><th>Umsatz</th></tr></thead><tbody>${top(tally((i) => i.title || i.work))}</tbody></table></div>
+<div class="admin-card"><h2>Produkte</h2><table class="admin-table"><thead><tr><th>Produktlinie</th><th>Stück</th><th>Umsatz</th></tr></thead><tbody>${top(tally((i) => i.line))}</tbody></table></div></section>
+<section class="admin-card"><h2>Transaktionen (${list.length})</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>Nr.</th><th>Datum</th><th>Kunde</th><th>Land</th><th>Status</th><th>Summe</th><th>PayPal</th><th>Printify</th><th>Ergebnis</th></tr></thead><tbody>
+${list.slice(0, 500).map((o) => { const x = money(o, usd); return `<tr><td><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td>${esc((o.created || '').slice(0, 16).replace('T', ' '))}</td><td>${esc(o.payer?.name || '–')}<br><small>${esc(o.payer?.email || '')}</small></td><td>${esc(o.country)}</td><td>${esc(STATUS_DE[o.status] || o.status)}${o.withdrawal ? ' · <b>Widerruf</b>' : ''}${o.complaint ? ' · <b>Reklamation</b>' : ''}</td><td>${eur(o.total)}</td><td>${x.fee ? `− ${eur(x.fee)}` : '–'}</td><td>${x.costKnown ? `− ${eur(x.pf)}` : '–'}</td><td>${x.gross ? eur(x.result) : '–'}</td></tr>`; }).join('') || '<tr><td colspan="9" class="muted">Keine Bestellungen im Zeitraum.</td></tr>'}
+</tbody></table></div>${list.length > 500 ? '<p class="small muted">Die ersten 500 – für alle bitte CSV exportieren.</p>' : ''}</section>`;
+}
+
+const csvCell = (v) => { const s = String(v ?? ''); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+
+export async function salesCsv(env, url) {
+  const { from, days } = period(url);
+  const rates = await getJSON(env.DATA, 'rates/current.json');
+  const usd = Number(rates?.usd) || 0;
+  const list = filter(await ordersIn(env, from, days), url);
+  const head = ['Bestellnummer', 'Datum (UTC)', 'Status', 'Land', 'Kunde', 'E-Mail', 'Artikel', 'Stück', 'Summe EUR', 'PayPal-Gebühr EUR', 'Printify USD', 'Printify EUR', 'Ergebnis EUR', 'PayPal-Capture', 'Printify-Auftrag', 'Sendungsnummern'];
+  const rows = list.map((o) => {
+    const x = money(o, usd);
+    const c = o.printify?.cost;
+    return [o.id, o.created, o.status, o.country, o.payer?.name, o.payer?.email, o.items.map((i) => `${i.name} (${i.detail}) x${i.qty}`).join(' | '), o.items.reduce((n, i) => n + i.qty, 0),
+      o.total.toFixed(2), x.fee.toFixed(2), c ? ((c.items + c.shipping + c.tax) / 100).toFixed(2) : '', c ? x.pf.toFixed(2) : '', x.gross ? x.result.toFixed(2) : '',
+      o.paypal?.capture, o.printify?.id, (o.printify?.shipments || []).map((s) => `${s.carrier} ${s.number}`).join(' | ')];
+  });
+  const body = `\uFEFF${[head, ...rows].map((r) => r.map(csvCell).join(';')).join('\n')}\n`;
+  return new Response(body, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="rubiy-verkaeufe-${day(new Date())}.csv"`, 'cache-control': 'no-store' } });
+}
+
+export async function orderDetail(env, id) {
+  const o = await getJSON(env.DATA, `orders/${id}.json`);
+  if (!o) return null;
+  const rates = await getJSON(env.DATA, 'rates/current.json');
+  const x = money(o, Number(rates?.usd) || 0);
+  const a = o.address || {};
+  const pfLink = o.printify?.id && o.printify?.shop ? `https://printify.com/app/store/${encodeURIComponent(o.printify.shop)}/orders/${encodeURIComponent(o.printify.id)}` : '';
+  return `<p><a href="/admin/verkaeufe">← alle Verkäufe</a></p><section class="admin-card"><h1>${esc(o.id)}</h1>
+<div class="kpis"><div><span>Status</span><b>${esc(STATUS_DE[o.status] || o.status)}</b></div><div><span>Summe</span><b>${eur(o.total)}</b></div><div><span>PayPal-Gebühr</span><b>${x.fee ? `− ${eur(x.fee)}` : '–'}</b></div><div><span>Printify</span><b>${x.costKnown ? `− ${eur(x.pf)}` : 'offen'}</b></div><div class="hl"><span>Ergebnis</span><b>${x.gross ? eur(x.result) : '–'}</b></div></div></section>
+<section class="admin-grid"><div class="admin-card"><h2>Kunde</h2><p>${esc(o.payer?.name || '–')}<br>${esc(o.payer?.email || '')}</p><p class="small">${esc([a.first_name, a.last_name].filter(Boolean).join(' '))}<br>${esc(a.address1 || '')} ${esc(a.address2 || '')}<br>${esc(a.zip || '')} ${esc(a.city || '')}<br>${esc(a.country || o.country)}</p></div>
+<div class="admin-card"><h2>Zahlung</h2><p>PayPal-Auftrag: <code>${esc(o.paypal?.id || '–')}</code><br>Capture: <code>${esc(o.paypal?.capture || '–')}</code> (${esc(o.paypal?.captureStatus || '–')})<br>Netto laut PayPal: ${o.paypal?.net ? eur(o.paypal.net) : '–'}</p></div>
+<div class="admin-card"><h2>Druck und Versand</h2><p>Printify-Auftrag: ${o.printify?.id ? `<code>${esc(o.printify.id)}</code> (${esc(o.printify.status || '')})${pfLink ? ` · <a href="${esc(pfLink)}" target="_blank" rel="noopener">in Printify öffnen ↗</a>` : ''}` : '–'}</p>
+${(o.printify?.shipments || []).map((s) => `<p>${esc((s.carrier || '').toUpperCase())} <code>${esc(s.number || '')}</code>${s.url ? ` <a href="${esc(s.url)}" target="_blank" rel="noopener">verfolgen ↗</a>` : ''}</p>`).join('') || '<p class="muted">Noch keine Sendung.</p>'}</div></section>
+<section class="admin-card"><h2>Artikel</h2><table class="admin-table"><thead><tr><th></th><th>Artikel</th><th>Variante</th><th>Stück</th><th>Preis</th></tr></thead><tbody>${o.items.map((i) => `<tr><td><img src="${esc(i.image)}" alt="" width="56" height="56" loading="lazy"></td><td>${esc(i.name)}</td><td>${esc(i.detail)}</td><td>${i.qty}</td><td>${eur(i.unit * i.qty)}</td></tr>`).join('')}</tbody></table></section>
+${o.complaint ? `<section class="admin-card"><h2>Reklamation</h2><p>${esc(o.complaint.at)} · ${esc(o.complaint.kind)}</p><p>${esc(o.complaint.text)}</p></section>` : ''}
+<section class="admin-grid"><div class="admin-card"><h2>Verlauf</h2><ol class="small">${(o.history || []).map((h) => `<li>${esc(h.at.slice(0, 16).replace('T', ' '))} – ${esc(STATUS_DE[h.status] || h.status)}${h.note ? ` <span class="muted">(${esc(h.note)})</span>` : ''}</li>`).join('')}</ol></div>
+<form class="admin-card" method="post"><h2>Interne Notizen</h2>${(o.notes || []).map((n) => `<p class="small"><b>${esc(n.at.slice(0, 16).replace('T', ' '))}</b> ${esc(n.text)}</p>`).join('')}<label class="field"><span>Neue Notiz</span><textarea name="note" rows="3" maxlength="2000"></textarea></label><button class="btn ghost">Speichern</button></form></section>`;
+}

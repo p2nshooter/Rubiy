@@ -1,0 +1,131 @@
+// Offers for one work in one country: the product lines that suit it, their variants with a readable label, the real
+// print size and one all-inclusive price. Display and checkout use this same function, so the price never changes.
+import { LINES, GROUPS, inches, suits } from './lines.js';
+import { quote, settings, EU } from './pricing.js';
+import { cached } from './store.js';
+
+export const loadCatalog = (env) => cached(env.DATA, 'catalog/current.json', 10 * 60_000);
+export const loadRates = (env) => cached(env.DATA, 'rates/current.json', 10 * 60_000);
+export const loadIndex = (env) => cached(env.DATA, 'index.json', 2 * 60_000);
+export const loadWork = (env, id) => (/^[a-z-]+-\d{2,3}$/.test(id) ? cached(env.DATA, `works/${id}.json`, 10 * 60_000) : null);
+
+const WORDS = {
+  black: { de: 'Schwarz', fr: 'Noir' }, white: { de: 'Weiß', fr: 'Blanc' }, natural: { de: 'Natur', fr: 'Naturel' },
+  walnut: { de: 'Nussbaum', fr: 'Noyer' }, espresso: { de: 'Espresso', fr: 'Espresso' }, gold: { de: 'Gold', fr: 'Or' },
+  silver: { de: 'Silber', fr: 'Argent' }, navy: { de: 'Marineblau', fr: 'Marine' }, ash: { de: 'Asche', fr: 'Cendre' },
+  'sport grey': { de: 'Sportgrau', fr: 'Gris sport' }, sand: { de: 'Sand', fr: 'Sable' }, 'dark heather': { de: 'Dunkelgrau meliert', fr: 'Gris chiné foncé' },
+  matte: { de: 'Matt', fr: 'Mat' }, glossy: { de: 'Glänzend', fr: 'Brillant' }, 'black base': { de: 'Sockel schwarz', fr: 'Socle noir' },
+  'white base': { de: 'Sockel weiß', fr: 'Socle blanc' },
+};
+const word = (w, lang) => (lang === 'en' ? w : WORDS[w.toLowerCase()]?.[lang] || w);
+const fmt = (n, lang) => (lang === 'en' ? String(n) : String(n).replace('.', ','));
+const round = (x) => (x >= 20 ? Math.round(x) : Math.round(x * 10) / 10);
+
+// '16″ x 12″ (Horizontal) / Black / 1.25"' → { size: [40.6, 30.5], label: '41 × 30 cm · Schwarz · Tiefe 3,2 cm' }
+export function variantLabel(l, v, lang = 'de') {
+  const d = inches(v.title);
+  const parts = v.title.split('/').map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  let size = null;
+  if (d) {
+    size = [round(d[0] * 2.54), round(d[1] * 2.54)];
+    out.push(`${fmt(size[0], lang)} × ${fmt(size[1], lang)} cm`);
+  }
+  for (const p of parts) {
+    if (d && /\d\s*(?:"|″|''|”|in)?\s*[x×]\s*\d/.test(p)) continue;
+    const depth = p.match(/^(\d+(?:\.\d+)?)\s*(?:"|″|''|”)$/);
+    if (depth) {
+      const c = Math.round(Number(depth[1]) * 2.54 * 10) / 10;
+      out.push(`${{ de: 'Tiefe', en: 'depth', fr: 'épaisseur' }[lang]} ${fmt(c, lang)} cm`);
+      continue;
+    }
+    const oz = p.match(/^(\d+)\s*oz$/i);
+    if (oz) { out.push(`${fmt(Math.round(Number(oz[1]) * 0.0296 * 100) / 100, lang)} l (${oz[1]} oz)`); continue; }
+    out.push(word(p.replace(/\((horizontal|vertical)\)/i, '').trim(), lang));
+  }
+  return { size, label: out.filter(Boolean).join(' · ') };
+}
+
+// Frame/base colour of a variant (English word from Printify's title), for the wall preview.
+const TONES = ['black', 'white', 'natural', 'walnut', 'espresso', 'gold', 'silver'];
+export const toneOf = (title) => title.split('/').map((x) => x.trim().toLowerCase()).find((x) => TONES.includes(x)) || null;
+
+export function bpFor(l, work) {
+  return work.orient === 'L' && l.bpLandscape ? l.bpLandscape : l.bp;
+}
+
+export function offers(env, work, catalog, rates, country, lang = 'de') {
+  if (!catalog || !rates || !EU.includes(country)) return [];
+  const s = settings(env);
+  const art = { w: work.w, h: work.h, mw: work.mw, mh: work.mh, orient: work.orient };
+  const out = [];
+  for (const l of LINES) {
+    const bp = bpFor(l, work);
+    const c = catalog.lines[`${l.key}:${bp}`];
+    if (!c) continue;
+    const variants = [];
+    for (const v of c.variants) {
+      if (!v.ship?.[country] || !suits(l, v, art)) continue;
+      const q = quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall }, rates, s);
+      if (!q) continue;
+      const { size, label } = variantLabel(l, v, lang);
+      variants.push({ id: v.id, label, size, tone: toneOf(v.title), price: q.total });
+    }
+    if (!variants.length) continue;
+    variants.sort((a, b) => a.price - b.price);
+    out.push({
+      key: l.key, group: l.group, groupName: GROUPS[l.group][lang], name: l.name[lang], facts: l.facts[lang],
+      maker: { text: c.text, title: c.title, brand: c.brand, provider: c.provider.title, country: c.provider.country, city: c.provider.city },
+      handling: c.handling, delivery: c.delivery?.[country] || null, wall: Boolean(l.wall), canvas: Boolean(l.canvas), framed: Boolean(l.framed), depthIn: l.depthIn || null,
+      from: variants[0].price, variants,
+    });
+  }
+  return out;
+}
+
+// Static site: the products that suit a work, without prices (prices come per country from priceTable).
+export function staticOffers(work, catalog, lang = 'de') {
+  if (!catalog) return [];
+  const art = { w: work.w, h: work.h, mw: work.mw, mh: work.mh, orient: work.orient };
+  const out = [];
+  for (const l of LINES) {
+    const bp = bpFor(l, work);
+    const c = catalog.lines[`${l.key}:${bp}`];
+    if (!c) continue;
+    const variants = c.variants.filter((v) => suits(l, v, art)).map((v) => ({ id: v.id, ...variantLabel(l, v, lang), tone: toneOf(v.title) }));
+    if (!variants.length) continue;
+    out.push({
+      key: l.key, bp, group: l.group, groupName: GROUPS[l.group][lang], name: l.name[lang], facts: l.facts[lang],
+      maker: { text: c.text, title: c.title, brand: c.brand, provider: c.provider.title, country: c.provider.country, city: c.provider.city },
+      handling: c.handling, delivery: c.delivery || {}, wall: Boolean(l.wall), canvas: Boolean(l.canvas), framed: Boolean(l.framed), depthIn: l.depthIn || null, variants,
+    });
+  }
+  return out;
+}
+
+// Static site: every price for one country – { "<line>:<bp>": { "<variant id>": price } }. Same formula as checkout.
+export function priceTable(env, catalog, rates, country) {
+  const s = settings(env);
+  const out = {};
+  for (const l of LINES) {
+    for (const bp of [l.bp, l.bpLandscape].filter(Boolean)) {
+      const c = catalog?.lines?.[`${l.key}:${bp}`];
+      if (!c) continue;
+      const row = {};
+      for (const v of c.variants) {
+        if (!v.ship?.[country]) continue;
+        const q = quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall }, rates, s);
+        if (q) row[v.id] = q.total;
+      }
+      if (Object.keys(row).length) out[`${l.key}:${bp}`] = row;
+    }
+  }
+  return out;
+}
+
+// The exact price of one variant (checkout); null when it is not offered for this work/country.
+export function priceOf(env, work, catalog, rates, country, lineKey, variantId, lang = 'de') {
+  const o = offers(env, work, catalog, rates, country, lang).find((x) => x.key === lineKey);
+  const v = o?.variants.find((x) => x.id === Number(variantId));
+  return v ? { offer: o, variant: v } : null;
+}

@@ -1,37 +1,50 @@
-# Secrets: wrangler secret put PRINTIFY_API_KEY | PAYPAL_CLIENT_ID | PAYPAL_SECRET
-# Setup:   wrangler d1 create rubiy && wrangler r2 bucket create rubiy-art
-# R2 custom domain cdn.rubiy.de -> bucket rubiy-art (Dashboard > R2 > Settings)
+# rubiy.de – Cloudflare Worker (free plan). Storage is R2 only; everything else is computed in the Worker.
+# Secrets (set by .github/workflows/deploy.yml, never in this file): PRINTIFY_API_KEY, PAYPAL_CLIENT_ID, PAYPAL_SECRET,
+# SIGNING_KEY, NFT_SIGNER_KEY, ADMIN_EMAIL, ADMIN_PASSWORD, optional NFT_DEPLOYER_KEY, NFT_OWNER, AI_POOL, CF_ANALYTICS_TOKEN.
 name = "rubiy"
-main = "worker.js"
-compatibility_date = "2025-01-01"
-routes = [{ pattern = "rubiy.de/*", zone_name = "rubiy.de" }]
+main = "src/index.js"
+compatibility_date = "2026-01-15"
+compatibility_flags = ["nodejs_compat"]
+routes = [
+  { pattern = "rubiy.de/*", zone_name = "rubiy.de" },
+  { pattern = "www.rubiy.de/*", zone_name = "rubiy.de" },
+]
+workers_dev = false
 
 [assets]
 directory = "./public"
 binding = "ASSETS"
-html_handling = "auto-trailing-slash"
-not_found_handling = "404-page"
-run_worker_first = ["/api/*"]
+html_handling = "none"
+not_found_handling = "none"
+# Pages, API, admin and NFT metadata run in the Worker; fonts, CSS and scripts come straight from the asset store.
+run_worker_first = ["/*", "!/fonts/*", "!/rubiy.css", "!/rubiy.js", "!/match.js", "!/boot.js", "!/konto.js", "!/admin.js", "!/img/*"]
 
 [ai]
 binding = "AI"
 
 [[r2_buckets]]
-binding = "ART_BUCKET"
+binding = "DATA"
+bucket_name = "rubiy-data"
+
+[[r2_buckets]]
+binding = "ART"
 bucket_name = "rubiy-art"
 
-[[d1_databases]]
-binding = "DB"
-database_name = "rubiy"
-database_id = "c90d9052-c153-4cdc-979f-f3554d5c33b8"
+[[r2_buckets]]
+binding = "BACKUP"
+bucket_name = "rubiy-backups"
 
 [vars]
-R2_PUBLIC_URL = "https://cdn.rubiy.de"
 SITE_URL = "https://rubiy.de"
+CDN_URL = "https://cdn.rubiy.de"
+CONTACT_EMAIL = "support@rubiy.de"
 PAYPAL_MODE = "live"
-PRICE_MULTIPLIER = "4"
-PAYPAL_FEE_PERCENT = "0.044"
-PAYPAL_FEE_FIXED_EUR = "0.35"
+REGISTER_WEBHOOKS = "1"
+NFT_CHAIN_ID = "8453"
+CHAT_NEURON_LIMIT = "9000"
 
 [triggers]
-crons = ["0 0 * * *"]
+crons = ["*/15 * * * *"]
+
+[observability]
+enabled = true
