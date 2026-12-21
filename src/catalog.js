@@ -3,9 +3,18 @@
 import { LINES, GROUPS, inches, suits } from './lines.js';
 import { quote, settings, EU } from './pricing.js';
 import { cached } from './store.js';
+import { refreshRates } from './rates.js';
 
 export const loadCatalog = (env) => cached(env.DATA, 'catalog/current.json', 10 * 60_000);
-export const loadRates = (env) => cached(env.DATA, 'rates/current.json', 10 * 60_000);
+// Rates normally come from the cron; on a fresh deploy (no rates yet) the first visitor fetches them, at most once a minute,
+// so the shop can sell straight away instead of waiting for the next cron tick.
+let lastTry = 0;
+export async function loadRates(env) {
+  const r = await cached(env.DATA, 'rates/current.json', 10 * 60_000);
+  if (r || Date.now() - lastTry < 60_000) return r;
+  lastTry = Date.now();
+  return (await refreshRates(env).catch(() => null)) || null;
+}
 export const loadIndex = (env) => cached(env.DATA, 'index.json', 2 * 60_000);
 export const loadWork = (env, id) => (/^[a-z-]+-\d{2,3}$/.test(id) ? cached(env.DATA, `works/${id}.json`, 10 * 60_000) : null);
 
