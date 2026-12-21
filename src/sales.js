@@ -3,14 +3,9 @@
 // product lines, CSV export, and a detail page per order with its full history, payments, shipments and notes.
 import { getJSON } from './store.js';
 import { esc } from './util.js';
+import { textOf, statusOf, eurOf, fill, intlOf } from './admin-text.js';
 
 const PAID = ['paid', 'submitting', 'submitted', 'in_production', 'shipped', 'delivered'];
-const STATUS_DE = {
-  created: 'angelegt (nicht bezahlt)', payment_pending: 'Zahlung ausstehend', payment_failed: 'Zahlung fehlgeschlagen', paid: 'bezahlt',
-  submitting: 'wird an Druck übergeben', submitted: 'beim Druckpartner', in_production: 'in Produktion', shipped: 'versandt',
-  delivered: 'zugestellt', cancelled: 'storniert', refunded: 'erstattet',
-};
-const eur = (n) => `${(Number(n) || 0).toFixed(2).replace('.', ',')} €`;
 const day = (d) => d.toISOString().slice(0, 10);
 const ymd = (d) => d.toISOString().slice(2, 10).replace(/-/g, '');
 
@@ -62,7 +57,8 @@ function filter(orders, url) {
   });
 }
 
-export async function salesPage(env, url) {
+export async function salesPage(env, url, lang = 'de') {
+  const t = textOf(lang); const ST = statusOf(lang); const eur = eurOf(lang);
   const { from, to, days } = period(url);
   const rates = await getJSON(env.DATA, 'rates/current.json');
   const usd = Number(rates?.usd) || 0;
@@ -81,32 +77,32 @@ export async function salesPage(env, url) {
   const qs = url.searchParams.toString();
   const sel = (v, cur) => (v === cur ? 'selected' : '');
   const st = url.searchParams.get('status') || 'bezahlt';
-  return `<section class="admin-card"><h1>Verkäufe</h1>
+  return `<section class="admin-card"><h1>${esc(t.salesT)}</h1>
 <form method="get" class="admin-filter" data-autosubmit>
-<label>Von <input type="date" name="von" value="${day(from)}"></label><label>Bis <input type="date" name="bis" value="${day(to)}"></label>
-<label>Status <select name="status"><option value="bezahlt" ${sel('bezahlt', st)}>alle bezahlten</option><option value="alle" ${sel('alle', st)}>alle</option>${Object.entries(STATUS_DE).map(([k, v]) => `<option value="${k}" ${sel(k, st)}>${esc(v)}</option>`).join('')}</select></label>
-<label>Land <select name="land"><option value="">alle</option>${countries.map((c) => `<option ${sel(c, (url.searchParams.get('land') || '').toUpperCase())}>${esc(c)}</option>`).join('')}</select></label>
-<label>Suche <input name="q" value="${esc(url.searchParams.get('q') || '')}" placeholder="Nr., E-Mail, Name, Werk"></label>
-<button class="btn ghost">Filtern</button> <a class="btn ghost" href="/admin/verkaeufe.csv?${esc(qs)}">CSV exportieren</a></form>
-<div class="kpis"><div><span>Umsatz (brutto)</span><b>${eur(sum.gross)}</b></div><div><span>Bestellungen</span><b>${paid.length}</b><small>${pieces} Stück</small></div>
-<div><span>Ø Bestellwert</span><b>${eur(paid.length ? sum.gross / paid.length : 0)}</b></div><div><span>PayPal-Gebühren</span><b>− ${eur(sum.fee)}</b></div>
-<div><span>Druck + Versand (Printify)</span><b>− ${eur(sum.pf)}</b>${sum.unknown ? `<small>${sum.unknown} Kosten noch offen</small>` : ''}</div><div class="hl"><span>Ergebnis vor Steuern</span><b>${eur(sum.result)}</b></div></div>
-<div class="bars" aria-label="Umsatz pro Tag">${bars}</div><p class="small muted">${esc(day(from))} bis ${esc(day(to))} · Printify-Kosten in Euro zum EZB-Kurs ${usd ? `1 € = ${usd} USD` : '(fehlt)'} · MwSt. ist im Bruttoumsatz enthalten.</p></section>
-<section class="admin-grid"><div class="admin-card"><h2>Meistverkaufte Werke</h2><table class="admin-table"><thead><tr><th>Werk</th><th>Stück</th><th>Umsatz</th></tr></thead><tbody>${top(tally((i) => i.title || i.work))}</tbody></table></div>
-<div class="admin-card"><h2>Produkte</h2><table class="admin-table"><thead><tr><th>Produktlinie</th><th>Stück</th><th>Umsatz</th></tr></thead><tbody>${top(tally((i) => i.line))}</tbody></table></div></section>
-<section class="admin-card"><h2>Transaktionen (${list.length})</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>Nr.</th><th>Datum</th><th>Kunde</th><th>Land</th><th>Status</th><th>Summe</th><th>PayPal</th><th>Printify</th><th>Ergebnis</th></tr></thead><tbody>
-${list.slice(0, 500).map((o) => { const x = money(o, usd); return `<tr><td><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td>${esc((o.created || '').slice(0, 16).replace('T', ' '))}</td><td>${esc(o.payer?.name || '–')}<br><small>${esc(o.payer?.email || '')}</small></td><td>${esc(o.country)}</td><td>${esc(STATUS_DE[o.status] || o.status)}${o.withdrawal ? ' · <b>Widerruf</b>' : ''}${o.complaint ? ' · <b>Reklamation</b>' : ''}</td><td>${eur(o.total)}</td><td>${x.fee ? `− ${eur(x.fee)}` : '–'}</td><td>${x.costKnown ? `− ${eur(x.pf)}` : '–'}</td><td>${x.gross ? eur(x.result) : '–'}</td></tr>`; }).join('') || '<tr><td colspan="9" class="muted">Keine Bestellungen im Zeitraum.</td></tr>'}
-</tbody></table></div>${list.length > 500 ? '<p class="small muted">Die ersten 500 – für alle bitte CSV exportieren.</p>' : ''}</section>`;
+<label>${esc(t.from)} <input type="date" name="von" value="${day(from)}"></label><label>${esc(t.to)} <input type="date" name="bis" value="${day(to)}"></label>
+<label>${esc(t.thStatus)} <select name="status"><option value="bezahlt" ${sel('bezahlt', st)}>${esc(t.allPaid)}</option><option value="alle" ${sel('alle', st)}>${esc(t.all)}</option>${Object.entries(ST).map(([k, v]) => `<option value="${k}" ${sel(k, st)}>${esc(v)}</option>`).join('')}</select></label>
+<label>${esc(t.thCountry)} <select name="land"><option value="">${esc(t.all)}</option>${countries.map((c) => `<option ${sel(c, (url.searchParams.get('land') || '').toUpperCase())}>${esc(c)}</option>`).join('')}</select></label>
+<label>${esc(t.search)} <input name="q" value="${esc(url.searchParams.get('q') || '')}" placeholder="${esc(t.searchPh)}"></label>
+<div class="btn-row"><button class="btn ghost">${esc(t.filter)}</button><a class="btn ghost" href="/admin/verkaeufe.csv?${esc(qs)}">${esc(t.csv)}</a></div></form>
+<div class="kpis"><div><span>${esc(t.kGross)}</span><b>${eur(sum.gross)}</b></div><div><span>${esc(t.kOrders)}</span><b>${paid.length}</b><small>${esc(fill(t.pieces, { n: pieces }))}</small></div>
+<div><span>${esc(t.kAvg)}</span><b>${eur(paid.length ? sum.gross / paid.length : 0)}</b></div><div><span>${esc(t.kFees)}</span><b>− ${eur(sum.fee)}</b></div>
+<div><span>${esc(t.kPf)}</span><b>− ${eur(sum.pf)}</b>${sum.unknown ? `<small>${esc(fill(t.costOpen, { n: sum.unknown }))}</small>` : ''}</div><div class="hl"><span>${esc(t.kResult)}</span><b>${eur(sum.result)}</b></div></div>
+<div class="bars" aria-label="${esc(t.perDay)}">${bars}</div><p class="small muted">${esc(fill(t.periodNote, { from: day(from), to: day(to), rate: usd ? `1 € = ${usd} USD` : t.rateMissing }))}</p></section>
+<section class="admin-grid"><div class="admin-card"><h2>${esc(t.topWorks)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.work)}</th><th>${esc(t.pcs)}</th><th>${esc(t.revenue)}</th></tr></thead><tbody>${top(tally((i) => i.title || i.work))}</tbody></table></div></div>
+<div class="admin-card"><h2>${esc(t.products)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.line)}</th><th>${esc(t.pcs)}</th><th>${esc(t.revenue)}</th></tr></thead><tbody>${top(tally((i) => i.line))}</tbody></table></div></div></section>
+<section class="admin-card"><h2>${esc(t.tx)} (${list.length})</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.thNo)}</th><th>${esc(t.thDate)}</th><th>${esc(t.customer)}</th><th>${esc(t.thCountry)}</th><th>${esc(t.thStatus)}</th><th>${esc(t.thTotal)}</th><th>PayPal</th><th>Printify</th><th>${esc(t.result)}</th></tr></thead><tbody>
+${list.slice(0, 500).map((o) => { const x = money(o, usd); return `<tr><td><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td>${esc((o.created || '').slice(0, 16).replace('T', ' '))}</td><td>${esc(o.payer?.name || '–')}<br><small>${esc(o.payer?.email || '')}</small></td><td>${esc(o.country)}</td><td>${esc(ST[o.status] || o.status)}${o.withdrawal ? ` · <b>${esc(t.withdrawal)}</b>` : ''}${o.complaint ? ` · <b>${esc(t.complaint)}</b>` : ''}</td><td>${eur(o.total)}</td><td>${x.fee ? `− ${eur(x.fee)}` : '–'}</td><td>${x.costKnown ? `− ${eur(x.pf)}` : '–'}</td><td>${x.gross ? eur(x.result) : '–'}</td></tr>`; }).join('') || `<tr><td colspan="9" class="muted">${esc(t.noneInPeriod)}</td></tr>`}
+</tbody></table></div>${list.length > 500 ? `<p class="small muted">${esc(t.first500)}</p>` : ''}</section>`;
 }
 
 const csvCell = (v) => { const s = String(v ?? ''); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
 
-export async function salesCsv(env, url) {
+export async function salesCsv(env, url, lang = 'de') {
   const { from, days } = period(url);
   const rates = await getJSON(env.DATA, 'rates/current.json');
   const usd = Number(rates?.usd) || 0;
   const list = filter(await ordersIn(env, from, days), url);
-  const head = ['Bestellnummer', 'Datum (UTC)', 'Status', 'Land', 'Kunde', 'E-Mail', 'Artikel', 'Stück', 'Summe EUR', 'PayPal-Gebühr EUR', 'Printify USD', 'Printify EUR', 'Ergebnis EUR', 'PayPal-Capture', 'Printify-Auftrag', 'Sendungsnummern'];
+  const head = textOf(lang).csvHead;
   const rows = list.map((o) => {
     const x = money(o, usd);
     const c = o.printify?.cost;
@@ -118,21 +114,23 @@ export async function salesCsv(env, url) {
   return new Response(body, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="rubiy-verkaeufe-${day(new Date())}.csv"`, 'cache-control': 'no-store' } });
 }
 
-export async function orderDetail(env, id) {
+export async function orderDetail(env, id, lang = 'de') {
+  const t = textOf(lang); const ST = statusOf(lang); const eur = eurOf(lang);
   const o = await getJSON(env.DATA, `orders/${id}.json`);
   if (!o) return null;
   const rates = await getJSON(env.DATA, 'rates/current.json');
   const x = money(o, Number(rates?.usd) || 0);
   const a = o.address || {};
   const pfLink = o.printify?.id && o.printify?.shop ? `https://printify.com/app/store/${encodeURIComponent(o.printify.shop)}/orders/${encodeURIComponent(o.printify.id)}` : '';
-  return `<p><a href="/admin/verkaeufe">← alle Verkäufe</a></p><section class="admin-card"><h1>${esc(o.id)}</h1>
-<div class="kpis"><div><span>Status</span><b>${esc(STATUS_DE[o.status] || o.status)}</b></div><div><span>Summe</span><b>${eur(o.total)}</b></div><div><span>PayPal-Gebühr</span><b>${x.fee ? `− ${eur(x.fee)}` : '–'}</b></div><div><span>Printify</span><b>${x.costKnown ? `− ${eur(x.pf)}` : 'offen'}</b></div><div class="hl"><span>Ergebnis</span><b>${x.gross ? eur(x.result) : '–'}</b></div></div></section>
-<section class="admin-grid"><div class="admin-card"><h2>Kunde</h2><p>${esc(o.payer?.name || '–')}<br>${esc(o.payer?.email || '')}</p><p class="small">${esc([a.first_name, a.last_name].filter(Boolean).join(' '))}<br>${esc(a.address1 || '')} ${esc(a.address2 || '')}<br>${esc(a.zip || '')} ${esc(a.city || '')}<br>${esc(a.country || o.country)}</p></div>
-<div class="admin-card"><h2>Zahlung</h2><p>PayPal-Auftrag: <code>${esc(o.paypal?.id || '–')}</code><br>Capture: <code>${esc(o.paypal?.capture || '–')}</code> (${esc(o.paypal?.captureStatus || '–')})<br>Netto laut PayPal: ${o.paypal?.net ? eur(o.paypal.net) : '–'}</p></div>
-<div class="admin-card"><h2>Druck und Versand</h2><p>Printify-Auftrag: ${o.printify?.id ? `<code>${esc(o.printify.id)}</code> (${esc(o.printify.status || '')})${pfLink ? ` · <a href="${esc(pfLink)}" target="_blank" rel="noopener">in Printify öffnen ↗</a>` : ''}` : '–'}</p>
-${(o.printify?.shipments || []).map((s) => `<p>${esc((s.carrier || '').toUpperCase())} <code>${esc(s.number || '')}</code>${s.url ? ` <a href="${esc(s.url)}" target="_blank" rel="noopener">verfolgen ↗</a>` : ''}</p>`).join('') || '<p class="muted">Noch keine Sendung.</p>'}</div></section>
-<section class="admin-card"><h2>Artikel</h2><table class="admin-table"><thead><tr><th></th><th>Artikel</th><th>Variante</th><th>Stück</th><th>Preis</th></tr></thead><tbody>${o.items.map((i) => `<tr><td><img src="${esc(i.image)}" alt="" width="56" height="56" loading="lazy"></td><td>${esc(i.name)}</td><td>${esc(i.detail)}</td><td>${i.qty}</td><td>${eur(i.unit * i.qty)}</td></tr>`).join('')}</tbody></table></section>
-${o.complaint ? `<section class="admin-card"><h2>Reklamation</h2><p>${esc(o.complaint.at)} · ${esc(o.complaint.kind)}</p><p>${esc(o.complaint.text)}</p></section>` : ''}
-<section class="admin-grid"><div class="admin-card"><h2>Verlauf</h2><ol class="small">${(o.history || []).map((h) => `<li>${esc(h.at.slice(0, 16).replace('T', ' '))} – ${esc(STATUS_DE[h.status] || h.status)}${h.note ? ` <span class="muted">(${esc(h.note)})</span>` : ''}</li>`).join('')}</ol></div>
-<form class="admin-card" method="post"><h2>Interne Notizen</h2>${(o.notes || []).map((n) => `<p class="small"><b>${esc(n.at.slice(0, 16).replace('T', ' '))}</b> ${esc(n.text)}</p>`).join('')}<label class="field"><span>Neue Notiz</span><textarea name="note" rows="3" maxlength="2000"></textarea></label><button class="btn ghost">Speichern</button></form></section>`;
+  const at = (iso) => esc(new Date(iso).toLocaleString(intlOf(lang), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }));
+  return `<p><a href="/admin/verkaeufe">${esc(t.back)}</a></p><section class="admin-card"><h1>${esc(o.id)}</h1>
+<div class="kpis"><div><span>${esc(t.thStatus)}</span><b>${esc(ST[o.status] || o.status)}</b></div><div><span>${esc(t.thTotal)}</span><b>${eur(o.total)}</b></div><div><span>${esc(t.ppFee)}</span><b>${x.fee ? `− ${eur(x.fee)}` : '–'}</b></div><div><span>Printify</span><b>${x.costKnown ? `− ${eur(x.pf)}` : esc(t.open)}</b></div><div class="hl"><span>${esc(t.result)}</span><b>${x.gross ? eur(x.result) : '–'}</b></div></div></section>
+<section class="admin-grid three"><div class="admin-card"><h2>${esc(t.customer)}</h2><p>${esc(o.payer?.name || '–')}<br>${esc(o.payer?.email || '')}</p><p class="small">${esc([a.first_name, a.last_name].filter(Boolean).join(' '))}<br>${esc(a.address1 || '')} ${esc(a.address2 || '')}<br>${esc(a.zip || '')} ${esc(a.city || '')}<br>${esc(a.country || o.country)}</p></div>
+<div class="admin-card"><h2>${esc(t.payment)}</h2><p>${esc(t.ppOrder)}: <code>${esc(o.paypal?.id || '–')}</code><br>${esc(t.capture)}: <code>${esc(o.paypal?.capture || '–')}</code> (${esc(o.paypal?.captureStatus || '–')})<br>${esc(t.net)}: ${o.paypal?.net ? eur(o.paypal.net) : '–'}</p></div>
+<div class="admin-card"><h2>${esc(t.print)}</h2><p>${esc(t.pfOrder)}: ${o.printify?.id ? `<code>${esc(o.printify.id)}</code> (${esc(o.printify.status || '')})${pfLink ? ` · <a href="${esc(pfLink)}" target="_blank" rel="noopener">${esc(t.openPf)}</a>` : ''}` : '–'}</p>
+${(o.printify?.shipments || []).map((sh) => `<p>${esc((sh.carrier || '').toUpperCase())} <code>${esc(sh.number || '')}</code>${sh.url ? ` <a href="${esc(sh.url)}" target="_blank" rel="noopener">${esc(t.track)}</a>` : ''}</p>`).join('') || `<p class="muted">${esc(t.noShipment)}</p>`}</div></section>
+<section class="admin-card"><h2>${esc(t.thItems)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th></th><th>${esc(t.thItems)}</th><th>${esc(t.variant)}</th><th>${esc(t.pcs)}</th><th>${esc(t.price)}</th></tr></thead><tbody>${o.items.map((i) => `<tr><td><img src="${esc(i.image)}" alt="" width="56" height="56" loading="lazy"></td><td>${esc(i.name)}</td><td>${esc(i.detail)}</td><td>${i.qty}</td><td>${eur(i.unit * i.qty)}</td></tr>`).join('')}</tbody></table></div></section>
+${o.complaint ? `<section class="admin-card"><h2>${esc(t.complaint)}</h2><p>${at(o.complaint.at)} · ${esc(o.complaint.kind)}</p><p>${esc(o.complaint.text)}</p></section>` : ''}
+<section class="admin-grid"><div class="admin-card"><h2>${esc(t.history)}</h2><ol class="small">${(o.history || []).map((h) => `<li>${at(h.at)} – ${esc(ST[h.status] || h.status)}${h.note ? ` <span class="muted">(${esc(h.note)})</span>` : ''}</li>`).join('')}</ol></div>
+<form class="admin-card" method="post"><h2>${esc(t.notes)}</h2>${(o.notes || []).map((n) => `<p class="small"><b>${at(n.at)}</b> ${esc(n.text)}</p>`).join('')}<label class="field"><span>${esc(t.newNote)}</span><textarea name="note" rows="3" maxlength="2000"></textarea></label><button class="btn ghost">${esc(t.save)}</button></form></section>`;
 }

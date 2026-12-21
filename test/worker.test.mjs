@@ -22,7 +22,7 @@ class R2 {
 
 const env = { DATA: new R2(), BACKUP: new R2(), SIGNING_KEY: 'test-signing-key', ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'correct horse', SITE_URL: 'https://rubiy.de', ASSETS: { fetch: async () => new Response('nf', { status: 404 }) } };
 const req = (path, init = {}) => worker.fetch(new Request(`https://rubiy.de${path}`, init), env);
-const form = (path, data, cookie = '') => req(path, { method: 'POST', body: new URLSearchParams(data), headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://rubiy.de', cookie } });
+const form = (path, data, cookie = '') => req(path, { method: 'POST', body: new URLSearchParams(data), headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://rubiy.de', cookie: `rb_admin_lang=de; ${cookie}` } });
 const post = (path, data, cookie = '') => req(path, { method: 'POST', body: JSON.stringify(data), headers: { 'content-type': 'application/json', origin: 'https://rubiy.de', cookie } });
 
 test('public pages render in three languages', async () => {
@@ -61,9 +61,23 @@ test('owner sign-in: password, then TOTP enrolment, then code; wrong password co
   r = await form('/admin/2fa', { t, code: await totp(secret, Math.floor(Date.now() / 30_000)) });
   assert.equal(r.status, 303);
   const cookie = r.headers.get('set-cookie').split(';')[0];
-  r = await req('/admin/verkaeufe', { headers: { cookie } });
+  r = await req('/admin/verkaeufe', { headers: { cookie: `${cookie}; rb_admin_lang=de` } });
   assert.equal(r.status, 200);
   assert.match(await r.text(), /Umsatz \(brutto\)/);
+  // the admin speaks Indonesian and English too, chosen in its own menu and kept; never machine-translated
+  r = await req('/admin/sprache/id?zu=%2Fadmin%2Fverkaeufe', { headers: { cookie } });
+  assert.equal(r.status, 303); assert.equal(r.headers.get('location'), '/admin/verkaeufe');
+  assert.match(r.headers.get('set-cookie'), /rb_admin_lang=id; Path=\/admin; Max-Age=31536000/);
+  for (const [l, words] of [['id', /Penjualan \(bruto\)[\s\S]*Transaksi/], ['en', /Sales \(gross\)[\s\S]*Transactions/]]) {
+    const h = await (await req('/admin/verkaeufe', { headers: { cookie: `${cookie}; rb_admin_lang=${l}` } })).text();
+    assert.match(h, words, l);
+    assert.match(h, /translate="no"/);
+    assert.doesNotMatch(h, /Umsatz|Bestellungen|Verkäufe/, `${l}: no German left`);
+  }
+  const dash = await (await req('/admin', { headers: { cookie: `${cookie}; rb_admin_lang=id` } })).text();
+  assert.match(dash, /Pesanan terbaru/); assert.match(dash, /class="table-wrap"/);
+  assert.doesNotMatch(dash, /Bestellungen|Eigentümer|Wartung|Galerie<|Kurse|Verträge|registriert/, 'dashboard has no German left');
+  assert.equal((await req('/admin/sprache/de?zu=https%3A%2F%2Fevil.example', { headers: { cookie } })).headers.get('location'), '/admin');
   r = await form('/admin/login', { email: 'owner@example.com', password: 'correct horse' });
   html = await r.text();
   assert.match(html, /Bestätigungscode/);

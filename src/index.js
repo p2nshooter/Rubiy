@@ -9,7 +9,7 @@ import * as P from './pages.js';
 import * as C from './content.js';
 import * as O from './orders.js';
 import * as N from './nft.js';
-import { admin, webhooks } from './admin.js';
+import { admin, webhooks, webhooksMissing } from './admin.js';
 import { refreshRates } from './rates.js';
 import { paypalReady } from './paypal.js';
 import { getJSON } from './store.js';
@@ -279,6 +279,8 @@ async function cron(event, env) {
   if (!rates || slot === 20) return refreshRates(env); // 05:00 UTC
   if (slot === 21) return webhooks(env); // 05:15 UTC
   if (slot === 22) return backup(env); // 05:30 UTC
+  // until both webhooks are registered, try again every hour (first quarter of each hour)
+  if (slot % 4 === 0 && env.REGISTER_WEBHOOKS === '1' && (await webhooksMissing(env))) await webhooks(env).catch((e) => console.log(`webhooks: ${e.message}`));
   await O.sync(env);
   if (env.NFT_DEPLOYER_KEY && env.NFT_SIGNER_KEY) await N.deployStep(env).catch(() => null);
   return 'ok';
