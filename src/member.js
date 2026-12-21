@@ -5,7 +5,8 @@
 // Complaints about print or delivery are handled with the print partner Printify: the complaint is recorded on the
 // order, appears in /admin/reklamationen and is forwarded to Printify's support from there.
 import { textOf } from './admin-text.js';
-import { EXTRA } from './langs.js';
+import { EXTRA, LANGS, META, dirOf } from './langs.js';
+import { panel } from './panel.js';
 import { LOC } from './locales/index.js';
 import { getJSON, putJSON, update } from './store.js';
 import { esc, enc, hex, json, readJSON, sign, verify, money } from './util.js';
@@ -122,17 +123,23 @@ export async function complaint(request, env) {
   return json({ ok: true });
 }
 
+// The account is a control panel like /admin (owner, 21 Dec 2026): menu on the left (overview, orders, basket, NFT
+// editions, back to the shop, sign out), one section at a time (public/konto.js), every storefront language.
+function frame(lang, title, body, nav = [], who = '') {
+  const tools = `<select data-cp-lang aria-label="${esc(BASE[lang].x?.language || 'Language')}">${LANGS.map((l) => `<option value="/sprache/${l}?zu=${encodeURIComponent('/konto')}" ${l === lang ? 'selected' : ''} lang="${META[l].html}">${esc(META[l].native)}</option>`).join('')}</select>`;
+  return panel({ lang: META[lang].html, dir: dirOf(lang), title, brand: TX[lang].title, home: `${pre(lang) || ''}/konto`, who, nav, tools, body, scripts: '<script src="/konto.js?v=20261221p" defer></script>' });
+}
+
 export async function portal(request, env, lang) {
   const t = TX[lang];
   const p = pre(lang);
   const key = await who(request, env);
-  const head = '<meta name="robots" content="noindex">';
-  const scripts = '<script src="/konto.js" defer></script>';
   if (!key) {
-    const body = `<section class="narrow"><p class="kicker">Rubiy</p><h1 class="display">${esc(t.title)}</h1><p class="lead">${esc(t.intro)}</p>
+    const body = `<section class="admin-card narrow"><p class="kicker">Rubiy</p><h2>${esc(t.title)}</h2><p class="muted">${esc(t.intro)}</p>
 <form class="lookup" data-konto-login data-msg-wrong="${esc(t.wrong)}" data-msg-error="${esc(t.error)}"><label class="field"><span>${esc(BASE[lang].orderNumber)}</span><input name="id" required pattern="[Rr][Bb]-\\d{6}-[A-Za-z0-9]{6}" placeholder="RB-261221-ABC234" autocomplete="off"></label>
-<label class="field"><span>${esc(BASE[lang].email)}</span><input name="email" type="email" required autocomplete="email"></label><button class="btn gold">${esc(t.login)}</button><p class="muted" data-konto-msg></p></form></section>`;
-    return page(env, lang, { path: '/konto', title: `${t.title} · Rubiy`, body, extraHead: head, scripts });
+<label class="field"><span>${esc(BASE[lang].email)}</span><input name="email" type="email" required autocomplete="email"></label><button class="btn gold">${esc(t.login)}</button><p class="muted" data-konto-msg></p></form>
+<p class="small"><a href="${p || '/'}">← rubiy.de</a></p></section>`;
+    return frame(lang, t.title, body);
   }
   const doc = (await getJSON(env.DATA, key)) || { orders: [], cart: [] };
   const orders = (await Promise.all(doc.orders.slice(0, 100).map((id) => getJSON(env.DATA, `orders/${id}.json`)))).filter(Boolean);
@@ -155,12 +162,20 @@ ${s.shipments.map((x) => `<p class="small">${esc((x.carrier || '').toUpperCase()
   const basket = (doc.cart || []).length
     ? `<ul class="konto-items" data-konto-cart>${doc.cart.map((i) => `<li><span>${esc(i.name || i.title || i.work)}<small>${esc(i.label || '')} · × ${i.qty}</small></span></li>`).join('')}</ul>`
     : `<p class="muted" data-konto-cart-empty>${esc(t.basketEmpty)}</p>`;
-  const body = `<section class="wide konto"><p class="kicker">Rubiy</p><h1 class="display">${esc(t.title)}</h1>
-<div class="kpis"><div><span>${esc(t.orders)}</span><b>${orders.length}</b></div><div><span>${esc(t.spent)}</span><b>${esc(money(total, lang))}</b></div></div>
-<div class="konto-grid"><div><h2 class="display small">${esc(t.orders)}</h2>${cards.join('') || `<p class="muted">${esc(t.none)}</p>`}</div>
-<aside><h2 class="display small">${esc(t.basket)}</h2><div data-konto-basket data-signed-in="1">${basket}</div><p><a class="btn gold" href="${p}/warenkorb">${esc(t.toBasket)}</a></p>
-<p><button class="link" type="button" data-konto-logout>${esc(t.logout)}</button></p></aside></div></section>`;
-  return page(env, lang, { path: '/konto', title: `${t.title} · Rubiy`, body, extraHead: head, scripts });
+  const sec = (id, title, html) => `<section id="${id}" class="cp-section" data-cp-section data-title="${esc(title)}">${html}</section>`;
+  const last = cards[0] || `<p class="muted">${esc(t.none)}</p>`;
+  const body = `${sec('ringkasan', t.title, `<div class="kpis"><div><span>${esc(t.orders)}</span><b>${orders.length}</b></div><div class="hl"><span>${esc(t.spent)}</span><b>${esc(money(total, lang))}</b></div><div><span>${esc(t.basket)}</span><b>${(doc.cart || []).reduce((n, i) => n + (Number(i.qty) || 0), 0)}</b></div></div>${last}`)}
+${sec('pesanan', t.orders, cards.join('') || `<div class="admin-card"><p class="muted">${esc(t.none)}</p></div>`)}
+${sec('keranjang', t.basket, `<div class="admin-card"><h2>${esc(t.basket)}</h2><div data-konto-basket data-signed-in="1">${basket}</div><p><a class="btn gold" href="${p}/warenkorb">${esc(t.toBasket)} →</a></p></div>`)}`;
+  const nav = [
+    { href: '#ringkasan', label: t.title, icon: 'home', section: true },
+    { href: '#pesanan', label: t.orders, icon: 'orders', section: true, badge: orders.length || '' },
+    { href: '#keranjang', label: t.basket, icon: 'store', section: true },
+    { href: `${p}/nft`, label: BASE[lang].nav?.nft || 'NFT', icon: 'hex' },
+    { href: p || '/', label: 'rubiy.de ↗', icon: 'gem' },
+    { href: '#abmelden', label: t.logout, icon: 'out' },
+  ];
+  return frame(lang, t.title, body, nav, `<b>${esc(t.title)}</b>${esc(orders[0]?.payer?.email || orders[0]?.address?.email || '')}`);
 }
 
 // /admin/reklamationen – open complaints, each with the order, the customer's words and a direct way to Printify.

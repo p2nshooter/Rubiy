@@ -16,6 +16,9 @@ import * as A from './auth.js';
 import { salesPage, salesCsv, orderDetail } from './sales.js';
 import { complaintsAdmin } from './member.js';
 import { ADMIN_LANGS, ADMIN_NAMES, adminLang, textOf, statusOf, eurOf, numOf, intlOf, fill } from './admin-text.js';
+import { panel } from './panel.js';
+import { LINES, GROUPS } from './lines.js';
+import { quote, settings, multOf, MULT_MIN, MULT_MAX } from './pricing.js';
 
 const KEY_FILE = 'private/admin-key.txt';
 const COOKIE = 'rb_admin';
@@ -44,25 +47,35 @@ const sameOrigin = (request) => {
   return !o || o === new URL(request.url).origin;
 };
 
-// Every admin page: its own language (de/en/id, menu in the header), translate="no" so the browser does not
-// machine-translate it, one responsive layout (one column on phones, two equal columns from tablet width).
-function shell(lang, title, body, here = '/admin') {
+// Every admin page: a classic control panel (menu on the left, owner 21 Dec 2026), its own language (id/en/de, switch at
+// the top right), translate="no" so the browser does not machine-translate it. Sign-in pages have no menu.
+const SECTIONS = [['ringkasan', 'overview', 'home'], ['pesanan', 'latest', 'orders']];
+function shell(lang, title, body, here = '/admin', bare = false) {
   const t = textOf(lang);
   const zu = encodeURIComponent(/^\/admin(\/[a-z0-9/.-]*)?$/i.test(here) && !/\/(save|run|login|2fa|logout)$/.test(here) ? here : '/admin');
-  const langs = ADMIN_LANGS.map((l) => `<a href="/admin/sprache/${l}?zu=${zu}" class="${l === lang ? 'on' : ''}" lang="${l}" hreflang="${l}">${esc(ADMIN_NAMES[l])}</a>`).join('');
-  return `<!doctype html><html lang="${lang}" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="google" content="notranslate">
-<title>${esc(title)} · Rubiy ${esc(t.admin)}</title><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rubiy.css?v=20261221d"><script src="/admin.js?v=20261221d" defer></script></head>
-<body class="admin"><main class="admin-main"><header class="admin-head"><a class="word" href="/admin">RUBIY</a><span class="admin-tag">${esc(t.admin)}</span>
-<nav class="admin-nav" aria-label="${esc(t.admin)}"><a href="/admin">${esc(t.overview)}</a><a href="/admin/verkaeufe">${esc(t.sales)}</a><a href="/admin/reklamationen">${esc(t.complaints)}</a><a href="/admin/logout">${esc(t.logout)}</a></nav>
-<nav class="admin-langs" aria-label="${esc(t.language)}">${langs}</nav></header>${body}</main></body></html>`;
+  const tools = ADMIN_LANGS.map((l) => `<a href="/admin/sprache/${l}?zu=${zu}" class="${l === lang ? 'on' : ''}" lang="${l}" hreflang="${l}" title="${esc(ADMIN_NAMES[l])}">${l.toUpperCase()}</a>`).join('');
+  const sec = (id, label, ic) => ({ href: `/admin#${id}`, label, icon: ic, section: here === '/admin' });
+  const nav = bare ? [] : [
+    ...SECTIONS.map(([id, k, ic]) => sec(id, t[k], ic)),
+    { href: '/admin/verkaeufe', label: t.sales, icon: 'chart', on: here.startsWith('/admin/verkaeufe') },
+    { href: '/admin/reklamationen', label: t.complaints, icon: 'alert', on: here.startsWith('/admin/reklamationen') },
+    { group: t.gShop },
+    sec('harga', t.pricing, 'tag'), sec('katalog', t.gallery, 'image'), sec('pembayaran', t.payments, 'card'), sec('nft', 'NFT', 'hex'),
+    { group: t.gSystem },
+    sec('pemakaian', t.freeTier, 'gauge'), sec('widerruf', t.withdrawals, 'undo'), sec('impressum', t.impTitle, 'doc'), sec('pemeliharaan', t.maint, 'wrench'),
+    { href: '/', label: 'rubiy.de ↗', icon: 'store' },
+    { href: '/admin/logout', label: t.logout, icon: 'out' },
+  ];
+  return panel({ lang, title, brand: t.admin, home: '/admin', nav, tools, body, scripts: '<script src="/admin.js?v=20261221p" defer></script>' });
 }
 
+const bare = (lang, title, body) => shell(lang, title, body, '/admin', true);
 const eye = (t) => `<button type="button" class="eye" data-eye aria-pressed="false" data-show="${esc(t.show)}" data-hide="${esc(t.hide)}">${esc(t.show)}</button>`;
 
 function loginPage(env, lang, msg = '') {
   const t = textOf(lang);
   const pw = A.passwordReady(env);
-  return shell(lang, t.signIn, `<form method="post" action="/admin/login" class="admin-card narrow"><h1>${esc(t.signIn)}</h1>
+  return bare(lang, t.signIn, `<form method="post" action="/admin/login" class="admin-card narrow"><h1>${esc(t.signIn)}</h1>
 ${pw ? `<label class="field"><span>${esc(t.email)}</span><input name="email" type="email" required autocomplete="username"></label>
 <label class="field pw"><span>${esc(t.password)}</span><span class="pw-row"><input name="password" type="password" required autocomplete="current-password">${eye(t)}</span></label>` : `<p class="small muted">${esc(t.pwMissing)}</p>`}
 <details ${pw ? '' : 'open'}><summary class="small">${esc(t.withKey)}</summary>
@@ -73,7 +86,7 @@ ${pw ? `<label class="field"><span>${esc(t.email)}</span><input name="email" typ
 
 function codePage(lang, tk, msg = '') {
   const t = textOf(lang);
-  return shell(lang, t.codeTitle, `<form method="post" action="/admin/2fa" class="admin-card narrow"><h1>${esc(t.codeTitle)}</h1>
+  return bare(lang, t.codeTitle, `<form method="post" action="/admin/2fa" class="admin-card narrow"><h1>${esc(t.codeTitle)}</h1>
 <p>${esc(t.codeText)}</p><input type="hidden" name="t" value="${esc(tk)}">
 <label class="field"><span>${esc(t.code)}</span><input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autocomplete="one-time-code" autofocus></label>
 <button class="btn gold">${esc(t.signIn)}</button>${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</form>`);
@@ -90,7 +103,7 @@ function qrSvg(text) {
 function enrolPage(lang, tk, secret, account, msg = '') {
   const t = textOf(lang);
   const grouped = secret.match(/.{1,4}/g).join(' ');
-  return shell(lang, t.enrolShort, `<form method="post" action="/admin/2fa" class="admin-card narrow"><h1>${esc(t.enrolTitle)}</h1>
+  return bare(lang, t.enrolShort, `<form method="post" action="/admin/2fa" class="admin-card narrow"><h1>${esc(t.enrolTitle)}</h1>
 <ol class="small"><li>${esc(t.enrol1)}</li>
 <li>${esc(t.enrol2)} <a href="${esc(A.otpauth(secret, account))}">${esc(t.enrolOpen)}</a> ${esc(t.enrolHand)}</li></ol>
 <div class="qr">${qrSvg(A.otpauth(secret, account))}</div><p class="small">${esc(t.enrolScan)}</p>
@@ -180,52 +193,83 @@ async function dashboard(env, lang, msg = '', warn = false) {
   const pfState = pfCount ? okS(fill(t.nRegistered, { n: pfCount })) : warnS(t.notRegistered);
   const tryErr = [hookTry?.paypal?.error && `PayPal: ${hookTry.paypal.error}`, hookTry?.printify?.error && `Printify: ${hookTry.printify.error}`].filter(Boolean).join(' · ');
   const gas = est ? `<p class="small">${esc(fill(t.needPer, { e: est.per.toFixed(6), n: 10 - deployed || 10, t: (est.per * (10 - deployed || 10)).toFixed(6) }))} · ${esc(t.gasWallet)}: ${est.balance.toFixed(6)} ETH</p>` : '';
+  // Prices: the owner's factor and what it gives for one variant of every product, delivered to Germany.
+  const ps = settings(env, rates?.pricing);
+  const cfg = rates?.pricing || {};
+  const examples = rates && catalog ? LINES.map((l) => {
+    const c = catalog.lines[`${l.key}:${l.bp}`];
+    const vs = (c?.variants || []).filter((v) => v.ship?.DE).sort((a, b) => a.cost - b.cost);
+    const v = vs[Math.floor(vs.length / 2)];
+    const q = v && quote({ cost: v.cost, ship: v.ship.DE[0], country: 'DE', origin: c.provider.country, group: l.group }, rates, ps);
+    return q ? { l, v, q, prod: v.cost / 100 / rates.usd } : null;
+  }).filter(Boolean) : [];
+  const todo = [
+    !catalog && `${t.catalog}: ${t.missing}`, !rates && `${t.rates}: ${t.missing}`,
+    !paypalReady(env) && `${t.paypal}: ${t.noCreds}`, !printifyReady(env) && `${t.printify}: ${t.noKey}`,
+    paypalReady(env) && !ppHook?.id && `${t.paypal} · ${t.webhook}: ${t.notRegistered}`,
+    !nft.owner && `${t.ownerTitle}: ${t.enterBelow}`, !nft.gasWallet && `${t.gasWallet}: ${t.keysMissing}`,
+    !c.operator && `${t.impTitle}: ${t.missing}`,
+  ].filter(Boolean);
+  const ownerNow = ownerCfg?.address || env.NFT_OWNER || '';
+  const sec = (id, title, html) => `<section id="${id}" class="cp-section" data-cp-section data-title="${esc(title)}">${html}</section>`;
   const body = `${msg ? `<p class="${warn ? 'warn' : 'okay'} admin-msg">${esc(msg)}</p>` : ''}
-<section class="admin-grid">
-<div class="admin-card"><h2>${esc(t.gallery)}</h2><p class="big"><b>${numOf(lang)(index?.works?.length || 0)}</b> ${esc(t.works)}</p>
+${sec('ringkasan', t.overview, `<div class="kpis">
+<div><span>${esc(t.works)}</span><b>${numOf(lang)(index?.works?.length || 0)}</b></div>
+<div><span>${esc(t.orders30)}</span><b>${orders.length}</b><small>${esc(t.paid)}: ${paid.length}</small></div>
+<div class="good"><span>${esc(t.revenue)}</span><b>${eur(revenue)}</b></div>
+<div class="hl"><span>${esc(t.priceTitle)}</span><b>× ${String(ps.mult).replace('.', lang === 'en' ? '.' : ',')}</b></div>
+<div class="${deployed ? 'good' : 'bad'}"><span>NFT · ${esc(t.contracts)}</span><b>${deployed}/10</b></div></div>
+<div class="admin-grid"><div class="admin-card"><h2>${esc(t.todo)}</h2>${todo.length ? `<ul class="todo">${todo.map((x) => `<li class="warn">${esc(x)}</li>`).join('')}</ul>` : `<p class="ok">${esc(t.allGood)}</p>`}</div>
+<div class="admin-card"><h2>${esc(t.orders30)}</h2><p class="small muted">${Object.entries(byStatus).map(([k, v]) => `${esc(ST[k] || k)}: ${v}`).join(' · ') || '–'}</p>
+<p><a class="btn ghost" href="/admin#pesanan">${esc(t.latest)} →</a> <a class="btn ghost" href="/admin/verkaeufe">${esc(t.sales)} →</a></p></div></div>`)}
+${sec('pesanan', t.latest, `<div class="admin-card"><h2>${esc(t.latest)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.thNo)}</th><th>${esc(t.thDate)}</th><th>${esc(t.thCountry)}</th><th>${esc(t.thStatus)}</th><th class="num">${esc(t.thTotal)}</th><th>${esc(t.thItems)}</th></tr></thead><tbody>
+${orders.slice(0, 50).map((o) => `<tr><td><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td>${esc(stamp(o.created, lang))}</td><td>${esc(o.country)}</td><td>${esc(ST[o.status] || o.status)}${o.withdrawal ? ` · <b>${esc(t.withdrawal)}</b>` : ''}</td><td class="num">${eur(o.total)}</td><td class="small">${o.items.map((i) => `${esc(i.name)} (${esc(i.detail)}) ×${i.qty}`).join('<br>')}</td></tr>`).join('') || `<tr><td colspan="6" class="muted">${esc(t.noOrders)}</td></tr>`}
+</tbody></table></div></div>`)}
+${sec('harga', t.pricing, `<form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="pricing"><h2>${esc(t.priceTitle)}</h2>
+<p class="note">${esc(t.priceNote)}</p>
+<label class="field"><span>${esc(t.factorAll)} · ${esc(fill(t.range, { a: MULT_MIN, b: MULT_MAX }))}</span><span class="range-row"><input type="range" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${ps.mult}" data-sync="mult" aria-label="${esc(t.factorAll)}"><input type="number" name="mult" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${ps.mult}" required data-sync="mult"></span></label>
+<h3>${esc(t.perGroup)}</h3><div class="fields">${Object.keys(GROUPS).map((g) => `<label class="field"><span>${esc(GROUPS[g][lang] || GROUPS[g].en)}</span><input type="number" name="g_${g}" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${esc(cfg.groups?.[g] ?? '')}" placeholder="${ps.mult}"></label>`).join('')}</div>
+<button class="btn gold">${esc(t.save)}</button>${cfg.updated ? ` <span class="small muted">${esc(t.current)}: ${esc(stamp(cfg.updated, lang))}</span>` : ''}</form>
+<div class="admin-card"><h2>${esc(t.exTitle)}</h2>${examples.length ? `<div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.exLine)}</th><th class="num">${esc(t.exCost)}</th><th class="num">×</th><th class="num">${esc(t.exItem)}</th><th class="num">${esc(t.exShip)}</th><th class="num">${esc(t.exTotal)}</th><th class="num">${esc(t.exProfit)}</th></tr></thead><tbody>
+${examples.map(({ l, v, q, prod }) => `<tr><td>${esc(l.name[lang] || l.name.en)}<br><small class="muted">${esc(v.title)}</small></td><td class="num">${eur(prod)}</td><td class="num">${multOf(ps, l.group)}</td><td class="num">${eur(q.item)}</td><td class="num">${eur(q.shipping)}</td><td class="num"><b>${eur(q.total)}</b></td><td class="num">${eur(q.margin)}</td></tr>`).join('')}
+</tbody></table></div><p class="small muted">${esc(t.exNote)}</p>` : `<p class="muted">${esc(t.missing)}</p>`}</div>`)}
+${sec('katalog', t.gallery, `<div class="admin-card"><h2>${esc(t.gallery)}</h2><p class="big"><b>${numOf(lang)(index?.works?.length || 0)}</b> ${esc(t.works)}</p>
 <p>${esc(t.catalog)}: ${catalog ? `${esc(fill(t.lines, { n: Object.keys(catalog.lines).length, v: numOf(lang)(variants) }))} <span class="muted small">(${esc(fill(t.builtOn, { d: catalog.built.slice(0, 10) }))})</span>` : warnS(t.missing)}</p>
-<p>${esc(t.rates)}: ${rates ? esc(fill(t.ratesLine, { usd: rates.usd, date: rates.date, n: Object.keys(rates.vat || {}).length })) : warnS(t.missing)}</p></div>
-<div class="admin-card"><h2>${esc(t.orders30)}</h2><p class="big"><b>${orders.length}</b> ${esc(t.orders)} · ${esc(t.paid)}: <b>${paid.length}</b></p>
-<p>${esc(t.revenue)}: <b>${eur(revenue)}</b></p>
-<p class="small muted">${Object.entries(byStatus).map(([k, v]) => `${esc(ST[k] || k)}: ${v}`).join(' · ') || '–'}</p></div>
-<div class="admin-card"><h2>${esc(t.payments)}</h2>
+<p>${esc(t.rates)}: ${rates ? esc(fill(t.ratesLine, { usd: rates.usd, date: rates.date, n: Object.keys(rates.vat || {}).length })) : warnS(t.missing)}</p></div>`)}
+${sec('pembayaran', t.payments, `<div class="admin-card"><h2>${esc(t.payments)}</h2>
 <dl class="kv"><dt>${esc(t.paypal)}</dt><dd>${paypalReady(env) ? okS(env.PAYPAL_MODE === 'sandbox' ? t.sandbox : t.live) : warnS(t.noCreds)}</dd>
 <dt>${esc(t.paypal)} · ${esc(t.webhook)}</dt><dd>${ppState}</dd>
 <dt>${esc(t.printify)}</dt><dd>${printifyReady(env) ? okS(t.connected) : warnS(t.noKey)}</dd>
 <dt>${esc(t.printify)} · ${esc(t.webhooks)}</dt><dd>${pfState}</dd></dl>
-<p class="small muted">${esc(t.autoReg)}${tryErr && !(ppHook?.id && pfCount) ? `<br>${esc(fill(t.lastTry, { at: stamp(hookTry.at, lang), err: tryErr }))}` : ''}</p></div>
-<div class="admin-card"><h2>NFT · ${esc(chain.name)}</h2>
+<p class="small muted">${esc(t.autoReg)}${tryErr && !(ppHook?.id && pfCount) ? `<br>${esc(fill(t.lastTry, { at: stamp(hookTry.at, lang), err: tryErr }))}` : ''}</p></div>`)}
+${sec('nft', 'NFT', `<div class="admin-grid"><div class="admin-card"><h2>NFT · ${esc(chain.name)}</h2>
 <dl class="kv"><dt>${esc(t.contracts)}</dt><dd><b>${deployed}/10</b>${nft.pending.length ? ` · ${esc(fill(t.underway, { n: nft.pending.length }))}` : ''}</dd>
 <dt>${esc(t.ownerWallet)}</dt><dd>${nft.owner ? `<code>${esc(nft.owner)}</code>` : warnS(t.enterBelow)}</dd>
 <dt>${esc(t.gasWallet)} <span class="muted small">(${esc(t.gasWhat)})</span></dt><dd>${nft.gasWallet ? `<code>${esc(nft.gasWallet)}</code>` : warnS(t.keysMissing)}</dd></dl>
-${gas}<p class="small muted">${esc(t.autoDeploy)}</p></div>
-<div class="admin-card span2"><h2>${esc(t.freeTier)}</h2>${usageHtml}</div>
-<div class="admin-card span2"><h2>${esc(t.latest)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.thNo)}</th><th>${esc(t.thDate)}</th><th>${esc(t.thCountry)}</th><th>${esc(t.thStatus)}</th><th>${esc(t.thTotal)}</th><th>${esc(t.thItems)}</th></tr></thead><tbody>
-${orders.slice(0, 25).map((o) => `<tr><td><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td>${esc(stamp(o.created, lang))}</td><td>${esc(o.country)}</td><td>${esc(ST[o.status] || o.status)}${o.withdrawal ? ` · <b>${esc(t.withdrawal)}</b>` : ''}</td><td>${eur(o.total)}</td><td class="small">${o.items.map((i) => `${esc(i.name)} (${esc(i.detail)}) ×${i.qty}`).join('<br>')}</td></tr>`).join('') || `<tr><td colspan="6" class="muted">${esc(t.noOrders)}</td></tr>`}
-</tbody></table></div></div>
-<div class="admin-card span2"><h2>${esc(t.withdrawals)}</h2>${withdrawals.map((w) => `<p><b>${esc(w.order)}</b> · ${esc(w.name)} · ${esc(w.email)} · ${esc(stamp(w.at, lang))} · ${w.scope === 'part' ? `${esc(t.part)}: ${esc(w.note)}` : esc(t.whole)}${w.matched ? '' : ` · ${warnS(t.orderNotFound)}`}
-<br><a href="mailto:${esc(w.email)}?subject=${encodeURIComponent(`Eingangsbestätigung Ihres Widerrufs – ${w.order}`)}&body=${encodeURIComponent(w.receipt || '')}">${esc(t.sendReceipt)}</a> · ${esc(t.refundNote)}</p>`).join('') || `<p class="muted">${esc(t.none)}</p>`}</div>
-<form class="admin-card span2" method="post" action="/admin/save"><input type="hidden" name="type" value="impressum"><h2>${esc(t.impTitle)}</h2>
+${gas}<p class="small muted">${esc(t.autoDeploy)}</p>${nft.gasWallet ? '' : `<p class="note">${esc(t.deployerHow)}</p>`}</div>
+<form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="nft-owner"><h2>${esc(t.ownerTitle)}</h2>
+<p class="small muted">${esc(t.ownerNote)}</p>${deployed ? '' : `<p class="small">${esc(t.ownerGas)}</p>`}
+<label class="field"><span>${esc(t.address)}</span><input name="address" value="${esc(ownerNow)}" pattern="0x[0-9a-fA-F]{40}" placeholder="0x…" autocomplete="off" spellcheck="false" required ${deployed ? 'readonly' : ''}></label>
+${deployed ? `<p class="small">${esc(t.alreadySet)}</p>` : `<p class="small muted">${esc(t.ownerChange)}</p><button class="btn gold">${esc(t.save)}</button>`}</form></div>`)}
+${sec('pemakaian', t.freeTier, `<div class="admin-card"><h2>${esc(t.freeTier)}</h2>${usageHtml}</div>`)}
+${sec('widerruf', t.withdrawals, `<div class="admin-card"><h2>${esc(t.withdrawals)}</h2>${withdrawals.map((w) => `<p><b>${esc(w.order)}</b> · ${esc(w.name)} · ${esc(w.email)} · ${esc(stamp(w.at, lang))} · ${w.scope === 'part' ? `${esc(t.part)}: ${esc(w.note)}` : esc(t.whole)}${w.matched ? '' : ` · ${warnS(t.orderNotFound)}`}
+<br><a href="mailto:${esc(w.email)}?subject=${encodeURIComponent(`Eingangsbestätigung Ihres Widerrufs – ${w.order}`)}&body=${encodeURIComponent(w.receipt || '')}">${esc(t.sendReceipt)}</a> · ${esc(t.refundNote)}</p>`).join('') || `<p class="muted">${esc(t.none)}</p>`}</div>`)}
+${sec('impressum', t.impTitle, `<form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="impressum"><h2>${esc(t.impTitle)}</h2>
 <p class="small muted">${esc(t.impNote)}</p><div class="fields">
 ${field('operator', t.fOperator)}${field('person', t.fPerson)}${field('street', t.fStreet)}${field('zip', t.fZip)}${field('city', t.fCity)}${field('country', t.fCountry)}
 ${field('email', t.fEmail, env.CONTACT_EMAIL || 'support@rubiy.de')}${field('phone', t.fPhone)}${field('vatId', t.fVat)}${field('register', t.fRegister)}
 ${field('responsible', t.fResponsible)}${field('returnAddress', t.fReturn)}</div>
 <h3>${esc(t.certH)}</h3><div class="fields">${field('certTitle', t.fCertTitle, t.phCertTitle)}${field('certNumber', t.fCertNumber)}${field('certIssuer', t.fCertIssuer, t.phCertIssuer)}${field('certDate', t.fCertDate, t.phCertDate)}</div>
-<button class="btn gold">${esc(t.save)}</button></form>
-<form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="nft-owner"><h2>${esc(t.ownerTitle)}</h2>
-<p class="small muted">${esc(t.ownerNote)}</p>${deployed || env.NFT_OWNER ? '' : `<p class="small">${esc(t.ownerGas)}</p>${gas}`}
-<label class="field"><span>${esc(t.address)}</span><input name="address" value="${esc(ownerCfg?.address || '')}" pattern="0x[0-9a-fA-F]{40}" ${deployed || env.NFT_OWNER ? 'readonly' : ''}></label>
-${deployed || env.NFT_OWNER ? `<p class="small">${esc(t.alreadySet)}</p>` : `<button class="btn gold">${esc(t.save)}</button>`}</form>
-<form class="admin-card" method="post" action="/admin/run"><h2>${esc(t.maint)}</h2><p class="small muted">${esc(t.maintNote)}</p>
+<button class="btn gold">${esc(t.save)}</button></form>`)}
+${sec('pemeliharaan', t.maint, `<form class="admin-card" method="post" action="/admin/run"><h2>${esc(t.maint)}</h2><p class="small muted">${esc(t.maintNote)}</p>
 <div class="btn-row"><button class="btn ghost" name="job" value="sync">${esc(t.jSync)}</button><button class="btn ghost" name="job" value="rates">${esc(t.jRates)}</button>
 <button class="btn ghost" name="job" value="webhooks">${esc(t.jHooks)}</button><button class="btn ghost" name="job" value="nft">${esc(t.jNft)}</button></div>
-<h3>${esc(t.errLog)}</h3>${logs.length ? `<ul class="small">${logs.map((k) => `<li><code>${esc(k)}</code></li>`).join('')}</ul>` : `<p class="muted">${esc(t.noErr)}</p>`}</form>
-</section>`;
+<h3>${esc(t.errLog)}</h3>${logs.length ? `<ul class="small">${logs.map((k) => `<li><code>${esc(k)}</code></li>`).join('')}</ul>` : `<p class="muted">${esc(t.noErr)}</p>`}</form>`)}`;
   return shell(lang, t.overview, body);
 }
 
 const IMPRESSUM_FIELDS = ['operator', 'person', 'street', 'zip', 'city', 'country', 'email', 'phone', 'vatId', 'register', 'responsible', 'returnAddress', 'certTitle', 'certNumber', 'certIssuer', 'certDate'];
-const back = (q) => new Response(null, { status: 303, headers: { ...H, location: `/admin?m=${q}` } });
+const back = (q, sec = '') => new Response(null, { status: 303, headers: { ...H, location: `/admin?m=${q}${sec ? `#${sec}` : ''}` } });
 
 export async function admin(request, env, path) {
   const method = request.method;
@@ -300,15 +344,25 @@ export async function admin(request, env, path) {
       const doc = Object.fromEntries(IMPRESSUM_FIELDS.map((k) => [k, String(form.get(k) || '').trim().slice(0, 300)]).filter(([, v]) => v));
       if (doc.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(doc.email)) return html(await dashboard(env, lang, t.emailInvalid, true), 400, H);
       await putJSON(env.DATA, 'config/impressum.json', { ...doc, updated: new Date().toISOString() });
-      return back('impSaved');
+      return back('impSaved', 'impressum');
     }
     if (type === 'nft-owner') {
       const a = String(form.get('address') || '').trim();
       const st = await nftState(env);
-      if (env.NFT_OWNER || Object.keys(st?.contracts || {}).length) return html(await dashboard(env, lang, t.ownerFixed, true), 409, H);
+      if (Object.keys(st?.contracts || {}).length) return html(await dashboard(env, lang, t.ownerFixed, true), 409, H);
       if (!isAddress(a)) return html(await dashboard(env, lang, t.badAddr, true), 400, H);
       await putJSON(env.DATA, 'config/nft-owner.json', { address: checksum(a), updated: new Date().toISOString() });
-      return back('ownerSaved');
+      return back('ownerSaved', 'nft');
+    }
+    if (type === 'pricing') {
+      const num = (k) => { const r = String(form.get(k) || '').trim().replace(',', '.'); return r === '' ? null : Number(r); };
+      const ok = (x) => x >= MULT_MIN && x <= MULT_MAX;
+      const mult = num('mult');
+      const groups = {};
+      for (const g of Object.keys(GROUPS)) { const v = num(`g_${g}`); if (v !== null) groups[g] = Math.round(v * 10) / 10; }
+      if (!ok(mult) || !Object.values(groups).every(ok)) return html(await dashboard(env, lang, t.priceBad, true), 400, H);
+      await putJSON(env.DATA, 'config/pricing.json', { mult: Math.round(mult * 10) / 10, groups, updated: new Date().toISOString() });
+      return back('priceSaved', 'harga');
     }
   }
   if (path === '/admin/run' && method === 'POST') {

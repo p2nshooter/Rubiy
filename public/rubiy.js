@@ -7,6 +7,9 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const lang = document.body.dataset.lang || 'de';
 const P = lang === 'de' ? '' : `/${lang}`;
 const CDN = document.body.dataset.cdn || 'https://cdn.rubiy.de';
+// Artwork pictures carry the RUBIY.DE watermark; on top of that, no drag-out and no "save image" menu on them.
+const isArt = (el) => /^(IMG|image)$/.test(el?.tagName || '') && String(el.currentSrc || el.src || el.href?.baseVal || '').startsWith(CDN);
+for (const ev of ['contextmenu', 'dragstart']) document.addEventListener(ev, (e) => { if (isArt(e.target)) e.preventDefault(); });
 const UI = JSON.parse($('#i18n')?.textContent || '{}');
 const LOC = document.body.dataset.intl || 'de-DE';
 const eur = (n) => new Intl.NumberFormat(LOC, { style: 'currency', currency: 'EUR' }).format(n);
@@ -115,15 +118,18 @@ async function country() {
 }
 const tables = new Map();
 async function prices(cc) {
-  if (!tables.has(cc)) tables.set(cc, fetch(`/p/${cc}.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
+  if (!tables.has(cc)) tables.set(cc, fetch(`/harga/${cc}.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
   return tables.get(cc);
 }
 
 // ---------- cart ----------
 const cart = () => store.get('rubiy-cart', []);
-function badge() {
+function badge(pulse = false) {
   const n = cart().reduce((s, i) => s + i.qty, 0);
-  $$('[data-cart-count]').forEach((b) => { b.textContent = n; b.hidden = !n; });
+  $$('[data-cart-count]').forEach((b) => {
+    b.textContent = n; b.hidden = !n;
+    if (pulse) { b.classList.remove('pulse'); void b.offsetWidth; b.classList.add('pulse'); }
+  });
 }
 
 // ---------- work page: configurator & wall preview ----------
@@ -132,9 +138,9 @@ const ART = (id) => `${CDN}/w/${id}.webp`;
 function goodsSvg(key, img) {
   const pic = (x, y, w, h, r = 0) => `<clipPath id="c-${key}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath><image href="${img}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" clip-path="url(#c-${key})"/>`;
   const S = {
-    tshirt: `<path d="M70 30l40-18h40l40 18 40 40-34 26-16-14v160H80V82L64 96 30 70z" fill="#efebe4" stroke="#bbb"/>${pic(102, 70, 76, 96, 2)}`,
-    hoodie: `<path d="M70 34l38-20c8 22 56 22 64 0l38 20 40 46-32 24-18-16v152H80V88L62 104 30 80z" fill="#2b2a2e" stroke="#555"/>${pic(104, 80, 72, 90, 2)}`,
-    sweatshirt: `<path d="M70 32l40-18c10 14 50 14 60 0l40 18 40 44-32 24-18-16v150H80V84L62 100 30 76z" fill="#d9d3c8" stroke="#aaa"/>${pic(104, 76, 72, 92, 2)}`,
+    tshirt: `<path d="M70 30l40-18h40l40 18 40 40-34 26-16-14v160H80V82L64 96 30 70z" fill="#efebe4" stroke="#bbb"/>${pic(92, 70, 76, 96, 2)}`,
+    hoodie: `<g transform="translate(-10 0)"><path d="M70 34l38-20c8 22 56 22 64 0l38 20 40 46-32 24-18-16v152H80V88L62 104 30 80z" fill="#2b2a2e" stroke="#555"/>${pic(104, 80, 72, 90, 2)}</g>`,
+    sweatshirt: `<g transform="translate(-10 0)"><path d="M70 32l40-18c10 14 50 14 60 0l40 18 40 44-32 24-18-16v150H80V84L62 100 30 76z" fill="#d9d3c8" stroke="#aaa"/>${pic(104, 76, 72, 92, 2)}</g>`,
     tasse: `<rect x="70" y="60" width="120" height="150" rx="10" fill="#f6f4ef" stroke="#bbb"/><path d="M190 95c40 0 40 80 0 80" fill="none" stroke="#bbb" stroke-width="12"/>${pic(78, 78, 104, 114, 4)}`,
     flasche: `<rect x="105" y="20" width="50" height="26" rx="6" fill="#999"/><rect x="88" y="44" width="84" height="196" rx="24" fill="#eceae5" stroke="#bbb"/>${pic(96, 80, 68, 120, 6)}`,
     tasche: `<path d="M100 70c0-40 60-40 60 0" fill="none" stroke="#c9b99a" stroke-width="8"/><rect x="60" y="70" width="140" height="170" rx="4" fill="#eadfc9" stroke="#c9b99a"/>${pic(76, 92, 108, 126, 2)}`,
@@ -152,14 +158,16 @@ async function configurator() {
   const { work, offers } = boot;
   const el = {
     country: $('[data-country]'), groups: $('[data-groups]'), products: $('[data-products]'), variant: $('[data-variant]'), qty: $('[data-qty]'),
-    price: $('[data-price]'), add: $('[data-add]'), eta: $('[data-eta]'), material: $('[data-material]'), empty: $('[data-empty]'),
+    price: $('[data-price]'), split: $('[data-price-split]'), add: $('[data-add]'), eta: $('[data-eta]'), material: $('[data-material]'), empty: $('[data-empty]'),
     room: $('[data-room]'), art: $('[data-room-art]'), furn: $('[data-furniture]'), goods: $('[data-goods]'), note: $('[data-preview-note]'),
   };
   const want = new URLSearchParams(location.search).get('linie');
   const st = { cc: await country(), table: {}, offer: null, v: null, furn: 'sofa' };
   el.country.value = st.cc;
-  const avail = (o) => o.variants.filter((v) => st.table[`${o.key}:${o.bp}`]?.[v.id] != null);
-  const priceOf = (o, v) => st.table[`${o.key}:${o.bp}`]?.[v.id];
+  // st.table: { "<line>:<bp>": { "<variant>": [product price, shipping to the country] } }
+  const cell = (o, v) => st.table[`${o.key}:${o.bp}`]?.[v.id];
+  const avail = (o) => o.variants.filter((v) => Array.isArray(cell(o, v)));
+  const priceOf = (o, v) => { const c = cell(o, v); return Math.round((c[0] + c[1]) * 100) / 100; };
 
   function groups() {
     const live = offers.filter((o) => avail(o).length);
@@ -187,13 +195,15 @@ async function configurator() {
   function show() {
     const o = st.offer, v = st.v;
     if (!o || !v) return;
-    el.price.textContent = eur(priceOf(o, v) * Number(el.qty.value || 1));
+    const q = Number(el.qty.value || 1);
+    const [item, ship] = cell(o, v);
+    el.price.textContent = eur(Math.round((item + ship) * q * 100) / 100);
+    if (el.split) el.split.textContent = `${t(UI.itemPrice, { p: eur(item * q) })} + ${t(UI.shipTo, { c: el.country.selectedOptions[0]?.textContent || st.cc, p: eur(ship * q) })}`;
     const d = o.delivery?.[st.cc];
     const make = Number(o.handling?.value) || 0;
-    el.eta.textContent = [make ? t(UI.makeDays, { d: make }) : '', d ? t(UI.shipDays, { a: d[0], b: d[1] }) : '', t(UI.deliveryTo, { c: el.country.selectedOptions[0]?.textContent || st.cc })].filter(Boolean).join(' · ');
+    el.eta.textContent = [make ? t(UI.makeDays, { d: make }) : '', d ? t(UI.shipDays, { a: d[0], b: d[1] }) : '', t(UI.deliveryTo, { c: el.country.selectedOptions[0]?.textContent || st.cc })].filter(Boolean).join(' · ') + (make || d ? ` (${UI.byPrintify})` : '');
     const m = o.maker || {};
     el.material.innerHTML = `<h3 class="eyebrow">${esc(UI.material)}</h3><p>${esc(o.facts)}</p>
-<details><summary>${esc(UI.makerText)}</summary><p class="small">${esc(m.text || '')}</p></details>
 <p class="small muted">${esc(UI.madeBy)} ${esc(m.provider || '')}${m.city ? ` ${esc(UI.in)} ${esc(m.city)}` : ''}${m.country ? `, ${esc(m.country)}` : ''}</p>`;
     preview();
   }
@@ -243,10 +253,10 @@ async function configurator() {
     if (same) same.qty = Math.min(5, same.qty + qty);
     else if (items.length < 10) items.push({ work: work.id, title: work.title, line: o.key, name: o.name, variant: v.id, label: v.label, qty });
     store.set('rubiy-cart', items);
-    badge();
+    badge(true);
     el.add.textContent = UI.added;
-    setTimeout(() => { el.add.textContent = el.add.dataset.label || el.add.textContent; }, 2400);
-    toast(`${esc(UI.added)} · <a href="${P}/warenkorb">${esc(UI.toCart)} →</a>`);
+    el.add.classList.add('done');
+    setTimeout(() => { el.add.textContent = el.add.dataset.label || el.add.textContent; el.add.classList.remove('done'); }, 1600);
   });
   el.add.dataset.label = el.add.textContent;
   st.table = await prices(st.cc);
@@ -261,24 +271,37 @@ async function cartPage() {
   const msg = $('[data-pay-msg]');
   sel.value = await country();
   let quote = null;
-  async function render() {
+  let seq = 0;
+  const tot = $('[data-cart-total]');
+  const setItems = (fn) => { const it = cart(); fn(it); store.set('rubiy-cart', it); badge(); };
+  async function render(soft = false) {
     const items = cart();
-    if (!items.length) { list.innerHTML = `<p class="muted">${esc(UI.cartEmpty)}</p>`; $('[data-cart-total]').hidden = true; $('#paypal-buttons').hidden = true; return; }
-    list.innerHTML = `<p class="muted">${esc(UI.loading)}</p>`;
-    quote = await post('/api/quote', { cart: items.map(({ work, line, variant, qty }) => ({ work, line, variant, qty })), country: sel.value, lang });
+    if (!items.length) { list.innerHTML = `<p class="muted">${esc(UI.cartEmpty)}</p>`; tot.hidden = true; $('#paypal-buttons').hidden = true; return; }
+    if (!soft) list.innerHTML = `<p class="muted">${esc(UI.loading)}</p>`;
+    else tot.classList.add('busy');
+    const my = ++seq;
+    const q = await post('/api/quote', { cart: items.map(({ work, line, variant, qty }) => ({ work, line, variant, qty })), country: sel.value, lang });
+    if (my !== seq) return; // a newer change is already being priced
+    quote = q;
+    tot.classList.remove('busy');
     if (!quote.ok) { list.innerHTML = `<p class="bad">${esc(quote.error === 'COUNTRY' ? UI.countryError : UI.error)}</p>`; return; }
     list.innerHTML = items.map((i, n) => {
-      const q = quote.items[n] || {};
-      return `<div class="cart-item ${q.ok ? '' : 'bad'}"><img src="${CDN}/t/${esc(i.work)}.webp" alt="" width="88" height="88" loading="lazy">
-<div><b>${esc(q.name || `${i.title} – ${i.name}`)}</b><span>${esc(q.detail || i.label)}</span>${q.ok ? '' : `<span class="bad">${esc(UI.unavailable)}</span>`}
+      const r = quote.items[n] || {};
+      return `<div class="cart-item ${r.ok ? '' : 'bad'}" data-row="${n}"><img src="${CDN}/t/${esc(i.work)}.webp" alt="" width="88" height="88" loading="lazy">
+<div><b>${esc(r.name || `${i.title} – ${i.name}`)}</b><span>${esc(r.detail || i.label)}</span>${r.ok ? '' : `<span class="bad">${esc(UI.unavailable)}</span>`}
 <label class="qty">${esc(UI.qty)} <select data-q="${n}">${[1, 2, 3, 4, 5].map((x) => `<option ${x === i.qty ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
-<div class="right">${q.ok ? `<b>${eur(q.unit * q.qty)}</b><small>${eur(q.unit)} ${esc(UI.perPiece)}</small>` : ''}<button type="button" class="link" data-rm="${n}">${esc(UI.remove)}</button></div></div>`;
+<div class="right">${r.ok ? `<b>${eur(r.unit * r.qty)}</b><small>${eur(r.unit - (r.ship || 0))} + ${esc(UI.shipping)} ${eur(r.ship || 0)} ${esc(UI.perPiece)}</small>` : ''}<button type="button" class="link" data-rm="${n}">${esc(UI.remove)}</button></div></div>`;
     }).join('');
-    $$('[data-rm]', list).forEach((b) => b.addEventListener('click', () => { const it = cart(); it.splice(Number(b.dataset.rm), 1); store.set('rubiy-cart', it); badge(); render(); }));
-    $$('[data-q]', list).forEach((s) => s.addEventListener('change', () => { const it = cart(); it[Number(s.dataset.q)].qty = Number(s.value); store.set('rubiy-cart', it); badge(); render(); }));
-    const tot = $('[data-cart-total]');
+    $$('[data-rm]', list).forEach((b) => b.addEventListener('click', () => {
+      const n = Number(b.dataset.rm);
+      setItems((it) => it.splice(n, 1));
+      b.closest('.cart-item')?.remove(); // gone at once; the totals follow
+      render(true);
+    }));
+    $$('[data-q]', list).forEach((s) => s.addEventListener('change', () => { setItems((it) => { it[Number(s.dataset.q)].qty = Number(s.value); }); render(true); }));
     tot.hidden = false;
-    tot.textContent = `${UI.total}: ${eur(quote.total)}`;
+    const country = sel.selectedOptions[0]?.textContent || sel.value;
+    tot.innerHTML = `<span>${esc(UI.products)}</span><b>${eur(quote.products ?? quote.total)}</b><span>${esc(t(UI.shipToShort, { c: country }))}</span><b>${eur(quote.shipping || 0)}</b><span class="sum">${esc(UI.total)}</span><b class="sum">${eur(quote.total)}</b><small>${esc(UI.shipWho)}</small>`;
     $('#paypal-buttons').hidden = !quote.payable;
     if (quote.payable) paypal();
   }

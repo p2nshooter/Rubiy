@@ -8,6 +8,9 @@ import zh from './zh.js';
 import ko from './ko.js';
 import es from './es.js';
 import pt from './pt.js';
+import wde from './works/de.js';
+import wen from './works/en.js';
+import wfr from './works/fr.js';
 import wid from './works/id.js';
 import war from './works/ar.js';
 import whi from './works/hi.js';
@@ -18,7 +21,7 @@ import wes from './works/es.js';
 import wpt from './works/pt.js';
 
 export const LOC = { id, ar, hi, ja, zh, ko, es, pt };
-export const WORKS = { id: wid, ar: war, hi: whi, ja: wja, zh: wzh, ko: wko, es: wes, pt: wpt };
+export const WORKS = { de: wde, en: wen, fr: wfr, id: wid, ar: war, hi: whi, ja: wja, zh: wzh, ko: wko, es: wes, pt: wpt };
 
 const plain = (v) => v && typeof v === 'object' && !Array.isArray(v) && typeof v !== 'function';
 // English base, overlaid by the locale; arrays and strings are taken whole from the locale when present.

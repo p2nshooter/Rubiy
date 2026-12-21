@@ -7,6 +7,7 @@
 // NFT_OWNER (the owner's wallet: contract owner + royalty receiver) is a Worker secret or saved by the owner on /admin;
 // without it nothing deploys.
 import { getJSON, putJSON } from './store.js';
+import { workTitle, workStory } from './worktext.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { GALLERY_BYTECODE } from './nft-artifact.js';
 import { abi, addressOf, bytes, call, checksum, claimDigest, concat, createAddress, isAddress, keccak, rpc, signDigest, signTx, toHex, CHAINS } from './eth.js';
@@ -19,9 +20,10 @@ const cdn = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 const KEY = (env) => `config/nft-${chainOf(env)}.json`;
 export const nftState = (env) => getJSON(env.DATA, KEY(env));
 
-// The owner's wallet: Worker secret NFT_OWNER, or what the owner saved on /admin (R2 config/nft-owner.json).
+// The owner's wallet: what the owner saved on /admin (R2 config/nft-owner.json) – it can be changed there until the
+// first contract exists – otherwise the Worker secret NFT_OWNER.
 export async function ownerOf(env) {
-  const o = String(env.NFT_OWNER || (await getJSON(env.DATA, 'config/nft-owner.json'))?.address || '').trim();
+  const o = String((await getJSON(env.DATA, 'config/nft-owner.json'))?.address || env.NFT_OWNER || '').trim();
   return isAddress(o) ? checksum(o) : null;
 }
 
@@ -175,14 +177,42 @@ export async function metadata(env, slug, file) {
   const work = await loadWork(env, `${slug}-${String(n).padStart(2, '0')}`);
   if (!work) return null;
   return {
-    name: work.title.de, description: `${work.story.en.split('\n\n')[0]}\n\n— Rubiy · ${g.name.en}, hall ${g.hall}. Edition of max. 10,000, given free to buyers of the print.`,
-    image: `${cdn(env)}/w/${work.id}.webp`, external_url: `${site(env)}/werk/${work.id}`,
+    name: workTitle(work, 'de'), description: `${workStory(work, 'en').split('\n\n')[0]}\n\n— Rubiy · ${g.name.en}, hall ${g.hall}. Edition of max. 10,000, given free to buyers of the print.`,
+    image: `${site(env)}/nft/${slug}/img/${n}.webp`, external_url: `${site(env)}/werk/${work.id}`,
     attributes: [
       { trait_type: 'Gallery', value: g.name.en }, { trait_type: 'Hall', value: g.hall },
       { trait_type: 'Format', value: { P: 'Portrait', L: 'Landscape', S: 'Square' }[work.orient] }, { trait_type: 'Max editions', value: 10000, display_type: 'number' },
     ],
-    properties: { titles: work.title, contract: st?.contracts?.[slug]?.address || null },
+    properties: { titles: { de: workTitle(work, 'de'), en: workTitle(work, 'en'), fr: workTitle(work, 'fr') }, contract: st?.contracts?.[slug]?.address || null },
   };
+}
+
+// Has at least one edition of token <n> been claimed? Read from the gallery contract (totalSupply), so nobody can unlock
+// the clean picture without a real claim. A positive answer never changes again and is kept; a negative one for 5 min.
+const supply = new Map();
+export async function minted(env, slug, n) {
+  const c = (await nftState(env))?.contracts?.[slug]?.address;
+  if (!c) return false;
+  const k = `${chainOf(env)}:${c}:${n}`;
+  const hit = supply.get(k);
+  if (hit && (hit.v || Date.now() - hit.at < 300_000)) return hit.v;
+  const res = await rpc(chainOf(env), 'eth_call', [{ to: c, data: call('totalSupply(uint256)', ['uint256'], [n]) }, 'latest']).catch(() => null);
+  const v = Boolean(res && /^0x[0-9a-f]+$/i.test(res) && BigInt(res) > 0n);
+  supply.set(k, { v, at: Date.now() });
+  return v;
+}
+
+// GET /nft/<gallery>/img/<n>.webp — the NFT picture. Once an edition of the work has been claimed: the painting without
+// watermark (1600 px web copy, never the print master). Before that: the public, watermarked image.
+// Owner, 21 Dec 2026: "tanda air hilang ... saat buyer claim bonus NFT nya, buyer sendiri ga bisa download file master nya".
+export async function nftImage(env, slug, n) {
+  if (!gallery(slug) || !Number.isInteger(n) || n < 1) return null;
+  const id = `${slug}-${String(n).padStart(2, '0')}`;
+  if (await minted(env, slug, n)) {
+    const o = await env.DATA.get(`nft/${id}.webp`);
+    if (o) return new Response(o.body, { headers: { 'content-type': 'image/webp', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' } });
+  }
+  return new Response(null, { status: 302, headers: { location: `${cdn(env)}/w/${id}.webp`, 'cache-control': 'public, max-age=300' } });
 }
 
 export async function status(env) {

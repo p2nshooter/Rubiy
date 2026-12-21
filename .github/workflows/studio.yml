@@ -44,6 +44,9 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Catalog (Printify, live)
         run: node studio/catalog.mjs
+      - name: Watermark the public images of existing works (RUBIY.DE, centred; clean copy only for claimed NFTs)
+        continue-on-error: true # a transient API error must not stop the day's painting; the next run continues
+        run: node studio/watermark.mjs
       - name: Upscaler (CPU, free) – PyTorch CPU + Real-ESRGAN general x4v3 weights (BSD-3-Clause)
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.limit != '0' }}
         run: |

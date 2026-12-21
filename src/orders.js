@@ -1,8 +1,8 @@
 // Orders: checkout (PayPal), capture, fulfilment at Printify, webhooks and the cron that repairs anything a webhook or
 // a browser missed. Every order is one JSON document in R2 (orders/<id>.json), changed only by compare-and-swap.
 import { LANGS, META } from './langs.js';
+import { workTitle } from './worktext.js';
 import { T as TT } from './i18n.js';
-import { WORKS } from './locales/index.js';
 import { rememberCustomer } from './member.js';
 import { getJSON, createJSON, update, putJSON } from './store.js';
 import { json, sign, verify, orderId, log, readJSON } from './util.js';
@@ -38,9 +38,9 @@ async function priced(env, cart, country, lang) {
     const p = priceOf(env, work, catalog, rates, country, String(c.line), c.variant, lang);
     if (!p) throw Object.assign(new Error('variant'), { code: 'COUNTRY' });
     items.push({
-      work: work.id, gallery: work.gallery, token: work.token, title: work.title[lang] || WORKS[lang]?.[work.id]?.[0] || work.title.en || work.title.de,
-      line: p.offer.key, bp: bpFor(line(p.offer.key), work), variant: p.variant.id, qty, unit: p.variant.price,
-      name: `${work.title[lang] || WORKS[lang]?.[work.id]?.[0] || work.title.en || work.title.de} – ${p.offer.name}`, detail: p.variant.label,
+      work: work.id, gallery: work.gallery, token: work.token, title: workTitle(work, lang),
+      line: p.offer.key, bp: bpFor(line(p.offer.key), work), variant: p.variant.id, qty, unit: p.variant.price, ship: p.variant.ship,
+      name: `${workTitle(work, lang)} – ${p.offer.name}`, detail: p.variant.label,
       days: { make: Number(p.offer.handling?.value) || null, ship: p.offer.delivery || null },
       image: `${cdn(env)}/t/${work.id}.webp`, url: `${site(env)}/werk/${work.id}`,
     });
@@ -383,8 +383,10 @@ export async function quoteCart(request, env) {
       items.push({ ok: false, error: e.code || 'CART', work: c.work, line: c.line, variant: c.variant });
     }
   }
-  const total = Math.round(items.filter((i) => i.ok).reduce((n, i) => n + i.unit * i.qty, 0) * 100) / 100;
-  return json({ country, items, total, payable: items.length > 0 && items.every((i) => i.ok) });
+  const ok = items.filter((i) => i.ok);
+  const total = Math.round(ok.reduce((n, i) => n + i.unit * i.qty, 0) * 100) / 100;
+  const shipping = Math.round(ok.reduce((n, i) => n + (i.ship || 0) * i.qty, 0) * 100) / 100;
+  return json({ country, items, total, shipping, products: Math.round((total - shipping) * 100) / 100, payable: items.length > 0 && items.every((i) => i.ok) });
 }
 
 // POST /api/widerruf { name, order, email, scope, note, lang } – the withdrawal function (§ 356a BGB): every declaration
