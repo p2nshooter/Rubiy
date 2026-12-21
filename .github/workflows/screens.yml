@@ -35,14 +35,15 @@ jobs:
         run: |
           for B in rubiy-data rubiy-art rubiy-backups; do npx --yes wrangler@4 r2 bucket create "$B" --location weur >/dev/null 2>&1 && echo "created $B" || echo "bucket $B: exists or not creatable"; done
           printf 'SIGNING_KEY=screens-only\n' > .dev.vars
-          (npx --yes wrangler@4 dev --remote --port 8787 > /tmp/dev.log 2>&1 &)
-          for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:8787/ && break; sleep 2; done
-          curl -s -o /dev/null -w "home %{http_code}\n" http://localhost:8787/ || (tail -40 /tmp/dev.log; exit 1)
+          (npx --yes wrangler@4 dev --remote --port 8787 --local-protocol https > /tmp/dev.log 2>&1 &)
+          for i in $(seq 1 60); do curl -sk -o /dev/null https://localhost:8787/ && break; sleep 2; done
+          curl -sk -o /dev/null -w "home %{http_code}\n" https://localhost:8787/ || (tail -40 /tmp/dev.log; exit 1)
       - name: Screenshots
         run: |
           cat > /tmp/shot.mjs <<'JS'
           import { chromium } from 'playwright';
-          const base = 'http://localhost:8787';
+          const base = 'https://localhost:8787';
+          process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
           const b = await chromium.launch();
           const idx = await fetch(`${base}/api/status`).then((r) => r.json()).catch(() => ({}));
           console.log('status', JSON.stringify(idx));
@@ -50,7 +51,7 @@ jobs:
           const work = (html.match(/href="\/werk\/([a-z-]+-\d{2,3})"/) || [])[1];
           const pages = [['home', '/'], ['werke', '/werke'], ['konto', '/konto'], ['zertifikat', '/zertifikat'], ['warenkorb', '/warenkorb'], ['nft', '/nft'], ...(work ? [['werk', `/werk/${work}`]] : [])];
           for (const [w, h, tag, mobile] of [[390, 844, 'phone', true], [1440, 900, 'desktop', false]]) {
-            const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile, locale: 'de-DE' });
+            const ctx = await b.newContext({ ignoreHTTPSErrors: true, viewport: { width: w, height: h }, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile, locale: 'de-DE' });
             const p = await ctx.newPage();
             for (const [name, path] of pages) {
               await p.goto(base + path, { waitUntil: 'networkidle' });
