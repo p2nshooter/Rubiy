@@ -26,7 +26,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm ci --no-audit --no-fund && npx --yes playwright@1 install --with-deps chromium >/dev/null
+      - run: npm ci --no-audit --no-fund && npm i --no-save --no-audit --no-fund playwright@1 && npx playwright install --with-deps chromium >/dev/null
       - name: Cloudflare auth (token if valid, else global key)
         run: |
           T=$(printf %s "$CF_TOKEN" | tr -d '[:space:]')
