@@ -54,7 +54,7 @@ jobs:
             const ctx = await b.newContext({ ignoreHTTPSErrors: true, viewport: { width: w, height: h }, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile, locale: 'de-DE' });
             const p = await ctx.newPage();
             for (const [name, path] of pages) {
-              await p.goto(base + path, { waitUntil: 'networkidle' });
+              await p.goto(base + path, { waitUntil: 'load', timeout: 60000 });
               await p.waitForTimeout(name === 'home' ? 1200 : 600);
               await p.screenshot({ path: `shots/${tag}-${name}-top.png` });
               if (name === 'home') { await p.waitForTimeout(5000); await p.screenshot({ path: `shots/${tag}-home-after-intro.png` }); }
