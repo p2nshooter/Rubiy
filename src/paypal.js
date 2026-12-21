@@ -38,20 +38,23 @@ const eur = (v) => ({ currency_code: 'EUR', value: v.toFixed(2) });
 // PayPal page language: the documented PayPal locales only (Arabic and Hindi pages fall back to English).
 const LOCALE = Object.fromEntries(Object.entries(META).map(([l, m]) => [l, m.pp.replace('_', '-')]));
 
-// One purchase unit: all-inclusive item prices (shipping, VAT and fees are inside the price, so no extra lines).
+// One purchase unit: the product prices as items and the shipping (paid by the buyer, Printify's rate) as its own
+// line, so PayPal shows "Shipping" separately. Orders created before 21 Dec 2026 have no `ship`: then all is item price.
+const r2 = (x) => Math.round(x * 100) / 100;
 export function purchaseUnit(order) {
-  const total = order.items.reduce((n, i) => n + i.unit * i.qty, 0);
+  const total = r2(order.items.reduce((n, i) => n + i.unit * i.qty, 0));
+  const shipping = r2(order.items.reduce((n, i) => n + (i.ship || 0) * i.qty, 0));
   return {
     reference_id: 'default',
     custom_id: order.id,
     invoice_id: order.id,
     description: `Rubiy ${order.id}`.slice(0, 127),
     soft_descriptor: 'RUBIY',
-    amount: { ...eur(total), breakdown: { item_total: eur(total) } },
+    amount: { ...eur(total), breakdown: { item_total: eur(r2(total - shipping)), ...(shipping ? { shipping: eur(shipping) } : {}) } },
     items: order.items.map((i) => ({
       name: i.name.slice(0, 127), description: i.detail.slice(0, 127), sku: `${i.work}/${i.line}/${i.variant}`.slice(0, 127),
-      unit_amount: eur(i.unit), quantity: String(i.qty), category: 'PHYSICAL_GOODS',
-      image_url: i.image, url: i.url,
+      unit_amount: eur(r2(i.unit - (i.ship || 0))), quantity: String(i.qty), category: 'PHYSICAL_GOODS',
+      image_url: i.image?.replace(/\/t\/([\w-]+)\.webp$/, '/og/$1.jpg'), url: i.url, // PayPal shows JPEG/PNG/GIF only
     })),
   };
 }

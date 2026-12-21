@@ -3,7 +3,7 @@ export default {
   "t": {
     "tagline": "Galería y marchante de arte",
     "title": "Rubiy – galería en línea de reproducciones sobre lienzo de artista",
-    "description": "Rubiy es una galería en línea: diez salas, cien obras, cada una con su propia historia, impresas sobre lienzo de artista, papel y otros soportes, con envío incluido a toda la UE.",
+    "description": "Rubiy es una galería en línea: diez salas, cien obras, cada una con su propia historia, impresas sobre lienzo de artista, papel y otros soportes, con envío a toda la UE.",
     "nav": {
       "galleries": "Salas",
       "works": "Obras",
@@ -43,12 +43,12 @@ export default {
         "Cada reproducción que adquiera incluye una edición digital gratuita de la obra en Base, con un máximo de 10.000 por obra."
       ]
     ],
-    "promiseTitle": "Un precio. Todo incluido.",
+    "promiseTitle": "Precios claros.",
     "promise": [
-      "Envío dentro de la UE incluido",
+      "Envío a la tarifa de la imprenta, indicado aparte",
       "IVA y aranceles incluidos",
       "Pago seguro con PayPal",
-      "Materiales directamente del fabricante"
+      "Materiales descritos por el fabricante"
     ],
     "story": "La historia",
     "fromGallery": "de la sala",
@@ -61,7 +61,7 @@ export default {
     "chooseProduct": "Producto",
     "chooseVariant": "Tamaño y acabado",
     "price": "Precio",
-    "priceNote": "IVA, envío, aranceles y comisión de pago incluidos",
+    "priceNote": "Total con IVA y aranceles incluidos",
     "addToCart": "Añadir a la cesta",
     "added": "En su cesta ✓",
     "country": "Enviar a",
@@ -120,6 +120,13 @@ export default {
     "chatOpen": "Abrir el chat de atención al cliente",
     "chatFab": "¿Preguntas?",
     "ui": {
+      "itemPrice": "Obra {p}",
+      "shipTo": "Envío a {c} {p}",
+      "shipToShort": "Envío a {c}",
+      "products": "Obras",
+      "shipping": "envío",
+      "byPrintify": "estimación de Printify",
+      "shipWho": "El envío lo paga el comprador, a la tarifa de la imprenta de Printify y sin recargo. La imprenta envía con su transportista (p. ej., DHL, UPS, GLS o el correo nacional); el número de seguimiento aparece en su pedido.",
       "from": "desde",
       "added": "En su cesta ✓",
       "toCart": "Ir a la cesta",
@@ -403,14 +410,14 @@ export default {
     "lines": [
       "Rubiy es un estudio de arte digital. Cada obra se concibe como un original digital; su impresión se confía a un socio.",
       "Nuestro socio de impresión es Printify. Su obra se produce en un taller de impresión de la red de Printify situado en el país de entrega o cerca de él, y se le envía directamente desde allí, por la vía más corta y con esmero.",
-      "Los gastos de envío no los fija Rubiy. Se rigen por las tarifas del transportista en el lugar de impresión y ya están incluidos en el precio indicado.",
+      "Los gastos de envío no los fija Rubiy: siguen la tarifa de la imprenta en el lugar de impresión, se indican por separado y los paga el comprador.",
       "Para cualquier consulta sobre la impresión o la entrega, el servicio de atención al cliente de Printify está a su disposición; transmitimos sin demora su mensaje desde “Mi cuenta”."
     ]
   },
   "pages": {
-    "about": "<p class=\"lead\">Rubiy es una galería en línea y marchante de arte. Diez salas reúnen {n} obras: Maestros antiguos y arte moderno, paisajes y mundos oníricos, lo alegre y lo legendario. Cada obra cuenta su propia historia, que puede leer junto a la imagen.</p>\n<h2>Cómo nacen nuestras obras</h2><p>Las obras son originales del estudio Rubiy. Se crean de forma digital: concebimos el motivo, el estilo y la historia, generamos las imágenes con software de imagen generativa, las seleccionamos, las ampliamos para la impresión y escribimos la historia de cada obra. Parecen pinturas, pero no son piezas únicas pintadas a mano: son reproducciones de alta calidad de estos originales digitales.</p>\n<h2>Impresas por encargo</h2><p>Cada pieza se elabora únicamente cuando usted la encarga, a cargo de socios de impresión especializados, en su mayoría en Europa. Para cada producto indicamos el material exactamente como lo describe el fabricante y mostramos su texto original. Según el producto, los lienzos son de algodón o de un tejido de algodón y poliéster sobre un bastidor de madera: el material sobre el que trabajan los pintores.</p>\n<h2>Un precio, todo incluido</h2><p>El precio indicado incluye la impresión, el envío a su país de la UE, el IVA, los posibles aranceles y la comisión de pago. No se añade nada en el momento de la entrega.</p>\n<h2>También una edición digital</h2><p>Cada reproducción que adquiera incluye una edición NFT gratuita de la obra en Base. <a href=\"{p}/nft\">Más información sobre las ediciones</a>.</p><h2>Las salas</h2><ul class=\"hall-list\">{halls}</ul>",
+    "about": "<p class=\"lead\">Rubiy es una galería en línea y marchante de arte. Diez salas reúnen {n} obras: Maestros antiguos y arte moderno, paisajes y mundos oníricos, lo alegre y lo legendario. Cada obra cuenta su propia historia, que puede leer junto a la imagen.</p>\n<h2>Cómo nacen nuestras obras</h2><p>Las obras son originales del estudio Rubiy. Se crean de forma digital: concebimos el motivo, el estilo y la historia, generamos las imágenes con software de imagen generativa, las seleccionamos, las ampliamos para la impresión y escribimos la historia de cada obra. Parecen pinturas, pero no son piezas únicas pintadas a mano: son reproducciones de alta calidad de estos originales digitales.</p>\n<h2>Impresas por encargo</h2><p>Cada pieza se elabora únicamente cuando usted la encarga, a cargo de socios de impresión especializados, en su mayoría en Europa. Para cada producto indicamos el material exactamente como lo describe el fabricante y mostramos su texto original. Según el producto, los lienzos son de algodón o de un tejido de algodón y poliéster sobre un bastidor de madera: el material sobre el que trabajan los pintores.</p>\n<h2>Precios claros</h2><p>Verá por separado el precio de la obra y los gastos de envío. Cobramos el envío exactamente a la tarifa de la imprenta, sin recargo; el IVA y los posibles aranceles están incluidos. No se añade nada en la entrega.</p>\n<h2>También una edición digital</h2><p>Cada reproducción que adquiera incluye una edición NFT gratuita de la obra en Base. <a href=\"{p}/nft\">Más información sobre las ediciones</a>.</p><h2>Las salas</h2><ul class=\"hall-list\">{halls}</ul>",
     "nft": "<p class=\"lead\">Cada reproducción que adquiera incluye una edición digital gratuita de la obra: un NFT en Base, la red Ethereum de Coinbase.</p>\n<h2>Cómo funciona</h2><ol><li>Usted adquiere una reproducción: un lienzo, un póster u otro producto.</li><li>La página de su pedido muestra una edición de la obra por cada pieza adquirida.</li><li>Usted conecta su billetera (p. ej., Coinbase Wallet o MetaMask) y obtiene la edición. La comisión de red en Base corre de su cuenta: normalmente, unos céntimos.</li></ol>\n<h2>Las reglas, fijadas en el contrato</h2><ul><li>Una dirección de contrato por sala: diez contratos (ERC-1155); cada obra es un token de su sala.</li><li>Un máximo de 10.000 ediciones por obra: el contrato no puede emitir más.</li><li>Cada edición corresponde a una reproducción pagada; cada derecho puede canjearse una sola vez.</li><li>En caso de reventa se aplica una comisión del creador del 10 % (ERC-2981). El porcentaje queda fijado de forma definitiva en el contrato; los mercados que admiten el estándar la abonan automáticamente.</li></ul>\n<p class=\"muted small\">La edición es un complemento gratuito de la reproducción, no una inversión. Permite la exhibición privada de la obra; no se transmite ningún otro derecho sobre la obra.</p>",
-    "versand": "<h2>Países de entrega</h2><p>Realizamos entregas en los 27 Estados miembros de la UE: {cc}.</p>\n<h2>Precios</h2><p>Todos los precios son precios finales en euros. Incluyen el IVA, el envío a su país, los posibles gastos de importación y la comisión de pago. No se generan gastos adicionales. El precio puede variar según el destino, ya que los impuestos y los gastos de envío difieren; lo verá antes de realizar su pedido.</p>\n<h2>Pago</h2><p>Usted paga de forma segura con PayPal: con su cuenta de PayPal o con los medios de pago que PayPal le ofrezca (p. ej., domiciliación bancaria o tarjeta de crédito y de débito, también sin cuenta de PayPal). El cargo en su cuenta se efectúa al realizar el pedido.</p>\n<h2>Plazo de producción y de entrega</h2><p>Cada pieza se elabora de forma individual tras su pedido y se envía con seguimiento. El plazo de producción lo indica el fabricante; el plazo de envío lo estima para cada país nuestro servicio de impresión Printify. Ambos figuran también en la página del producto. Si un pedido contiene productos de distintos fabricantes, llegarán en paquetes separados.</p>"
+    "versand": "<h2>Países de entrega</h2><p>Realizamos entregas en los 27 Estados miembros de la UE: {cc}.</p>\n<h2>Precios y gastos de envío</h2><p>Todos los precios son precios finales en euros, con IVA incluido. El precio de la obra y los gastos de envío se muestran por separado: en la página del producto, en la cesta y en PayPal. El envío lo paga el comprador: exactamente lo que la imprenta de Printify cobra por la entrega en su país, más el IVA y, para fabricantes de fuera de la UE, el gravamen de importación de la UE. Rubiy no añade nada a los gastos de envío. Así, los aranceles y tasas de importación quedan pagados; no hay nada más que pagar en la entrega. Los precios pueden variar según el país de destino, porque los impuestos y las tarifas de envío son distintos; los verá antes de hacer el pedido.</p>\n<h2>Transportistas</h2><p>Printify no envía por sí misma: cada pieza la fabrica la imprenta que la produce y se envía desde allí con su transportista, por ejemplo DHL, UPS, GLS o el correo nacional. Verá el transportista y el número de seguimiento en su pedido en cuanto el paquete esté en camino.</p>\n<h2>Pago</h2><p>Usted paga de forma segura con PayPal: con su cuenta de PayPal o con los medios de pago que PayPal le ofrezca (p. ej., domiciliación bancaria o tarjeta de crédito y de débito, también sin cuenta de PayPal). El cargo en su cuenta se efectúa al realizar el pedido.</p>\n<h2>Plazo de producción y de entrega</h2><p>Cada pieza se elabora de forma individual tras su pedido y se envía con seguimiento. El plazo de producción lo indica el fabricante; el plazo de envío lo estima para cada país nuestro servicio de impresión Printify. Ambos figuran también en la página del producto. Si un pedido contiene productos de distintos fabricantes, llegarán en paquetes separados.</p>"
   },
   "withdrawForm": {
     "t": "Desistir del contrato",

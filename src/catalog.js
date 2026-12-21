@@ -11,11 +11,17 @@ export const loadCatalog = (env) => cached(env.DATA, 'catalog/current.json', 10 
 // Rates normally come from the cron; on a fresh deploy (no rates yet) the first visitor fetches them, at most once a minute,
 // so the shop can sell straight away instead of waiting for the next cron tick.
 let lastTry = 0;
+// The rates carry the owner's price factor (/admin → R2 config/pricing.json), so every price – pages, cart, checkout –
+// uses the same, current factor (a change reaches every Worker within 30 s).
 export async function loadRates(env) {
-  const r = await cached(env.DATA, 'rates/current.json', 10 * 60_000);
-  if (r || Date.now() - lastTry < 60_000) return r;
-  lastTry = Date.now();
-  return (await refreshRates(env).catch(() => null)) || null;
+  let r = await cached(env.DATA, 'rates/current.json', 10 * 60_000);
+  if (!r && Date.now() - lastTry >= 60_000) {
+    lastTry = Date.now();
+    r = (await refreshRates(env).catch(() => null)) || null;
+  }
+  if (!r) return null;
+  const pricing = await cached(env.DATA, 'config/pricing.json', 30_000).catch(() => null);
+  return { ...r, pricing: pricing || null };
 }
 export const loadIndex = (env) => cached(env.DATA, 'index.json', 2 * 60_000);
 export const loadWork = (env, id) => (/^[a-z-]+-\d{2,3}$/.test(id) ? cached(env.DATA, `works/${id}.json`, 10 * 60_000) : null);
@@ -68,7 +74,7 @@ export function bpFor(l, work) {
 
 export function offers(env, work, catalog, rates, country, lang = 'de') {
   if (!catalog || !rates || !EU.includes(country)) return [];
-  const s = settings(env);
+  const s = settings(env, rates?.pricing);
   const art = { w: work.w, h: work.h, mw: work.mw, mh: work.mh, orient: work.orient };
   const out = [];
   for (const l of LINES) {
@@ -78,10 +84,10 @@ export function offers(env, work, catalog, rates, country, lang = 'de') {
     const variants = [];
     for (const v of c.variants) {
       if (!v.ship?.[country] || !suits(l, v, art)) continue;
-      const q = quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall }, rates, s);
+      const q = quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall, group: l.group }, rates, s);
       if (!q) continue;
       const { size, label } = variantLabel(l, v, lang);
-      variants.push({ id: v.id, label, size, tone: toneOf(v.title), price: q.total });
+      variants.push({ id: v.id, label, size, tone: toneOf(v.title), price: q.total, item: q.item, ship: q.shipping });
     }
     if (!variants.length) continue;
     variants.sort((a, b) => a.price - b.price);
@@ -115,9 +121,10 @@ export function staticOffers(work, catalog, lang = 'de') {
   return out;
 }
 
-// Static site: every price for one country – { "<line>:<bp>": { "<variant id>": price } }. Same formula as checkout.
-export function priceTable(env, catalog, rates, country) {
-  const s = settings(env);
+// Static site: every price for one country – { "<line>:<bp>": { "<variant id>": total } }, or with `split`
+// { "<variant id>": [product price, shipping] }. Same formula as checkout.
+export function priceTable(env, catalog, rates, country, split = false) {
+  const s = settings(env, rates?.pricing);
   const out = {};
   for (const l of LINES) {
     for (const bp of [l.bp, l.bpLandscape].filter(Boolean)) {
@@ -126,8 +133,8 @@ export function priceTable(env, catalog, rates, country) {
       const row = {};
       for (const v of c.variants) {
         if (!v.ship?.[country]) continue;
-        const q = quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall }, rates, s);
-        if (q) row[v.id] = q.total;
+        const q = quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall, group: l.group }, rates, s);
+        if (q) row[v.id] = split ? [q.item, q.shipping] : q.total;
       }
       if (Object.keys(row).length) out[`${l.key}:${bp}`] = row;
     }

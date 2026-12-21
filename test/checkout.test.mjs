@@ -1,0 +1,189 @@
+// Payment test without network and without money (owner, 21 Dec 2026: "pembayaran PayPal dll harus sudah di uji").
+// The real Worker runs with an in-memory R2 and fake PayPal + Printify + chain servers. The fake PayPal checks what the
+// real one checks (the amount breakdown adds up to the cent, JPEG/PNG item images) and answers like the real API.
+// Covered: cart → PayPal order (product price and shipping as separate lines) → buyer approves → capture → paid order →
+// Printify order with the PRIVATE print master (signed, expiring link; never the watermarked public picture) → production.
+// The signed link opens for Printify and is refused when changed; capturing twice orders once; a declined payment orders
+// nothing. NFT: the picture is watermarked until an edition is claimed, then clean (never the print master).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../src/index.js';
+
+class R2 {
+  constructor() { this.m = new Map(); this.n = 0; }
+  async get(k) {
+    const v = this.m.get(k);
+    if (!v) return null;
+    const text = typeof v.body === 'string' ? v.body : new TextDecoder().decode(v.body);
+    return { etag: v.etag, uploaded: v.at, body: v.body, json: async () => JSON.parse(text), text: async () => text, arrayBuffer: async () => new TextEncoder().encode(text).buffer };
+  }
+  async put(k, body, o = {}) {
+    const cur = this.m.get(k);
+    if (o.onlyIf?.etagDoesNotMatch === '*' && cur) return null;
+    if (o.onlyIf?.etagMatches && (!cur || cur.etag !== o.onlyIf.etagMatches)) return null;
+    const v = { body, etag: `e${++this.n}`, at: new Date() };
+    this.m.set(k, v);
+    return { etag: v.etag };
+  }
+  async delete(k) { for (const x of [].concat(k)) this.m.delete(x); }
+  async list({ prefix = '', limit = 1000 } = {}) { return { objects: [...this.m.keys()].filter((k) => k.startsWith(prefix)).sort().slice(0, limit).map((key) => ({ key, uploaded: this.m.get(key).at })), truncated: false }; }
+}
+
+const env = {
+  DATA: new R2(), BACKUP: new R2(), SIGNING_KEY: 'test-signing-key', SITE_URL: 'https://rubiy.de',
+  PAYPAL_CLIENT_ID: 'client', PAYPAL_SECRET: 'secret', PRINTIFY_API_KEY: 'pf-key', PRINTIFY_SHOP_ID: '777',
+  ASSETS: { fetch: async () => new Response('not found', { status: 404 }) },
+};
+const req = (path, init = {}) => worker.fetch(new Request(`https://rubiy.de${path}`, init), env);
+const post = (path, data) => req(path, { method: 'POST', body: JSON.stringify(data), headers: { 'content-type': 'application/json', origin: 'https://rubiy.de' } });
+const cents = (v) => Math.round(Number(v) * 100);
+
+// ---------- fake servers ----------
+const pp = { orders: new Map(), n: 0, captureStatus: 'COMPLETED' };
+const pf = { orders: [], sent: [] };
+const CONTRACT = `0x${'11'.repeat(20)}`;
+const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+globalThis.fetch = async (input, init = {}) => {
+  const url = new URL(typeof input === 'string' ? input : input.url);
+  const method = (init.method || 'GET').toUpperCase();
+  const body = init.body ? JSON.parse(typeof init.body === 'string' && init.body.startsWith('{') ? init.body : '{}') : {};
+  if (url.host === 'api-m.paypal.com') {
+    if (url.pathname === '/v1/oauth2/token') return json({ access_token: 'T', expires_in: 3600 });
+    if (url.pathname === '/v2/checkout/orders' && method === 'POST') {
+      const u = body.purchase_units[0];
+      const items = u.items.reduce((n, i) => n + cents(i.unit_amount.value) * Number(i.quantity), 0);
+      const b = u.amount.breakdown;
+      if (items !== cents(b.item_total.value)) return json({ name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'ITEM_TOTAL_MISMATCH' }] }, 422);
+      if (cents(b.item_total.value) + cents(b.shipping?.value || 0) !== cents(u.amount.value)) return json({ name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'AMOUNT_MISMATCH' }] }, 422);
+      if (u.items.some((i) => i.image_url && !/\.(jpe?g|png|gif)$/i.test(i.image_url))) return json({ name: 'INVALID_REQUEST', details: [{ issue: 'INVALID_PARAMETER_SYNTAX', field: 'image_url' }] }, 400);
+      const id = `PPTEST${++pp.n}`;
+      pp.orders.set(id, { id, status: 'CREATED', unit: u, request: body });
+      return json({ id, status: 'CREATED', links: [{ rel: 'payer-action', href: `https://www.paypal.com/checkoutnow?token=${id}` }] }, 201);
+    }
+    const m = url.pathname.match(/^\/v2\/checkout\/orders\/(\w+)(\/capture)?$/);
+    const o = m && pp.orders.get(m[1]);
+    if (!o) return json({ name: 'RESOURCE_NOT_FOUND' }, 404);
+    const shipping = { name: { full_name: 'Erika Mustermann' }, address: { country_code: 'DE', address_line_1: 'Hauptstr. 1', admin_area_2: 'Berlin', postal_code: '10115' } };
+    const payer = { email_address: 'erika@example.com', name: { given_name: 'Erika', surname: 'Mustermann' } };
+    const view = (extra = {}) => ({ id: o.id, status: o.status, payer, purchase_units: [{ custom_id: o.unit.custom_id, amount: o.unit.amount, shipping, ...extra }] });
+    if (!m[2]) return json(view());
+    if (o.status !== 'APPROVED') return json({ name: 'UNPROCESSABLE_ENTITY', details: [{ issue: 'ORDER_NOT_APPROVED' }] }, 422);
+    o.status = 'COMPLETED';
+    return json(view({ payments: { captures: [{ id: `CAP-${o.id}`, status: pp.captureStatus, amount: o.unit.amount, seller_receivable_breakdown: { paypal_fee: { value: '1.20' }, net_amount: { value: '10.00' } } }] } }), 201);
+  }
+  if (url.host === 'api.printify.com') {
+    if (url.pathname === '/v1/shops/777/orders.json' && method === 'POST') { pf.orders.push(body); return json({ id: `PFO${pf.orders.length}` }); }
+    const s = url.pathname.match(/^\/v1\/shops\/777\/orders\/(\w+)\/send_to_production\.json$/);
+    if (s) { pf.sent.push(s[1]); return json({ id: s[1] }); }
+    if (/^\/v1\/shops\/777\/orders\/\w+\.json$/.test(url.pathname)) return json({ total_price: 900, total_shipping: 450, total_tax: 0 });
+  }
+  if (method === 'POST' && body.method === 'eth_call') {
+    // totalSupply(uint256): editions of token 90 have been claimed, of every other token none
+    const id = Number(BigInt(`0x${body.params[0].data.slice(10)}`));
+    return json({ jsonrpc: '2.0', id: body.id, result: `0x${(id === 90 ? 1 : 0).toString(16).padStart(64, '0')}` });
+  }
+  throw new Error(`unexpected network call in test: ${method} ${url}`);
+};
+
+// ---------- shop data ----------
+const day = new Date().toISOString().slice(0, 10);
+await env.DATA.put('rates/current.json', JSON.stringify({ usd: 1.07, vat: { DE: 0.19 }, date: day }));
+await env.DATA.put('catalog/current.json', JSON.stringify({
+  built: new Date().toISOString(),
+  lines: {
+    'tasse:441': {
+      title: 'Mug 11oz', brand: 'Generic', text: ['Ceramic'], handling: { value: 3 }, delivery: { DE: [3, 6] },
+      provider: { title: 'Maker DE', country: 'DE', city: 'Berlin' },
+      variants: [{ id: 62327, title: '11oz', cost: 520, ship: { DE: [450, 200] } }],
+    },
+  },
+}));
+await env.DATA.put('works/moderne-90.json', JSON.stringify({ id: 'moderne-90', gallery: 'moderne', token: 90, w: 1600, h: 1600, mw: 6400, mh: 6400, orient: 'S', title: { de: 'Probe', en: 'Test', fr: 'Essai' }, story: { de: 'Text.', en: 'Text.', fr: 'Texte.' } }));
+await env.DATA.put('master/moderne-90.jpg', new TextEncoder().encode('PRINT-MASTER-BYTES'));
+await env.DATA.put('nft/moderne-90.webp', new TextEncoder().encode('CLEAN-NFT-PICTURE'));
+await env.DATA.put('config/nft-8453.json', JSON.stringify({ contracts: { moderne: { address: CONTRACT } } }));
+
+const cart = [{ work: 'moderne-90', line: 'tasse', variant: 62327, qty: 2 }];
+
+test('PayPal: product price and shipping go to PayPal as separate lines that add up to the cent', async () => {
+  const r = await post('/api/checkout', { cart, country: 'DE', lang: 'de' });
+  assert.equal(r.status, 200, await r.clone().text());
+  const out = await r.json();
+  assert.match(out.paypal, /^PPTEST\d+$/);
+  const u = pp.orders.get(out.paypal).unit;
+  assert.ok(Number(u.amount.breakdown.shipping.value) > 0, 'shipping is its own line');
+  assert.equal(cents(u.amount.value), cents(out.total), 'PayPal charges exactly the cart total');
+  assert.equal(u.items[0].quantity, '2');
+  assert.match(u.items[0].image_url, /^https:\/\/cdn\.rubiy\.de\/og\/moderne-90\.jpg$/, 'PayPal gets a JPEG picture');
+  assert.equal(u.custom_id, out.id);
+  const order = JSON.parse(env.DATA.m.get(`orders/${out.id}.json`).body);
+  assert.equal(order.status, 'created');
+});
+
+test('PayPal: approve → capture → paid → Printify gets the private print master (signed link) → production', async () => {
+  const { id, paypal } = await (await post('/api/checkout', { cart, country: 'DE', lang: 'de' })).json();
+  // Not approved yet: nothing is captured.
+  assert.equal((await post('/api/checkout/capture', { paypal })).status, 409);
+  pp.orders.get(paypal).status = 'APPROVED'; // the buyer approves in the PayPal window
+  const before = pf.orders.length;
+  const r = await post('/api/checkout/capture', { paypal });
+  assert.equal(r.status, 200, await r.clone().text());
+  const done = await r.json();
+  assert.equal(done.id, id);
+  assert.match(done.url, new RegExp(`^/bestellung/${id}\\?k=`));
+  const order = JSON.parse(env.DATA.m.get(`orders/${id}.json`).body);
+  assert.equal(order.status, 'in_production');
+  assert.equal(order.paypal.capture, `CAP-${paypal}`);
+  assert.equal(order.address.country, 'DE');
+  assert.equal(pf.orders.length, before + 1, 'one Printify order');
+  const pfo = pf.orders.at(-1);
+  assert.equal(pfo.external_id, id);
+  const src = pfo.line_items[0].print_areas.front[0].src;
+  assert.match(src, /^https:\/\/rubiy\.de\/api\/master\/moderne-90\.jpg\?e=\d+&s=/, 'the print file is the private master');
+  assert.ok(!src.includes('cdn.rubiy.de'), 'never the public (watermarked) picture');
+  assert.ok(pf.sent.length >= 1, 'sent to production');
+
+  // Printify can open the link; a changed link is refused.
+  const path = src.replace('https://rubiy.de', '');
+  const ok = await req(path);
+  assert.equal(ok.status, 200);
+  assert.equal(await ok.text(), 'PRINT-MASTER-BYTES');
+  assert.equal((await req(path.replace(/s=[^&]+/, 's=AAAA'))).status, 403, 'wrong signature');
+  assert.equal((await req(path.replace(/e=\d+/, (m) => `e=${Number(m.slice(2)) + 1}`))).status, 403, 'changed expiry');
+  assert.equal((await req('/api/master/moderne-90.jpg')).status, 403, 'no link, no file');
+
+  // A second capture (browser and webhook both arrive) orders nothing twice.
+  assert.equal((await post('/api/checkout/capture', { paypal })).status, 200);
+  assert.equal(pf.orders.length, before + 1);
+});
+
+test('PayPal: a declined payment is reported and nothing is ordered at Printify', async () => {
+  const { id, paypal } = await (await post('/api/checkout', { cart, country: 'DE', lang: 'de' })).json();
+  pp.orders.get(paypal).status = 'APPROVED';
+  pp.captureStatus = 'DECLINED';
+  const before = pf.orders.length;
+  const r = await post('/api/checkout/capture', { paypal });
+  pp.captureStatus = 'COMPLETED';
+  assert.equal(r.status, 402);
+  assert.deepEqual(await r.json(), { error: 'DECLINED' });
+  assert.equal(JSON.parse(env.DATA.m.get(`orders/${id}.json`).body).status, 'payment_failed');
+  assert.equal(pf.orders.length, before);
+});
+
+test('PayPal: an unknown or foreign PayPal order is refused', async () => {
+  assert.equal((await post('/api/checkout/capture', { paypal: 'NOPE123' })).status, 404);
+  assert.equal((await post('/api/checkout', { cart, country: 'US', lang: 'de' })).status, 422, 'EU only');
+});
+
+test('NFT picture: watermarked until an edition is claimed, then clean — never the print master', async () => {
+  const meta = await (await req('/nft/moderne/90.json')).json();
+  assert.equal(meta.image, 'https://rubiy.de/nft/moderne/img/90.webp');
+  const locked = await req('/nft/moderne/img/91.webp');
+  assert.equal(locked.status, 302, 'not claimed: the public, watermarked picture');
+  assert.equal(locked.headers.get('location'), 'https://cdn.rubiy.de/w/moderne-91.webp');
+  const open = await req('/nft/moderne/img/90.webp');
+  assert.equal(open.status, 200);
+  assert.equal(open.headers.get('content-type'), 'image/webp');
+  assert.equal(await open.text(), 'CLEAN-NFT-PICTURE');
+  assert.equal((await req('/nft/nichts/img/1.webp')).status, 404);
+});

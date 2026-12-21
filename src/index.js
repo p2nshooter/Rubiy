@@ -217,16 +217,19 @@ async function handle(request, env) {
   if (path.length > 1 && path.endsWith('/')) return Response.redirect(`${url.origin}${path.replace(/\/+$/, '')}${url.search}`, 301);
   if (path.startsWith('/api/')) return routeApi(request, env, url, path);
   if (path === '/admin' || path.startsWith('/admin/')) return admin(request, env, path);
-  let m = path.match(/^\/nft\/([a-z-]+)\/(contract\.json|cover\.svg|\d{1,3}\.json)$/);
+  let m = path.match(/^\/nft\/([a-z-]+)\/img\/(\d{1,3})\.webp$/);
+  if (m) return (await N.nftImage(env, m[1], Number(m[2]))) || json({ error: 'NOT_FOUND' }, 404);
+  m = path.match(/^\/nft\/([a-z-]+)\/(contract\.json|cover\.svg|\d{1,3}\.json)$/);
   if (m) return (await nftRoute(env, m[1], m[2])) || json({ error: 'NOT_FOUND' }, 404);
   if (path === '/sitemap.xml') return sitemap(env);
-  m = path.match(/^\/p\/([A-Z]{2})\.json$/);
+  m = path.match(/^\/(p|harga)\/([A-Z]{2})\.json$/);
   if (m) {
-    // Prices of every product line for one delivery country: { "<line>:<blueprint>": { "<variant>": euro } }.
-    if (!EU.includes(m[1])) return json({}, 404);
+    // Prices of every product line for one delivery country: { "<line>:<blueprint>": { "<variant>": euro } } (/p/,
+    // all-inclusive, for pages cached before 21 Dec 2026) or { "<variant>": [product price, shipping] } (/harga/).
+    if (!EU.includes(m[2])) return json({}, 404);
     const [catalog, rates] = await Promise.all([loadCatalog(env), loadRates(env)]);
     const ready = Boolean(catalog && rates);
-    return json(ready ? priceTable(env, catalog, rates, m[1]) : {}, 200, { 'cache-control': ready ? 'public, max-age=300' : 'no-store' });
+    return json(ready ? priceTable(env, catalog, rates, m[2], m[1] === 'harga') : {}, 200, { 'cache-control': ready ? 'public, max-age=60' : 'no-store' });
   }
   m = path.match(/^\/kb\/([a-z]{2})\.json$/);
   if (m && !LANGS.includes(m[1])) m = null;

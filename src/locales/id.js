@@ -3,7 +3,7 @@ export default {
   t: {
     tagline: 'Galeri & penyalur karya seni',
     title: 'Rubiy – galeri daring untuk cetakan di atas kanvas seniman',
-    description: 'Rubiy adalah galeri daring: sepuluh ruang pamer, seratus karya, masing-masing dengan kisahnya sendiri – dicetak di atas kanvas seniman, kertas, dan media lainnya, dengan ongkos kirim sudah termasuk ke seluruh wilayah EU.',
+    description: "Rubiy adalah galeri daring: sepuluh ruang pamer, seratus karya, masing-masing dengan kisahnya sendiri – dicetak di atas kanvas seniman, kertas, dan media lainnya, dikirim ke seluruh wilayah EU.",
     nav: {
       galleries: 'Ruang Pamer',
       works: 'Karya',
@@ -31,13 +31,8 @@ export default {
       ['Dibuat untuk Anda', 'Mitra cetak kami membuat karya Anda sesuai pesanan – kami menyebutkan bahannya persis sebagaimana dinyatakan oleh pembuatnya.'],
       ['Beserta edisi NFT', 'Setiap cetakan yang Anda beli disertai edisi digital karya tersebut secara cuma-cuma di Base – paling banyak 10.000 per karya.'],
     ],
-    promiseTitle: 'Satu harga. Semuanya sudah termasuk.',
-    promise: [
-      'Pengiriman di dalam EU sudah termasuk',
-      'PPN & bea cukai sudah termasuk',
-      'Pembayaran aman melalui PayPal',
-      'Bahan langsung dari pembuatnya',
-    ],
+    promiseTitle: "Harga yang jelas.",
+    promise: ["Ongkos kirim sesuai tarif asli percetakan, ditampilkan terpisah","PPN & bea masuk sudah termasuk","Pembayaran aman dengan PayPal","Keterangan bahan langsung dari pembuatnya"],
     story: 'Kisahnya',
     fromGallery: 'dari ruang pamer',
     format: {
@@ -49,7 +44,7 @@ export default {
     chooseProduct: 'Produk',
     chooseVariant: 'Ukuran & sentuhan akhir',
     price: 'Harga',
-    priceNote: 'termasuk PPN, ongkos kirim, bea cukai, dan biaya pembayaran',
+    priceNote: "Total termasuk PPN dan bea masuk",
     addToCart: 'Tambahkan ke keranjang',
     added: 'Telah masuk keranjang ✓',
     country: 'Kirim ke',
@@ -107,7 +102,7 @@ export default {
     withdrawLink: 'Ajukan pembatalan kontrak',
     chatOpen: 'Buka obrolan layanan pelanggan',
     chatFab: 'Ada pertanyaan?',
-    ui: {
+    ui: { itemPrice: "Karya {p}", shipTo: "Ongkir ke {c} {p}", shipToShort: "Ongkos kirim ke {c}", products: "Harga karya", shipping: "ongkir", byPrintify: "perkiraan Printify", shipWho: "Ongkos kirim dibayar pembeli – sesuai tarif asli percetakan Printify, tanpa tambahan. Percetakan mengirim dengan jasa kirimnya (misalnya DHL, UPS, GLS, atau pos nasional); nomor resi muncul di pesanan Anda.",
       from: 'mulai',
       added: 'Telah masuk keranjang ✓',
       toCart: 'Lihat keranjang',
@@ -332,14 +327,14 @@ export default {
     lines: [
       'Rubiy adalah studio seni digital. Setiap karya dirancang sebagai karya asli digital; pencetakannya dipercayakan kepada seorang mitra.',
       'Mitra cetak kami adalah Printify. Karya Anda diproduksi oleh bengkel cetak dalam jaringan Printify di negara tujuan pengiriman atau di dekatnya, lalu dikirim langsung kepada Anda dari sana – melalui rute terpendek dan dengan penuh kehati-hatian.',
-      'Ongkos kirim tidak ditetapkan oleh Rubiy. Ongkos tersebut mengikuti tarif jasa pengiriman di lokasi pencetakan dan sudah termasuk dalam harga yang tertera.',
+      "Ongkos kirim tidak ditetapkan oleh Rubiy: ongkos tersebut mengikuti tarif percetakan di lokasi pencetakan, ditampilkan terpisah, dan dibayar oleh pembeli.",
       'Untuk setiap pertanyaan mengenai pencetakan atau pengiriman, layanan pelanggan Printify siap membantu Anda; kami meneruskan pesan Anda dari “Akun saya” tanpa penundaan.',
     ],
   },
   pages: {
-    about: '<p class="lead">Rubiy adalah galeri daring dan penyalur karya seni. Sepuluh ruang pamer menghimpun {n} karya – Maestro Klasik dan Modernisme, lanskap dan dunia mimpi, yang jenaka maupun yang legendaris. Setiap karya menyimpan kisahnya sendiri, yang dapat Anda baca di samping gambarnya.</p>\n<h2>Bagaimana karya kami tercipta</h2><p>Karya-karya ini merupakan karya asli dari studio Rubiy. Semuanya dibuat secara digital: kami merancang subjek, gaya, dan kisahnya, menciptakan gambar dengan perangkat lunak pencitraan generatif, menyeleksinya, memperbesarnya untuk dicetak, lalu menuliskan kisah setiap karya. Karya-karya ini tampak seperti lukisan – namun bukan lukisan tangan yang hanya ada satu; melainkan cetakan berkualitas tinggi dari karya asli digital tersebut.</p>\n<h2>Dicetak sesuai pesanan</h2><p>Setiap karya baru dibuat ketika Anda memesannya – oleh mitra cetak khusus, sebagian besar di Eropa. Untuk setiap produk, kami menyebutkan bahannya persis sebagaimana dijelaskan oleh pembuatnya dan menampilkan teks asli dari pembuat. Tergantung produknya, kanvas terbuat dari katun atau kain campuran katun-poliester yang terbentang pada spanram kayu – bahan yang menjadi media para pelukis berkarya.</p>\n<h2>Satu harga, semuanya sudah termasuk</h2><p>Harga yang tertera sudah mencakup pencetakan, pengiriman ke negara EU Anda, PPN, bea masuk bila ada, serta biaya pembayaran. Tidak ada biaya tambahan saat paket tiba di depan pintu Anda.</p>\n<h2>Sekaligus sebuah edisi digital</h2><p>Setiap cetakan yang Anda beli disertai edisi NFT karya tersebut secara cuma-cuma di Base. <a href="{p}/nft">Selengkapnya tentang edisi</a>.</p><h2>Ruang pamer</h2><ul class="hall-list">{halls}</ul>',
+    about: "<p class=\"lead\">Rubiy adalah galeri daring dan penyalur karya seni. Sepuluh ruang pamer menghimpun {n} karya – Maestro Klasik dan Modernisme, lanskap dan dunia mimpi, yang jenaka maupun yang legendaris. Setiap karya menyimpan kisahnya sendiri, yang dapat Anda baca di samping gambarnya.</p>\n<h2>Bagaimana karya kami tercipta</h2><p>Karya-karya ini merupakan karya asli dari studio Rubiy. Semuanya dibuat secara digital: kami merancang subjek, gaya, dan kisahnya, menciptakan gambar dengan perangkat lunak pencitraan generatif, menyeleksinya, memperbesarnya untuk dicetak, lalu menuliskan kisah setiap karya. Karya-karya ini tampak seperti lukisan – namun bukan lukisan tangan yang hanya ada satu; melainkan cetakan berkualitas tinggi dari karya asli digital tersebut.</p>\n<h2>Dicetak sesuai pesanan</h2><p>Setiap karya baru dibuat ketika Anda memesannya – oleh mitra cetak khusus, sebagian besar di Eropa. Untuk setiap produk, kami menyebutkan bahannya persis sebagaimana dijelaskan oleh pembuatnya dan menampilkan teks asli dari pembuat. Tergantung produknya, kanvas terbuat dari katun atau kain campuran katun-poliester yang terbentang pada spanram kayu – bahan yang menjadi media para pelukis berkarya.</p>\n<h2>Harga yang jelas</h2><p>Anda melihat harga karya dan ongkos kirim secara terpisah. Ongkos kirim kami tagihkan persis sesuai tarif percetakan, tanpa tambahan; PPN dan bea masuk bila ada sudah termasuk. Tidak ada biaya tambahan saat paket tiba.</p>\n<h2>Sekaligus sebuah edisi digital</h2><p>Setiap cetakan yang Anda beli disertai edisi NFT karya tersebut secara cuma-cuma di Base. <a href=\"{p}/nft\">Selengkapnya tentang edisi</a>.</p><h2>Ruang pamer</h2><ul class=\"hall-list\">{halls}</ul>",
     nft: '<p class="lead">Setiap cetakan yang Anda beli disertai edisi digital karya tersebut secara cuma-cuma – sebuah NFT di Base, jaringan Ethereum dari Coinbase.</p>\n<h2>Cara kerjanya</h2><ol><li>Anda membeli sebuah cetakan – kanvas, poster, atau produk lainnya.</li><li>Halaman pesanan Anda menampilkan satu edisi karya untuk setiap buah yang Anda beli.</li><li>Anda menghubungkan dompet Anda (misalnya Coinbase Wallet atau MetaMask) dan mengambil edisi tersebut. Biaya jaringan di Base Anda tanggung sendiri – biasanya hanya beberapa sen.</li></ol>\n<h2>Ketentuannya – ditetapkan dalam kontrak</h2><ul><li>Satu alamat kontrak untuk setiap ruang pamer: sepuluh kontrak (ERC-1155), dan setiap karya merupakan token dari ruang pamernya.</li><li>Paling banyak 10.000 edisi per karya – kontrak tidak dapat menerbitkan lebih dari itu.</li><li>Setiap edisi terkait dengan satu cetakan yang telah dibayar; setiap hak hanya dapat digunakan satu kali.</li><li>Atas penjualan kembali berlaku royalti pencipta sebesar 10% (ERC-2981). Besarannya ditetapkan secara permanen dalam kontrak; platform jual beli yang mendukung standar ini membayarkannya secara otomatis.</li></ul>\n<p class="muted small">Edisi ini merupakan pelengkap cuma-cuma dari cetakan, bukan investasi. Edisi ini memperkenankan penayangan karya untuk keperluan pribadi; tidak ada hak lain atas karya tersebut yang dialihkan.</p>',
-    versand: '<h2>Negara tujuan pengiriman</h2><p>Kami mengirim ke seluruh 27 negara anggota EU: {cc}.</p>\n<h2>Harga</h2><p>Semua harga merupakan harga akhir dalam euro. Harga tersebut sudah mencakup PPN, pengiriman ke negara Anda, bea impor bila ada, serta biaya pembayaran. Tidak ada biaya lain yang timbul. Harga dapat berbeda menurut negara tujuan karena pajak dan ongkos kirim berbeda; Anda dapat melihat harganya sebelum memesan.</p>\n<h2>Pembayaran</h2><p>Anda membayar secara aman melalui PayPal – dengan akun PayPal Anda atau dengan metode pembayaran yang ditawarkan PayPal kepada Anda (misalnya debit langsung, kartu kredit, atau kartu debit, juga tanpa akun PayPal). Akun Anda didebit pada saat Anda melakukan pemesanan.</p>\n<h2>Waktu produksi dan pengiriman</h2><p>Setiap karya dibuat secara satu per satu setelah Anda memesan, lalu dikirim dengan nomor pelacakan. Waktu produksi dinyatakan oleh pembuatnya; waktu pengiriman diperkirakan oleh layanan cetak kami, Printify, untuk setiap negara – keduanya juga dapat Anda lihat di halaman produk. Apabila satu pesanan berisi produk dari pembuat yang berbeda, produk-produk tersebut akan tiba dalam paket terpisah.</p>',
+    versand: "<h2>Negara tujuan pengiriman</h2><p>Kami mengirim ke seluruh 27 negara anggota EU: {cc}.</p>\n<h2>Harga dan ongkos kirim</h2><p>Semua harga merupakan harga akhir dalam euro, sudah termasuk PPN. Harga karya dan ongkos kirim ditampilkan terpisah – di halaman produk, di keranjang, dan di PayPal. Ongkos kirim dibayar pembeli: persis sebesar tarif yang dikenakan percetakan Printify untuk pengiriman ke negara Anda, ditambah PPN dan – untuk pembuat di luar EU – bea masuk EU. Rubiy tidak menambahkan apa pun pada ongkos kirim. Dengan begitu bea cukai dan pajak impor sudah terbayar; tidak ada biaya tambahan saat paket diterima. Harga dapat berbeda menurut negara tujuan karena pajak dan tarif pengiriman berbeda; Anda dapat melihatnya sebelum memesan.</p>\n<h2>Jasa pengiriman</h2><p>Printify tidak mengirim sendiri: setiap karya dibuat oleh percetakan yang memproduksinya dan dikirim dari sana dengan jasa kirim percetakan tersebut – misalnya DHL, UPS, GLS, atau pos nasional. Jasa kirim dan nomor resi tampil di pesanan Anda begitu paket dalam perjalanan.</p>\n<h2>Pembayaran</h2><p>Anda membayar secara aman melalui PayPal – dengan akun PayPal Anda atau dengan metode pembayaran yang ditawarkan PayPal kepada Anda (misalnya debit langsung, kartu kredit, atau kartu debit, juga tanpa akun PayPal). Akun Anda didebit pada saat Anda melakukan pemesanan.</p>\n<h2>Waktu produksi dan pengiriman</h2><p>Setiap karya dibuat secara satu per satu setelah Anda memesan, lalu dikirim dengan nomor pelacakan. Waktu produksi dinyatakan oleh pembuatnya; waktu pengiriman diperkirakan oleh layanan cetak kami, Printify, untuk setiap negara – keduanya juga dapat Anda lihat di halaman produk. Apabila satu pesanan berisi produk dari pembuat yang berbeda, produk-produk tersebut akan tiba dalam paket terpisah.</p>",
   },
   withdrawForm: {
     t: 'Pembatalan kontrak',

@@ -23,7 +23,23 @@ document.querySelectorAll('[data-complaint]').forEach((f) => f.addEventListener(
   msg.className = r.ok ? 'okay small' : 'bad small';
   if (r.ok) f.querySelectorAll('select, textarea, button').forEach((x) => { x.disabled = true; }); else btn.disabled = false;
 }));
-document.querySelector('[data-konto-logout]')?.addEventListener('click', async () => { await post('/api/konto/logout'); location.reload(); });
+document.querySelectorAll('[data-konto-logout], a[href="#abmelden"]').forEach((b) => b.addEventListener('click', async (e) => { e.preventDefault(); await post('/api/konto/logout'); location.href = location.pathname; }));
+// Control panel: one section at a time (left menu, #hash), language menu at the top right.
+const secs = [...document.querySelectorAll('[data-cp-section]')];
+if (secs.length) {
+  const title = document.querySelector('[data-cp-title]');
+  const show = () => {
+    const cur = secs.find((s) => `#${s.id}` === location.hash) || secs[0];
+    secs.forEach((s) => { s.hidden = s !== cur; });
+    document.querySelectorAll('.cp-nav a[data-cp-link]').forEach((a) => a.classList.toggle('on', a.hash === `#${cur.id}`));
+    if (title && cur.dataset.title) title.textContent = cur.dataset.title;
+    const m = document.getElementById('cp-menu');
+    if (m) m.checked = false;
+  };
+  addEventListener('hashchange', () => { show(); scrollTo(0, 0); });
+  show();
+}
+document.querySelector('[data-cp-lang]')?.addEventListener('change', (e) => { location.href = e.target.value; });
 // Mirror the browser basket to the account, or restore it on a new device.
 if (document.querySelector('[data-konto-basket][data-signed-in]')) {
   let local = [];

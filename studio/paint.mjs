@@ -9,8 +9,10 @@
 // upscale on the runner's CPU (Real-ESRGAN, studio/upscale.py) → print master + web derivatives.
 // After the 100 curated briefs the engine invents one new subject per hall and round (key "<slug>+<n>"), up to MAX_WORKS.
 // Works that still lack one of the eight languages are completed first, before anything new is painted.
-//   rubiy-art  (public, cdn.rubiy.de): w/<id>.webp 1600 px · t/<id>.webp 640 px · og/<id>.jpg 1200×630
-//   rubiy-data (private):              works/<id>.json · master/<id>.jpg · master-sq/<id>.jpg · raw/<id>.png · index.json
+//   rubiy-art  (public, cdn.rubiy.de): w/<id>.webp 1600 px · t/<id>.webp 640 px · og/<id>.jpg 1200×630 – all with the
+//                                      centred RUBIY.DE watermark (studio/derive.mjs)
+//   rubiy-data (private):              works/<id>.json · master/<id>.jpg · master-sq/<id>.jpg · raw/<id>.png · index.json ·
+//                                      nft/<id>.webp (1600 px, no watermark: shown only once the work's NFT is claimed)
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -18,6 +20,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { GALLERIES, SIZES, briefKey } from '../src/galleries.js';
 import { ready, neuronsToday, aiImage, aiText, r2Put, r2PutJSON, r2GetJSON, ensureBucket } from './cf.mjs';
+import { derivedImages } from './derive.mjs';
 
 const BATAS = Math.min(Number(process.env.BATAS_NEURON || 9000), 9500);
 const PER_WORK = 700; // ceiling for one work (image + three-language story + eight more languages) – keeps a safe margin
@@ -151,14 +154,10 @@ async function derive(id, rawPng) {
   const meta = await sharp(master).metadata();
   const side = Math.min(meta.width, meta.height);
   const sq = await sharp(master).extract({ left: Math.floor((meta.width - side) / 2), top: Math.floor((meta.height - side) / 2), width: side, height: side }).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer();
-  const web = await sharp(master).resize(1600, 1600, { fit: 'inside' }).webp({ quality: 84, effort: 5 }).toBuffer();
-  const thumb = await sharp(master).resize(640, 640, { fit: 'inside' }).webp({ quality: 78, effort: 5 }).toBuffer();
-  const bg = await sharp(master).resize(1200, 630, { fit: 'cover' }).blur(28).modulate({ brightness: 0.55 }).toBuffer();
-  const fg = await sharp(master).resize(1100, 590, { fit: 'inside' }).toBuffer();
-  const og = await sharp(bg).composite([{ input: fg, gravity: 'center' }]).jpeg({ quality: 84 }).toBuffer();
+  const { nft, web, thumb, og } = await derivedImages(master);
   const lqip = `data:image/webp;base64,${(await sharp(master).resize(24, 24, { fit: 'inside' }).webp({ quality: 40 }).toBuffer()).toString('base64')}`;
   const web1600 = await sharp(web).metadata();
-  return { master, sq, web, thumb, og, lqip, mw: meta.width, mh: meta.height, w: web1600.width, h: web1600.height, colors: await palette(master) };
+  return { master, sq, nft, web, thumb, og, lqip, mw: meta.width, mh: meta.height, w: web1600.width, h: web1600.height, colors: await palette(master) };
 }
 
 async function main() {
@@ -250,6 +249,7 @@ async function main() {
       await r2Put('rubiy-data', `raw/${id}.png`, png, 'image/png');
       await r2Put('rubiy-data', `master/${id}.jpg`, d.master, 'image/jpeg');
       await r2Put('rubiy-data', `master-sq/${id}.jpg`, d.sq, 'image/jpeg');
+      await r2Put('rubiy-data', `nft/${id}.webp`, d.nft, 'image/webp');
       const cache = { 'cache-control': 'public, max-age=31536000, immutable' };
       await r2Put('rubiy-art', `w/${id}.webp`, d.web, 'image/webp', cache);
       await r2Put('rubiy-art', `t/${id}.webp`, d.thumb, 'image/webp', cache);

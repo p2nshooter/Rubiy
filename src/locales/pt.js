@@ -3,7 +3,7 @@ export default {
   t: {
     tagline: 'Galeria e marchand de arte',
     title: 'Rubiy – galeria online de impressões em tela de artista',
-    description: 'A Rubiy é uma galeria online: dez salas, cem obras, cada uma com a sua própria história – impressas em tela de artista, papel e outros suportes, com envio incluído para toda a UE.',
+    description: "A Rubiy é uma galeria online: dez salas, cem obras, cada uma com a sua própria história – impressas em tela de artista, papel e outros suportes, com envio para toda a UE.",
     nav: {
       galleries: 'Salas',
       works: 'Obras',
@@ -31,13 +31,8 @@ export default {
       ['Feita para si', 'Os nossos parceiros de impressão produzem a sua peça por encomenda – indicamos os materiais exatamente como o fabricante os descreve.'],
       ['Com uma edição NFT', 'Cada impressão que adquire inclui uma edição digital gratuita da obra na Base – no máximo 10.000 por obra.'],
     ],
-    promiseTitle: 'Um só preço. Tudo incluído.',
-    promise: [
-      'Envio dentro da UE incluído',
-      'IVA e direitos aduaneiros incluídos',
-      'Pagamento seguro com PayPal',
-      'Materiais diretamente do fabricante',
-    ],
+    promiseTitle: "Preços claros.",
+    promise: ["Envio à tarifa da gráfica, indicado à parte","IVA e direitos aduaneiros incluídos","Pagamento seguro com PayPal","Materiais descritos pelo fabricante"],
     story: 'A história',
     fromGallery: 'da sala',
     format: {
@@ -49,7 +44,7 @@ export default {
     chooseProduct: 'Produto',
     chooseVariant: 'Tamanho e acabamento',
     price: 'Preço',
-    priceNote: 'IVA, envio, direitos aduaneiros e taxa de pagamento incluídos',
+    priceNote: "Total com IVA e direitos aduaneiros incluídos",
     addToCart: 'Adicionar ao carrinho',
     added: 'No seu carrinho ✓',
     country: 'Enviar para',
@@ -107,7 +102,7 @@ export default {
     withdrawLink: 'Resolver o contrato',
     chatOpen: 'Abrir o chat de apoio ao cliente',
     chatFab: 'Dúvidas?',
-    ui: {
+    ui: { itemPrice: "Obra {p}", shipTo: "Envio para {c} {p}", shipToShort: "Envio para {c}", products: "Obras", shipping: "envio", byPrintify: "estimativa da Printify", shipWho: "O envio é pago pelo comprador – à tarifa da gráfica da Printify, sem acréscimo. A gráfica envia com a sua transportadora (por exemplo DHL, UPS, GLS ou os correios nacionais); o número de seguimento aparece na sua encomenda.",
       from: 'a partir de',
       added: 'No seu carrinho ✓',
       toCart: 'Ir para o carrinho',
@@ -367,14 +362,14 @@ export default {
     lines: [
       'A Rubiy é um estúdio de arte digital. Cada obra é concebida como um original digital; a sua impressão é confiada a um parceiro.',
       'O nosso parceiro de impressão é a Printify. A sua obra é produzida por uma oficina de impressão da rede Printify no país de entrega ou perto dele, e enviada diretamente daí para si, pelo caminho mais curto e com todo o cuidado.',
-      'Os custos de envio não são definidos pela Rubiy. Seguem as tarifas da transportadora no local de impressão e já estão incluídos no preço apresentado.',
+      "Os portes de envio não são definidos pela Rubiy: seguem a tarifa da gráfica no local de impressão, são indicados em separado e pagos pelo comprador.",
       'Para qualquer questão sobre a impressão ou a entrega, o apoio ao cliente da Printify está à sua disposição; a partir de «A minha conta», transmitimos a sua mensagem sem demora.',
     ],
   },
   pages: {
-    about: '<p class="lead">A Rubiy é uma galeria online e marchand de arte. Dez salas reúnem {n} obras – Mestres Antigos e Modernismo, paisagens e mundos de sonho, o alegre e o lendário. Cada obra conta uma história própria, que pode ler junto à imagem.</p>\n<h2>Como nascem as nossas obras</h2><p>As obras são originais do estúdio Rubiy. São criadas digitalmente: concebemos o tema, o estilo e a história, criamos as imagens com software de geração de imagens, selecionamo-las, ampliamo-las para impressão e escrevemos a história de cada obra. Parecem pinturas – mas não são peças únicas pintadas à mão; são impressões de alta qualidade destes originais digitais.</p>\n<h2>Impressas por encomenda</h2><p>Cada peça só é produzida quando a encomenda – por parceiros de impressão especializados, sobretudo na Europa. Para cada produto, indicamos o material exatamente como o fabricante o descreve e mostramos o texto original do fabricante. Consoante o produto, as telas são de algodão ou de um tecido de algodão e poliéster sobre um chassis de madeira – o material sobre o qual os pintores trabalham.</p>\n<h2>Um só preço, tudo incluído</h2><p>O preço apresentado inclui a impressão, o envio para o seu país da UE, o IVA, eventuais direitos aduaneiros e a taxa de pagamento. Nada é acrescentado no momento da entrega.</p>\n<h2>Também uma edição digital</h2><p>Cada impressão que adquire inclui uma edição NFT gratuita da obra na Base. <a href="{p}/nft">Mais sobre as edições</a>.</p><h2>As salas</h2><ul class="hall-list">{halls}</ul>',
+    about: "<p class=\"lead\">A Rubiy é uma galeria online e marchand de arte. Dez salas reúnem {n} obras – Mestres Antigos e Modernismo, paisagens e mundos de sonho, o alegre e o lendário. Cada obra conta uma história própria, que pode ler junto à imagem.</p>\n<h2>Como nascem as nossas obras</h2><p>As obras são originais do estúdio Rubiy. São criadas digitalmente: concebemos o tema, o estilo e a história, criamos as imagens com software de geração de imagens, selecionamo-las, ampliamo-las para impressão e escrevemos a história de cada obra. Parecem pinturas – mas não são peças únicas pintadas à mão; são impressões de alta qualidade destes originais digitais.</p>\n<h2>Impressas por encomenda</h2><p>Cada peça só é produzida quando a encomenda – por parceiros de impressão especializados, sobretudo na Europa. Para cada produto, indicamos o material exatamente como o fabricante o descreve e mostramos o texto original do fabricante. Consoante o produto, as telas são de algodão ou de um tecido de algodão e poliéster sobre um chassis de madeira – o material sobre o qual os pintores trabalham.</p>\n<h2>Preços claros</h2><p>Vê em separado o preço da obra e os portes de envio. Cobramos o envio exatamente à tarifa da gráfica, sem acréscimo; o IVA e eventuais direitos aduaneiros estão incluídos. Nada é acrescentado na entrega.</p>\n<h2>Também uma edição digital</h2><p>Cada impressão que adquire inclui uma edição NFT gratuita da obra na Base. <a href=\"{p}/nft\">Mais sobre as edições</a>.</p><h2>As salas</h2><ul class=\"hall-list\">{halls}</ul>",
     nft: '<p class="lead">Cada impressão que adquire inclui uma edição digital gratuita da obra – um NFT na Base, a rede Ethereum da Coinbase.</p>\n<h2>Como funciona</h2><ol><li>Adquire uma impressão – tela, póster ou outro produto.</li><li>A página da sua encomenda apresenta uma edição da obra por cada peça adquirida.</li><li>Liga a sua carteira (p. ex. Coinbase Wallet ou MetaMask) e resgata a edição. A taxa de rede na Base fica a seu cargo – normalmente alguns cêntimos.</li></ol>\n<h2>As regras – fixadas no contrato</h2><ul><li>Um endereço de contrato por sala: dez contratos (ERC-1155); cada obra é um token da respetiva sala.</li><li>No máximo 10.000 edições por obra – o contrato não pode emitir mais.</li><li>Cada edição corresponde a uma impressão paga; cada direito só pode ser exercido uma vez.</li><li>Na revenda aplica-se uma comissão de criador de 10 % (ERC-2981). A taxa está fixada definitivamente no contrato; os mercados que suportam a norma pagam-na automaticamente.</li></ul>\n<p class="muted small">A edição é um extra gratuito que acompanha a impressão, não um investimento. Permite a exibição privada da obra; não são transferidos quaisquer outros direitos sobre a obra.</p>',
-    versand: '<h2>Países de entrega</h2><p>Entregamos em todos os 27 Estados-Membros da UE: {cc}.</p>\n<h2>Preços</h2><p>Todos os preços são preços finais em euros. Incluem o IVA, o envio para o seu país, eventuais encargos de importação e a taxa de pagamento. Não há quaisquer custos adicionais. O preço pode variar consoante o destino, uma vez que os impostos e os custos de envio diferem; verá o preço antes de encomendar.</p>\n<h2>Pagamento</h2><p>O pagamento é feito em segurança com PayPal – com a sua conta PayPal ou com os meios de pagamento que o PayPal lhe disponibiliza (p. ex. débito direto ou cartão de crédito e de débito, também sem conta PayPal). A sua conta é debitada no momento em que efetua a encomenda.</p>\n<h2>Prazos de produção e de entrega</h2><p>Cada peça é produzida individualmente após a sua encomenda e depois enviada com rastreio. O prazo de produção é indicado pelo fabricante; o prazo de envio é estimado pelo nosso serviço de impressão Printify para cada país – ambos são também apresentados na página do produto. Se uma encomenda incluir produtos de fabricantes diferentes, estes chegam em embalagens separadas.</p>',
+    versand: "<h2>Países de entrega</h2><p>Entregamos em todos os 27 Estados-Membros da UE: {cc}.</p>\n<h2>Preços e portes de envio</h2><p>Todos os preços são preços finais em euros, com IVA incluído. O preço da obra e os portes de envio são indicados em separado – na página do produto, no carrinho e no PayPal. O envio é pago pelo comprador: exatamente o valor que a gráfica da Printify cobra pela entrega no seu país, acrescido do IVA e – para fabricantes de fora da UE – da taxa de importação da UE. A Rubiy não acrescenta nada aos portes. Assim, os direitos e taxas de importação ficam pagos; nada é cobrado na entrega. Os preços podem variar consoante o país de destino, porque os impostos e as tarifas de envio são diferentes; vê-os antes de encomendar.</p>\n<h2>Transportadoras</h2><p>A Printify não envia diretamente: cada peça é fabricada pela gráfica que a produz e enviada a partir daí com a transportadora dessa gráfica – por exemplo DHL, UPS, GLS ou os correios nacionais. Vê a transportadora e o número de seguimento na sua encomenda assim que esta for expedida.</p>\n<h2>Pagamento</h2><p>O pagamento é feito em segurança com PayPal – com a sua conta PayPal ou com os meios de pagamento que o PayPal lhe disponibiliza (p. ex. débito direto ou cartão de crédito e de débito, também sem conta PayPal). A sua conta é debitada no momento em que efetua a encomenda.</p>\n<h2>Prazos de produção e de entrega</h2><p>Cada peça é produzida individualmente após a sua encomenda e depois enviada com rastreio. O prazo de produção é indicado pelo fabricante; o prazo de envio é estimado pelo nosso serviço de impressão Printify para cada país – ambos são também apresentados na página do produto. Se uma encomenda incluir produtos de fabricantes diferentes, estes chegam em embalagens separadas.</p>",
   },
   withdrawForm: {
     t: 'Resolver o contrato',

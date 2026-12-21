@@ -9,7 +9,7 @@ import { EU } from './pricing.js';
 const cdnOf = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 const siteOf = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 export const pre = (lang) => (lang === 'de' ? '' : `/${lang}`);
-const VERSION = '20261221b';
+const VERSION = '20261221w';
 
 export function img(env, w, size = 'w', cls = '', eager = false, lang = 'de') {
   const c = cdnOf(env);
@@ -18,8 +18,8 @@ export function img(env, w, size = 'w', cls = '', eager = false, lang = 'de') {
 }
 // Title and story of a work in a language: the studio writes de/en/fr; other languages come from the hand-written
 // files in src/locales/works/, English while a work has no translation yet.
-export const workTitle = (w, lang) => (typeof w.title === 'object' ? w.title[lang] || WORKS[lang]?.[w.id]?.[0] || w.title.en || w.title.de : w.title || '');
-export const workStory = (w, lang) => w.story?.[lang] || WORKS[lang]?.[w.id]?.[1] || w.story?.en || w.story?.de || '';
+export { workTitle, workStory } from './worktext.js';
+import { workTitle, workStory } from './worktext.js';
 const titleOf = (w, lang) => esc(workTitle(w, lang));
 
 function head(env, lang, o) {
@@ -27,7 +27,7 @@ function head(env, lang, o) {
   const site = siteOf(env);
   const path = o.path || '/';
   const alts = LANGS.map((l) => `<link rel="alternate" hreflang="${META[l].html}" href="${site}${pre(l)}${path === '/' && l !== 'de' ? '' : path}">`).join('');
-  return `<!doctype html><html lang="${t.htmlLang}" dir="${dirOf(lang)}" class="no-js"><head><meta charset="utf-8">
+  return `<!doctype html><html lang="${t.htmlLang}" dir="${dirOf(lang)}" translate="no" class="no-js notranslate"><head><meta charset="utf-8"><meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>${esc(o.title || t.title)}</title><meta name="description" content="${esc(o.description || t.description)}">
 <link rel="canonical" href="${site}${pre(lang)}${path === '/' && lang !== 'de' ? '' : path}">${alts}<link rel="alternate" hreflang="x-default" href="${site}${path}">
@@ -164,7 +164,7 @@ export function workPage(env, lang, w, ctx) {
 <div class="groups" data-groups></div><div class="products" data-products></div>
 <label class="field"><span>${esc(t.chooseVariant)}</span><select data-variant></select></label>
 <label class="field qty"><span>${esc(t.qty)}</span><select data-qty>${[1, 2, 3, 4, 5].map((n) => `<option>${n}</option>`).join('')}</select></label>
-<p class="price"><span data-price>—</span><small>${esc(t.priceNote)}</small></p>
+<p class="price"><span data-price>—</span><em class="price-split" data-price-split></em><small>${esc(t.priceNote)}</small></p>
 <button class="btn gold wide" data-add>${esc(t.addToCart)}</button><p class="nft-note">◆ ${esc(t.nftIncluded)}</p>
 <p class="eta" data-eta></p><div class="material" data-material></div><p class="muted" data-empty hidden>${esc(ctx.offers?.length ? t.notOffered : t.soon)}</p></div></section>
 <script type="application/json" id="boot">${JSON.stringify(boot).replace(/</g, '\\u003c')}</script>`;
@@ -186,7 +186,7 @@ export function cartPage(env, lang, ctx) {
   const countries = EU.map((c) => `<option value="${c}" ${c === ctx.country ? 'selected' : ''}>${esc(COUNTRIES[c][lang])}</option>`).sort((a, b) => a.localeCompare(b, lang)).join('');
   const body = `<section class="narrow cart-page"><h1 class="display">${esc(t.cartTitle)}</h1>
 <label class="field"><span>${esc(t.country)}</span><select data-cart-country>${countries}</select></label>
-<div data-cart-list><p class="muted">${esc(t.cartEmpty)}</p></div><p class="total" data-cart-total hidden></p>
+<div data-cart-list><p class="muted">${esc(t.cartEmpty)}</p></div><div class="total" data-cart-total hidden></div>
 <div id="paypal-buttons" class="paypal" data-paypal="${esc(ctx.clientId || '')}"></div><p class="muted small" data-pay-msg>${ctx.clientId ? '' : esc(t.payOff)}</p>
 <p class="small muted">${esc(t.checkoutNote)}</p></section>`;
   return page(env, lang, { path: '/warenkorb', title: `${t.cartTitle} · Rubiy`, body, bodyClass: 'cart-body' });
