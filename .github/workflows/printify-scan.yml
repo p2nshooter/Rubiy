@@ -1,0 +1,64 @@
+name: Printify scan
+# Reads LIVE catalog data from Printify (materials, print providers, shipping) so nothing about the canvases is guessed.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/printify-scan.yml"
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Scan canvas materials, print providers and shipping (live Printify data)
+        env:
+          PF: ${{ secrets.PRINTIFY_API_KEY }}
+        run: |
+          set -uo pipefail
+          K=$(printf %s "$PF" | tr -d '[:space:]')
+          echo "::add-mask::$K"
+          API=https://api.printify.com/v1
+          get() { curl -sS --retry 3 --retry-delay 2 -H "Authorization: Bearer $K" -H "User-Agent: AxtoDigitalGlobal" "$API$1"; }
+          post() { curl -sS --retry 2 -H "Authorization: Bearer $K" -H "User-Agent: AxtoDigitalGlobal" -H "Content-Type: application/json" -X POST -d "$2" "$API$1"; }
+          SHOP=$(get /shops.json | jq -r '.[0].id')
+          echo "shop: $SHOP"
+          mkdir -p scan
+          for BP in 1159 937 555; do
+            echo; echo "################ BLUEPRINT $BP"
+            get "/catalog/blueprints/$BP.json" > scan/bp$BP.json
+            jq -r '"title: \(.title)\nbrand: \(.brand) | model: \(.model)"' scan/bp$BP.json
+            echo "--- description (raw):"
+            jq -r '.description' scan/bp$BP.json
+            get "/catalog/blueprints/$BP/print_providers.json" > scan/pl$BP.json
+            echo "--- providers: $(jq -c '[.[] | {id, title}]' scan/pl$BP.json)"
+            for PID in $(jq -r '.[].id' scan/pl$BP.json); do
+              get "/catalog/print_providers/$PID.json" > scan/pp$PID.json
+              get "/catalog/blueprints/$BP/print_providers/$PID/variants.json" > scan/v$BP-$PID.json
+              get "/catalog/blueprints/$BP/print_providers/$PID/shipping.json" > scan/s$BP-$PID.json
+              echo
+              echo "== provider $PID: $(jq -c '{title, city: .location.city, country: .location.country}' scan/pp$PID.json)"
+              echo "   variants: $(jq -c '{n: (.variants | length), sample: [.variants[0:2][] | .title]}' scan/v$BP-$PID.json)"
+              echo "   handling: $(jq -c '.handling_time' scan/s$BP-$PID.json)"
+              for C in DE FR GB PL SE CH; do
+                echo "   ship $C: $(jq -c --arg c "$C" '
+                  ([.profiles[]? | select(.countries | index($c))]) as $x
+                  | (if ($x | length) > 0 then $x else [.profiles[]? | select(.countries | index("REST_OF_THE_WORLD"))] end) as $p
+                  | {profiles: ($p | length), first_item_cents: ([$p[].first_item.cost] | [min, max]), currency: ([$p[].first_item.currency] | unique), additional_cents: ([$p[].additional_items.cost] | [min, max])}' scan/s$BP-$PID.json)"
+              done
+              VID=$(jq -r '.variants[0].id' scan/v$BP-$PID.json)
+              if [ -n "$VID" ] && [ "$VID" != "null" ]; then
+                echo "   profile DE for variant $VID: $(jq -c --argjson v "$VID" '[.profiles[]? | select((.variant_ids | index($v)) and (.countries | index("DE"))) | .first_item]' scan/s$BP-$PID.json)"
+                R=$(post "/shops/$SHOP/orders/shipping.json" "{\"line_items\":[{\"print_provider_id\":$PID,\"blueprint_id\":$BP,\"variant_id\":$VID,\"quantity\":1}],\"address_to\":{\"country\":\"DE\"}}")
+                echo "   order-calc DE variant $VID: $(printf %s "$R" | head -c 300)"
+              fi
+            done
+          done
+      - name: Upload raw scan
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: printify-scan
+          path: scan
+          retention-days: 7
