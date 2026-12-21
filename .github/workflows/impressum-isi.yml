@@ -1,0 +1,45 @@
+name: Impressum und Zertifikat eintragen (einmalig)
+
+# Writes the operator's legal details (from the owner's company documents) into R2 config/impressum.json, keeping any
+# field the owner already saved. Runs only from this branch; never merged.
+on:
+  push:
+    branches: [claude/impressum-isi]
+
+permissions:
+  contents: read
+
+jobs:
+  isi:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+      CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - run: |
+          set -eu
+          O="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/r2/buckets/rubiy-data/objects/config%2Fimpressum.json"
+          H=(-H "X-Auth-Email: $CLOUDFLARE_EMAIL" -H "X-Auth-Key: $CLOUDFLARE_API_KEY")
+          cur=$(curl -s "${H[@]}" "$O"); echo "$cur" | jq -e 'type=="object" and (.success|not)' >/dev/null 2>&1 && cur='{}' || true
+          echo "$cur" | jq -e 'type=="object"' >/dev/null 2>&1 || cur='{}'
+          echo "fields saved before: $(echo "$cur" | jq -c 'keys')"
+          new=$(jq -n --argjson cur "$cur" '$cur + {
+            operator: "PT AXTO DIGITAL GLOBAL",
+            person: "Ulyah Munayah (Direktur)",
+            street: "Kp Kuda Kuda, Desa Sukakarya, Kec. Sukakarya",
+            zip: "17641",
+            city: "Kabupaten Bekasi, Jawa Barat",
+            country: "Indonesia",
+            email: "ptperorangan@gmail.com",
+            register: "Perseroan Perorangan · SK Menteri Hukum RI Nr. AHU-014548.AH.01.30.Tahun 2026 (09.03.2026) · NIB 1203260145462",
+            responsible: "Ulyah Munayah, Kp Kuda Kuda, Desa Sukakarya, Kec. Sukakarya, Kabupaten Bekasi 17641, Indonesia",
+            certTitle: "Nomor Induk Berusaha (NIB) – Perizinan Berusaha Berbasis Risiko, E-Commerce (KBLI 62012)",
+            certNumber: "1203260145462",
+            certIssuer: "Pemerintah Republik Indonesia – Lembaga OSS (Kementerian Investasi dan Hilirisasi/BKPM)",
+            certDate: "12.03.2026",
+            updated: (now | todate)
+          }')
+          curl -s "${H[@]}" -X PUT -H "Content-Type: application/json" --data "$new" "$O" | jq -c '{success, errors}'
+          echo "fields saved now: $(echo "$new" | jq -c 'keys')"
