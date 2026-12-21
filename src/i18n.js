@@ -4,7 +4,7 @@ export const LANGS = ['de', 'en', 'fr'];
 export const T = {
   de: {
     htmlLang: 'de', tagline: 'Galerie & Kunsthandel', title: 'Rubiy – Online-Galerie für Kunstdrucke auf Künstlerleinwand',
-    description: 'Rubiy ist eine Online-Galerie: zehn Hallen, hundert Werke mit eigener Geschichte – gedruckt auf Künstlerleinwand, Papier und mehr, versandkostenfrei in die EU.',
+    description: 'Rubiy ist eine Online-Galerie: zehn Hallen, hundert Werke mit eigener Geschichte – gedruckt auf Künstlerleinwand, Papier und mehr, Versand in die EU inklusive.',
     nav: { galleries: 'Hallen', works: 'Werke', about: 'Über Rubiy', nft: 'NFT-Editionen', cart: 'Warenkorb' },
     skip: 'Überspringen', enter: 'Galerie betreten',
     heroKicker: 'Online-Galerie · seit 2026', heroTitle: 'Kunst, die eine Geschichte erzählt.',
