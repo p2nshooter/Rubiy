@@ -11,8 +11,8 @@ async function kbOf(env, lang) {
   if (hit && Date.now() - hit.at < 10 * 60_000) return hit.kb;
   let kb = null;
   try {
-    const r = await env.ASSETS.fetch(new Request(`https://assets.local/kb/${lang}.json`));
-    if (r.ok) kb = await r.json();
+    const { knowledge } = await import('./index.js');
+    kb = await knowledge(env, lang);
   } catch { kb = null; }
   const v = kb ? hex(await crypto.subtle.digest('SHA-256', enc.encode(JSON.stringify(kb.topics)))).slice(0, 12) : '0';
   kbs.set(lang, { at: Date.now(), kb, v });

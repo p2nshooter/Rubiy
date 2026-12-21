@@ -53,7 +53,7 @@ function footer(lang) {
   const L = t.legal;
   return `<footer class="foot"><div class="foot-in"><div class="foot-brand"><span class="word">RUBIY</span><p>${esc(t.footer)}</p></div>
 <div class="foot-halls">${GALLERIES.map((g) => `<a href="${p}/galerie/${g.slug}"><i>${g.hall}</i> ${esc(g.name[lang])}</a>`).join('')}</div>
-<div class="foot-legal"><a href="${p}/bestellstatus">${esc(L.status)}</a><a href="${p}/versand">${esc(L.versand)}</a><a href="${p}/agb">${esc(L.agb)}</a><a href="${p}/widerruf">${esc(L.widerruf)}</a><a href="${p}/datenschutz">${esc(L.datenschutz)}</a><a href="${p}/impressum">${esc(L.impressum)}</a></div></div>
+<div class="foot-legal"><a href="${p}/konto">${esc({ de: 'Mein Konto', en: 'My account', fr: 'Mon compte' }[lang])}</a><a href="${p}/bestellstatus">${esc(L.status)}</a><a href="${p}/zertifikat">${esc({ de: 'Zertifikat', en: 'Certificate', fr: 'Certificat' }[lang])}</a><a href="${p}/versand">${esc(L.versand)}</a><a href="${p}/agb">${esc(L.agb)}</a><a href="${p}/widerruf">${esc(L.widerruf)}</a><a href="${p}/datenschutz">${esc(L.datenschutz)}</a><a href="${p}/impressum">${esc(L.impressum)}</a></div></div>
 <div class="foot-base"><span>© ${new Date().getUTCFullYear()} Rubiy</span><span class="pay">PayPal · Visa · Mastercard · SEPA</span></div></footer>`;
 }
 

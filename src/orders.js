@@ -1,5 +1,6 @@
 // Orders: checkout (PayPal), capture, fulfilment at Printify, webhooks and the cron that repairs anything a webhook or
 // a browser missed. Every order is one JSON document in R2 (orders/<id>.json), changed only by compare-and-swap.
+import { rememberCustomer } from './member.js';
 import { getJSON, createJSON, update, putJSON } from './store.js';
 import { json, sign, verify, orderId, log, readJSON } from './util.js';
 import { loadCatalog, loadRates, loadWork, priceOf, bpFor } from './catalog.js';
@@ -123,6 +124,7 @@ async function captureOrder(env, ppId) {
     address: printify.addressTo(ship, cap.payer),
   }, c.status === 'PENDING' ? 'payment_pending' : 'paid') : null));
   await log(env, 'paid', { id: o.id, total: o.doc.total, capture: c.id, status: c.status });
+  await rememberCustomer(env, o.id).catch(() => null);
   if (c.status === 'COMPLETED') await fulfil(env, o.id).catch((e) => log(env, 'fulfil-error', { id: o.id, error: e.message }));
   return { ok: true, id: o.id };
 }
@@ -200,10 +202,18 @@ export async function fulfil(env, id) {
   return sendOff(env, next);
 }
 
+const costOf = (p) => ({ items: Number(p.total_price) || 0, shipping: Number(p.total_shipping) || 0, tax: Number(p.total_tax) || 0, at: new Date().toISOString() });
+
 async function sendOff(env, doc) {
   try {
     await printify.sendToProduction(env, doc.printify.shop, doc.printify.id);
-    return update(env.DATA, `orders/${doc.id}.json`, (d) => (d.status === 'submitted' ? push(d, 'in_production') : null));
+    // Printify bills its print and shipping cost to the shop's payment method in Printify when the order goes to
+    // production; we record that cost on the order for the sales report (cents, Printify shop currency).
+    const p = await printify.getOrder(env, doc.printify.shop, doc.printify.id).catch(() => null);
+    return update(env.DATA, `orders/${doc.id}.json`, (d) => {
+      const next = p ? { ...d, printify: { ...d.printify, cost: costOf(p) } } : d;
+      return d.status === 'submitted' ? push(next, 'in_production') : p ? next : null;
+    });
   } catch (e) {
     await log(env, 'send-to-production-failed', { id: doc.id, error: e.message });
     return doc;
@@ -308,7 +318,7 @@ export async function sync(env) {
         await update(env.DATA, `orders/${id}.json`, (x) => {
           const shipments = (p.shipments || []).map((s) => ({ carrier: s.carrier, number: s.number, url: s.url, at: s.shipped_at || s.delivered_at }));
           const status = p.status === 'fulfilled' ? (p.shipments?.every((s) => s.delivered_at) ? 'delivered' : 'shipped') : PF_STATUS[p.status] || x.status;
-          const next = { ...x, printify: { ...x.printify, status: p.status, shipments: shipments.length ? shipments : x.printify.shipments } };
+          const next = { ...x, printify: { ...x.printify, status: p.status, cost: costOf(p), shipments: shipments.length ? shipments : x.printify.shipments } };
           return status !== x.status ? push(next, status) : next;
         });
       } else if (['delivered', 'cancelled', 'refunded', 'payment_failed'].includes(d.status)) {

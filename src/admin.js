@@ -11,6 +11,9 @@ import { sync } from './orders.js';
 import { refreshRates } from './rates.js';
 import { ensureWebhooks, printifyReady, shopId } from './printify.js';
 import { ensureWebhook, paypalReady } from './paypal.js';
+import * as A from './auth.js';
+import { salesPage, salesCsv, orderDetail } from './sales.js';
+import { complaintsAdmin } from './member.js';
 
 const KEY_FILE = 'private/admin-key.txt';
 const COOKIE = 'rb_admin';
@@ -38,15 +41,45 @@ const sameOrigin = (request) => {
 
 function shell(title, body) {
   return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>${esc(title)} · Rubiy Admin</title><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rubiy.css"></head>
-<body class="admin"><main class="admin-main"><header class="admin-head"><span class="word">RUBIY</span><span>Admin</span></header>${body}</main></body></html>`;
+<title>${esc(title)} · Rubiy Admin</title><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rubiy.css"><script src="/admin.js" defer></script></head>
+<body class="admin"><main class="admin-main"><header class="admin-head"><span class="word">RUBIY</span><span>Admin</span><nav class="admin-nav"><a href="/admin">Übersicht</a><a href="/admin/verkaeufe">Verkäufe</a><a href="/admin/reklamationen">Reklamationen</a><a href="/admin/logout">Abmelden</a></nav></header>${body}</main></body></html>`;
 }
 
-function loginPage(msg = '') {
+const EYE = '<button type="button" class="eye" data-eye aria-pressed="false">Anzeigen</button>';
+
+function loginPage(env, msg = '') {
+  const pw = A.passwordReady(env);
   return shell('Anmelden', `<form method="post" action="/admin/login" class="admin-card narrow"><h1>Anmelden</h1>
-<p>Den Zugangsschlüssel finden Sie im Cloudflare-Dashboard: R2 → <b>rubiy-data</b> → <code>${KEY_FILE}</code>.</p>
-<label class="field"><span>Zugangsschlüssel</span><input name="key" type="password" required autocomplete="current-password"></label>
+${pw ? `<label class="field"><span>E-Mail</span><input name="email" type="email" required autocomplete="username"></label>
+<label class="field pw"><span>Passwort</span><span class="pw-row"><input name="password" type="password" required autocomplete="current-password">${EYE}</span></label>` : '<p class="small muted">E-Mail-Anmeldung ist noch nicht eingerichtet (Worker-Secrets ADMIN_EMAIL und ADMIN_PASSWORD fehlen).</p>'}
+<details ${pw ? '' : 'open'}><summary class="small">Mit Notfall-Schlüssel anmelden</summary>
+<p class="small muted">Den Notfall-Schlüssel finden Sie im Cloudflare-Dashboard: R2 → <b>rubiy-data</b> → <code>${KEY_FILE}</code>.</p>
+<label class="field pw"><span>Notfall-Schlüssel</span><span class="pw-row"><input name="key" type="password" autocomplete="off">${EYE}</span></label></details>
+<button class="btn gold">Weiter</button>${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</form>`);
+}
+
+function codePage(t, msg = '') {
+  return shell('Bestätigungscode', `<form method="post" action="/admin/2fa" class="admin-card narrow"><h1>Bestätigungscode</h1>
+<p>Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein.</p><input type="hidden" name="t" value="${esc(t)}">
+<label class="field"><span>Code</span><input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autocomplete="one-time-code" autofocus></label>
 <button class="btn gold">Anmelden</button>${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</form>`);
+}
+
+function enrolPage(t, secret, account, msg = '') {
+  const grouped = secret.match(/.{1,4}/g).join(' ');
+  return shell('Zwei-Faktor einrichten', `<form method="post" action="/admin/2fa" class="admin-card narrow"><h1>Zwei-Faktor-Anmeldung einrichten</h1>
+<ol class="small"><li>Öffnen Sie eine Authenticator-App (Google Authenticator, Microsoft Authenticator, 1Password, Aegis …).</li>
+<li>Fügen Sie ein Konto hinzu: <a href="${esc(A.otpauth(secret, account))}">direkt in der App öffnen</a> oder den Schlüssel von Hand eingeben:</li></ol>
+<p class="secret"><code>${esc(grouped)}</code></p><p class="small muted">Konto: Rubiy Admin · zeitbasiert · 6 Ziffern. Dieser Schlüssel wird nur jetzt angezeigt.</p>
+<input type="hidden" name="t" value="${esc(t)}"><input type="hidden" name="enrol" value="1">
+<label class="field"><span>Code aus der App</span><input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autocomplete="one-time-code"></label>
+<button class="btn gold">Bestätigen und anmelden</button>${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</form>`);
+}
+
+async function startSession(env) {
+  const exp = Math.floor(Date.now() / 1000) + 12 * 3600;
+  const sig = await sign(env, 'admin', 'session', exp);
+  return new Response(null, { status: 303, headers: { ...H, location: '/admin', 'set-cookie': `${COOKIE}=${exp}.${sig}; Path=/admin; Max-Age=43200; HttpOnly; Secure; SameSite=Strict` } });
 }
 
 const pct = (used, limit) => (limit ? Math.round((used / limit) * 1000) / 10 : 0);
@@ -119,6 +152,7 @@ ${orders.slice(0, 25).map((o) => `<tr><td><code>${esc(o.id)}</code></td><td>${es
 ${field('operator', 'Name / Firma')}${field('person', 'Vertreten durch (bei Firmen)')}${field('street', 'Straße und Hausnummer')}${field('zip', 'PLZ')}${field('city', 'Ort')}${field('country', 'Land')}
 ${field('email', 'E-Mail', env.CONTACT_EMAIL || 'support@rubiy.de')}${field('phone', 'Telefon (optional)')}${field('vatId', 'USt-IdNr. (falls vorhanden)')}${field('register', 'Registereintrag (falls vorhanden)')}
 ${field('responsible', 'Inhaltlich verantwortlich (Name, Anschrift)')}${field('returnAddress', 'Rücksendeadresse (falls abweichend)')}
+<h3>Zertifikat (eine Gewerbeerlaubnis, erscheint auf /zertifikat)</h3>${field('certTitle', 'Art des Zertifikats', 'z. B. Nomor Induk Berusaha (NIB) – Online-Handel')}${field('certNumber', 'Nummer')}${field('certIssuer', 'Ausgestellt von', 'z. B. OSS / BKPM, Republik Indonesien')}${field('certDate', 'Ausgestellt am', 'TT.MM.JJJJ')}
 <button class="btn gold">Speichern</button></form>
 <form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="nft-owner"><h2>NFT-Eigentümer-Wallet</h2>
 <p class="small muted">Diese Adresse wird Eigentümerin der 10 Verträge und erhält die 10 % Creator-Gebühr. Nach dem Anlegen der Verträge ist sie fest.</p>
@@ -132,24 +166,61 @@ ${deployed || env.NFT_OWNER ? '<p class="small">Bereits festgelegt.</p>' : '<but
   return shell('Übersicht', body);
 }
 
-const IMPRESSUM_FIELDS = ['operator', 'person', 'street', 'zip', 'city', 'country', 'email', 'phone', 'vatId', 'register', 'responsible', 'returnAddress'];
+const IMPRESSUM_FIELDS = ['operator', 'person', 'street', 'zip', 'city', 'country', 'email', 'phone', 'vatId', 'register', 'responsible', 'returnAddress', 'certTitle', 'certNumber', 'certIssuer', 'certDate'];
 
 export async function admin(request, env, path) {
   const method = request.method;
   if (path === '/admin/login' && method === 'POST') {
-    if (!sameOrigin(request)) return html(loginPage('Ungültige Anfrage.'), 403, H);
+    if (!sameOrigin(request)) return html(loginPage(env, 'Ungültige Anfrage.'), 403, H);
+    if (await A.locked(env, request)) return html(loginPage(env, 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.'), 429, H);
     const form = await request.formData();
-    if (!same(String(form.get('key') || '').trim(), await adminKey(env))) {
-      await log(env, 'admin-login-failed', { ip: request.headers.get('cf-connecting-ip') || '' });
-      return html(loginPage('Schlüssel falsch.'), 401, H);
+    const key = String(form.get('key') || '').trim();
+    if (key) {
+      if (!same(key, await adminKey(env))) {
+        await A.failed(env, request);
+        await log(env, 'admin-login-failed', { via: 'key' });
+        return html(loginPage(env, 'Anmeldung fehlgeschlagen.'), 401, H);
+      }
+      await A.cleared(env, request);
+      return startSession(env);
     }
-    const exp = Math.floor(Date.now() / 1000) + 12 * 3600;
-    const sig = await sign(env, 'admin', 'session', exp);
-    return new Response(null, { status: 303, headers: { ...H, location: '/admin', 'set-cookie': `${COOKIE}=${exp}.${sig}; Path=/admin; Max-Age=43200; HttpOnly; Secure; SameSite=Strict` } });
+    if (!(await A.checkPassword(env, form.get('email'), form.get('password')))) {
+      await A.failed(env, request);
+      await log(env, 'admin-login-failed', { via: 'password' });
+      return html(loginPage(env, 'E-Mail oder Passwort falsch.'), 401, H);
+    }
+    const t = await A.ticket(env);
+    const st = await A.totpState(env);
+    if (st?.confirmed) return html(codePage(t), 200, H);
+    const fresh = await A.newTotpSecret(env);
+    return html(enrolPage(t, fresh.secret, env.ADMIN_EMAIL), 200, H);
+  }
+  if (path === '/admin/2fa' && method === 'POST') {
+    if (!sameOrigin(request)) return html(loginPage(env, 'Ungültige Anfrage.'), 403, H);
+    if (await A.locked(env, request)) return html(loginPage(env, 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.'), 429, H);
+    const form = await request.formData();
+    const t = String(form.get('t') || '');
+    if (!(await A.ticketOk(env, t))) return html(loginPage(env, 'Die Anmeldung ist abgelaufen. Bitte erneut anmelden.'), 401, H);
+    const st = await A.totpState(env);
+    if (!st?.secret) return html(loginPage(env, 'Bitte erneut anmelden.'), 401, H);
+    if (!st.confirmed) {
+      if (await A.confirmTotp(env, form.get('code'))) { await A.cleared(env, request); return startSession(env); }
+      await A.failed(env, request);
+      return html(enrolPage(t, st.secret, env.ADMIN_EMAIL, 'Code falsch – bitte die Uhrzeit des Telefons prüfen und erneut versuchen.'), 401, H);
+    }
+    const step = await A.checkCode(st.secret, form.get('code'), st.lastStep || 0);
+    if (!step) {
+      await A.failed(env, request);
+      await log(env, 'admin-login-failed', { via: '2fa' });
+      return html(codePage(t, 'Code falsch oder bereits benutzt.'), 401, H);
+    }
+    await putJSON(env.DATA, 'private/admin-totp.json', { ...st, lastStep: step });
+    await A.cleared(env, request);
+    return startSession(env);
   }
   if (!(await session(request, env))) {
     await adminKey(env); // make sure the key exists before the owner looks for it
-    return html(loginPage(), 200, H);
+    return html(loginPage(env), 200, H);
   }
   if (path === '/admin/logout') return new Response(null, { status: 303, headers: { ...H, location: '/admin', 'set-cookie': `${COOKIE}=; Path=/admin; Max-Age=0; HttpOnly; Secure; SameSite=Strict` } });
   if (method === 'POST' && !sameOrigin(request)) return html(shell('Fehler', '<p class="warn">Ungültige Anfrage.</p>'), 403, H);
@@ -183,6 +254,20 @@ export async function admin(request, env, path) {
     return html(await dashboard(env, out), 200, H);
   }
   if (path === '/admin/status.json') return json(await nftStatus(env), 200, H);
+  if (path === '/admin/reklamationen') return html(shell('Reklamationen', await complaintsAdmin(env)), 200, H);
+  if (path === '/admin/verkaeufe') return html(shell('Verkäufe', await salesPage(env, new URL(request.url))), 200, H);
+  if (path === '/admin/verkaeufe.csv') return salesCsv(env, new URL(request.url));
+  let m = path.match(/^\/admin\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})$/);
+  if (m) {
+    if (method === 'POST') {
+      const form = await request.formData();
+      const note = String(form.get('note') || '').trim().slice(0, 2000);
+      const doc = await getJSON(env.DATA, `orders/${m[1]}.json`);
+      if (doc && note) { doc.notes = [...(doc.notes || []), { at: new Date().toISOString(), text: note }]; await putJSON(env.DATA, `orders/${m[1]}.json`, doc); }
+    }
+    const body = await orderDetail(env, m[1]);
+    return html(shell(m[1], body || '<p class="warn">Bestellung nicht gefunden.</p>'), body ? 200 : 404, H);
+  }
   return html(await dashboard(env), 200, H);
 }
 

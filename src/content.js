@@ -115,7 +115,7 @@ export function versandPage(env, lang, catalog) {
 <h2>Fabrication et délai de livraison</h2><p>Chaque pièce est fabriquée individuellement après votre commande, puis expédiée avec suivi. Le délai de fabrication est indiqué par le fabricant ; la durée d’acheminement est estimée par notre prestataire Printify pour chaque pays – vous les voyez aussi sur la page du produit. Si une commande contient des produits de fabricants différents, ils arrivent en colis séparés.</p>`,
   }[lang];
   const table = rows ? `<table class="ship-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>` : '';
-  return textPage(env, lang, '/versand', t.legal.versand, html + table);
+  return textPage(env, lang, '/versand', t.legal.versand, howWeWork(lang) + html + table);
 }
 
 // ---------- Impressum ----------
@@ -256,6 +256,44 @@ export function datenschutzPage(env, lang, c) {
 <h2>9. Vos droits</h2><p>Vous disposez d’un droit d’accès, de rectification, d’effacement, de limitation, de portabilité et d’opposition aux traitements fondés sur l’intérêt légitime, ainsi que du droit d’introduire une réclamation auprès d’une autorité de protection des données. Écrivez-nous à ${esc(contact(env, c))}.</p>`,
   }[lang];
   return textPage(env, lang, '/datenschutz', t.legal.datenschutz, html);
+}
+
+
+// ---------- One certificate (the official licence to run the online shop) + how Rubiy works with Printify ----------
+// The owner enters the certificate in /admin (Impressum form); nothing is shown that the owner has not entered.
+const HOW = {
+  de: { title: 'Zertifikat & Arbeitsweise', cert: 'Offizielle Erlaubnis zum Betrieb des Online-Handels', holder: 'Inhaber', type: 'Art', no: 'Nummer', by: 'Ausgestellt von', on: 'Ausgestellt am',
+    how: 'So arbeitet Rubiy', lines: [
+      'Rubiy schafft ausschließlich digitale Kunstwerke. Wir drucken nicht selbst.',
+      'Für den Druck arbeiten wir mit unserem Partner Printify zusammen: Ihr Werk wird von einer Druckerei des Printify-Netzwerks im Lieferland bzw. so nah wie möglich daran gedruckt und von dort versandt.',
+      'Die Versandkosten legen nicht wir fest. Sie stammen vom Versanddienst am Druckort und werden Ihnen vor der Zahlung genau so angezeigt.',
+      'Fragen zu Druck oder Zustellung klärt der Kundendienst von Printify; wir leiten Ihre Meldung aus „Mein Konto“ sofort weiter.'] },
+  en: { title: 'Certificate & how we work', cert: 'Official licence to operate the online shop', holder: 'Holder', type: 'Type', no: 'Number', by: 'Issued by', on: 'Issued on',
+    how: 'How Rubiy works', lines: [
+      'Rubiy creates digital works of art only. We do not print ourselves.',
+      'For printing we work with our partner Printify: your work is printed by a print house of the Printify network in, or as close as possible to, the delivery country and shipped from there.',
+      'We do not set the shipping costs. They come from the carrier at the place of printing and are shown to you exactly as they are before you pay.',
+      'Questions about printing or delivery are handled by Printify’s customer service; we forward your report from “My account” at once.'] },
+  fr: { title: 'Certificat & fonctionnement', cert: 'Autorisation officielle d’exploiter la boutique en ligne', holder: 'Titulaire', type: 'Nature', no: 'Numéro', by: 'Délivré par', on: 'Délivré le',
+    how: 'Comment travaille Rubiy', lines: [
+      'Rubiy crée uniquement des œuvres d’art numériques. Nous n’imprimons pas nous-mêmes.',
+      'Pour l’impression, nous travaillons avec notre partenaire Printify : votre œuvre est imprimée par un atelier du réseau Printify dans le pays de livraison ou au plus près, puis expédiée de là.',
+      'Nous ne fixons pas les frais de port. Ils viennent du transporteur du lieu d’impression et vous sont indiqués tels quels avant le paiement.',
+      'Les questions d’impression ou de livraison sont traitées par le service client de Printify ; nous transmettons immédiatement votre signalement depuis « Mon compte ».'] },
+};
+
+export function howWeWork(lang) {
+  const h = HOW[lang];
+  return `<section class="how"><h2>${esc(h.how)}</h2><ul>${h.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>`;
+}
+
+export function certificatePage(env, lang, c) {
+  const h = HOW[lang];
+  const has = c?.certNumber && c?.operator;
+  const row = (k, v) => (v ? `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>` : '');
+  const cert = has ? `<figure class="certificate"><div class="cert-seal" aria-hidden="true">R</div><p class="eyebrow">${esc(h.cert)}</p>
+<p class="cert-holder">${esc(c.operator)}</p><dl>${row(h.type, c.certTitle)}${row(h.no, c.certNumber)}${row(h.by, c.certIssuer)}${row(h.on, c.certDate)}</dl></figure>` : '';
+  return textPage(env, lang, '/zertifikat', h.title, `${cert}${howWeWork(lang)}`);
 }
 
 export { siteOf, cdnOf };

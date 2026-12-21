@@ -13,6 +13,10 @@ import { admin, webhooks } from './admin.js';
 import { refreshRates } from './rates.js';
 import { paypalReady } from './paypal.js';
 import { getJSON } from './store.js';
+import { summary } from './track.js';
+import * as M from './member.js';
+import { chat } from './chat.js';
+import { buildKB } from './kb.js';
 
 const LEGACY = { '/legal/impressum.html': '/impressum', '/legal/agb.html': '/agb', '/legal/datenschutz.html': '/datenschutz', '/index.html': '/', '/legal': '/impressum' };
 
@@ -82,10 +86,12 @@ async function routePage(request, env, url, lang, rest) {
       o = await O.view(env, m[1], k);
     }
     const paid = O.PAID.includes(o.status);
-    const ctx = { k, justPaid: url.searchParams.has('paypal') || url.searchParams.has('neu'), rights: N.rights(o), deployed: await deployedMap(env), claimed: paid ? await N.claimedMap(env, o).catch(() => ({})) : {} };
+    const ctx = { summary: summary(o), k, justPaid: url.searchParams.has('paypal') || url.searchParams.has('neu'), rights: N.rights(o), deployed: await deployedMap(env), claimed: paid ? await N.claimedMap(env, o).catch(() => ({})) : {} };
     return privateRes(env, P.orderPage(env, lang, o, ctx));
   }
   if (rest === '/bestellstatus') return privateRes(env, P.lookupPage(env, lang));
+  if (rest === '/konto') return privateRes(env, await M.portal(request, env, lang));
+  if (rest === '/zertifikat') return pageRes(env, C.certificatePage(env, lang, await C.loadImpressum(env)));
   if (rest === '/ueber') return pageRes(env, C.aboutPage(env, lang, await loadIndex(env)));
   if (rest === '/nft') return pageRes(env, C.nftPage(env, lang, await N.nftState(env), N.chainOf(env)));
   if (rest === '/versand') return pageRes(env, C.versandPage(env, lang, await loadCatalog(env)));
@@ -120,12 +126,19 @@ async function routeApi(request, env, url, path) {
       if (path === '/api/nft/voucher') return await N.voucher(request, env);
       if (path === '/api/bestellung/suche') return await O.lookup(request, env);
       if (path === '/api/widerruf') return await O.withdraw(request, env, await C.loadImpressum(env));
+      if (path === '/api/track') return await O.track(request, env);
+      if (path === '/api/chat') return await chat(request, env);
+      if (path === '/api/konto/login') return await M.login(request, env);
+      if (path === '/api/konto/logout') return M.logout();
+      if (path === '/api/konto/warenkorb') return await M.cart(request, env);
+      if (path === '/api/reklamation') return await M.complaint(request, env);
     } catch (e) {
       return json({ error: e instanceof SyntaxError ? 'INPUT' : 'SERVER' }, e instanceof SyntaxError ? 400 : 500);
     }
   }
   m = path.match(/^\/api\/master\/([a-z0-9-]+\.jpg)$/);
   if (m && method === 'GET') return O.master(env, m[1], url);
+  if (path === '/api/pay-config' && method === 'GET') return json({ clientId: paypalReady(env) ? env.PAYPAL_CLIENT_ID : '', currency: 'EUR' }, 200, { 'cache-control': 'public, max-age=300' });
   if (path === '/api/status' && method === 'GET') {
     const [index, catalog, rates, st] = await Promise.all([loadIndex(env), loadCatalog(env), loadRates(env), N.nftState(env)]);
     return json({
@@ -146,10 +159,16 @@ async function nftRoute(env, slug, file) {
   return meta ? json(meta, 200, { 'cache-control': 'public, max-age=3600', 'access-control-allow-origin': '*' }) : json({ error: 'NOT_FOUND' }, 404, { 'access-control-allow-origin': '*' });
 }
 
+// The chat's knowledge base, built from the live catalog, the works and the Impressum (public facts only).
+export async function knowledge(env, lang) {
+  const [catalog, index, imp] = await Promise.all([loadCatalog(env), loadIndex(env), C.loadImpressum(env)]);
+  return buildKB(lang, { catalog, index, contact: imp?.email || env.CONTACT_EMAIL || 'support@rubiy.de', site: P.siteOf(env) });
+}
+
 async function sitemap(env) {
   const site = P.siteOf(env);
   const index = await loadIndex(env);
-  const paths = ['/', '/werke', '/nft', '/ueber', '/versand', '/impressum', '/agb', '/widerruf', '/datenschutz', ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).map((w) => `/werk/${w.id}`)];
+  const paths = ['/', '/werke', '/nft', '/ueber', '/versand', '/zertifikat', '/impressum', '/agb', '/widerruf', '/datenschutz', ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).map((w) => `/werk/${w.id}`)];
   const loc = (l, p) => `${site}${P.pre(l)}${p === '/' && l !== 'de' ? '' : p}`;
   const urls = paths.map((p) => `<url><loc>${esc(loc('de', p))}</loc>${['de', 'en', 'fr'].map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${esc(loc(l, p))}"/>`).join('')}</url>`).join('');
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
@@ -165,8 +184,10 @@ async function handle(request, env) {
   let m = path.match(/^\/nft\/([a-z-]+)\/(contract\.json|cover\.svg|\d{1,3}\.json)$/);
   if (m) return (await nftRoute(env, m[1], m[2])) || json({ error: 'NOT_FOUND' }, 404);
   if (path === '/sitemap.xml') return sitemap(env);
+  m = path.match(/^\/kb\/(de|en|fr)\.json$/);
+  if (m) return json(await knowledge(env, m[1]), 200, { 'cache-control': 'public, max-age=600' });
   if (path === '/robots.txt') {
-    return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /bestellung/\nDisallow: /warenkorb\nSitemap: ${P.siteOf(env)}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } });
+    return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /bestellung/\nDisallow: /warenkorb\nDisallow: /konto\nSitemap: ${P.siteOf(env)}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } });
   }
   if (!['GET', 'HEAD'].includes(request.method)) return new Response('method not allowed', { status: 405 });
   const { lang, rest } = split(path);

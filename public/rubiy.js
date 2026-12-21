@@ -53,7 +53,32 @@ function chrome() {
   });
   $$('.split').forEach((h) => { h.innerHTML = h.textContent.split(' ').map((w, i) => `<span style="--i:${i}">${esc(w)}</span>`).join(' '); });
   const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' }) : null;
+  // Staggered reveal (rhythm taken from the old rubiy.de shelves: 0 / 90 / 180 ms in rows of three).
+  $$('.reveal').forEach((el, i) => { if (!el.style.transitionDelay) el.style.transitionDelay = `${(i % 3) * 90}ms`; });
   $$('.reveal, .split').forEach((el) => (io ? io.observe(el) : el.classList.add('in')));
+  // Reading progress line under the header (the old rubiy.de jar gauge, now a thin gold thread).
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches && document.body.scrollHeight > innerHeight * 1.6) {
+    const bar = document.createElement('div');
+    bar.className = 'progress';
+    bar.setAttribute('aria-hidden', 'true');
+    document.body.append(bar);
+    const measure = () => bar.style.setProperty('--p', Math.min(1, Math.max(0, scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight))).toFixed(4));
+    addEventListener('scroll', measure, { passive: true });
+    addEventListener('resize', measure);
+    measure();
+  }
+  // Owner's door: five quick taps on the RUBIY mark open /admin; a single tap still goes home.
+  const mark = $('.top .mark');
+  if (mark) {
+    let taps = 0, timer = null;
+    mark.addEventListener('click', (e) => {
+      e.preventDefault();
+      taps += 1;
+      clearTimeout(timer);
+      if (taps >= 5) { taps = 0; location.href = '/admin'; return; }
+      timer = setTimeout(() => { if (taps === 1) location.href = mark.getAttribute('href'); taps = 0; }, 420);
+    });
+  }
   $$('.filters button').forEach((b) => b.addEventListener('click', () => {
     $$('.filters button').forEach((x) => x.classList.toggle('on', x === b));
     const f = b.dataset.filter;
