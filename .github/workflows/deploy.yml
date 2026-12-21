@@ -1,0 +1,58 @@
+name: Deploy Rubiy
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+      CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Ensure DNS for rubiy.de
+        continue-on-error: true
+        run: |
+          API=https://api.cloudflare.com/client/v4
+          H=(-H "X-Auth-Email: $CLOUDFLARE_EMAIL" -H "X-Auth-Key: $CLOUDFLARE_API_KEY" -H "Content-Type: application/json")
+          Z=$(curl -sS "${H[@]}" "$API/zones?name=rubiy.de" | jq -r '.result[0].id // empty')
+          echo "zone: ${Z:-NOT FOUND}"
+          if [ -n "$Z" ]; then
+            N=$(curl -sS "${H[@]}" "$API/zones/$Z/dns_records?name=rubiy.de" | jq '.result | length')
+            echo "apex dns records: $N"
+            if [ "$N" = "0" ]; then
+              curl -sS "${H[@]}" -X POST "$API/zones/$Z/dns_records" --data '{"type":"AAAA","name":"rubiy.de","content":"100::","proxied":true}' | jq -c '{success, errors}'
+            fi
+          fi
+          echo "ZONE=$Z" >> "$GITHUB_ENV"
+      - name: Deploy Worker, assets and cron
+        run: npx --yes wrangler@4 deploy
+      - name: Sync Worker secrets
+        env:
+          PF: ${{ secrets.PRINTIFY_API_KEY }}
+          PP_ID: ${{ secrets.PAYPAL_LIVE_CLIENT_ID }}
+          PP_SECRET: ${{ secrets.PAYPAL_LIVE_CLIENT_SECRET }}
+        run: |
+          jq -n --arg a "$PF" --arg b "$PP_ID" --arg c "$PP_SECRET" '{PRINTIFY_API_KEY:$a,PAYPAL_CLIENT_ID:$b,PAYPAL_SECRET:$c}' > "$RUNNER_TEMP/s.json"
+          npx --yes wrangler@4 secret bulk "$RUNNER_TEMP/s.json"
+          rm -f "$RUNNER_TEMP/s.json"
+      - name: R2 custom domain cdn.rubiy.de
+        continue-on-error: true
+        run: |
+          if [ -n "$ZONE" ]; then npx --yes wrangler@4 r2 bucket domain add rubiy-art --domain cdn.rubiy.de --zone-id "$ZONE" --force; else echo "zone not found, skipped"; fi
+      - name: Smoke test
+        continue-on-error: true
+        run: |
+          sleep 15
+          curl -sS -o /dev/null -w "home %{http_code}\n" https://rubiy.de/
+          curl -sS -w "\nwebhook %{http_code}\n" https://rubiy.de/api/setup-webhook
+          curl -sS -w "\nartworks %{http_code}\n" https://rubiy.de/api/artworks | head -c 400
