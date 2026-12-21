@@ -262,24 +262,24 @@ export function datenschutzPage(env, lang, c) {
 // ---------- One certificate (the official licence to run the online shop) + how Rubiy works with Printify ----------
 // The owner enters the certificate in /admin (Impressum form); nothing is shown that the owner has not entered.
 const HOW = {
-  de: { title: 'Zertifikat & Arbeitsweise', cert: 'Offizielle Erlaubnis zum Betrieb des Online-Handels', holder: 'Inhaber', type: 'Art', no: 'Nummer', by: 'Ausgestellt von', on: 'Ausgestellt am',
-    how: 'So arbeitet Rubiy', lines: [
-      'Rubiy schafft ausschließlich digitale Kunstwerke. Wir drucken nicht selbst.',
-      'Für den Druck arbeiten wir mit unserem Partner Printify zusammen: Ihr Werk wird von einer Druckerei des Printify-Netzwerks im Lieferland bzw. so nah wie möglich daran gedruckt und von dort versandt.',
-      'Die Versandkosten legen nicht wir fest. Sie stammen vom Versanddienst am Druckort und werden Ihnen vor der Zahlung genau so angezeigt.',
-      'Fragen zu Druck oder Zustellung klärt der Kundendienst von Printify; wir leiten Ihre Meldung aus „Mein Konto“ sofort weiter.'] },
-  en: { title: 'Certificate & how we work', cert: 'Official licence to operate the online shop', holder: 'Holder', type: 'Type', no: 'Number', by: 'Issued by', on: 'Issued on',
-    how: 'How Rubiy works', lines: [
-      'Rubiy creates digital works of art only. We do not print ourselves.',
-      'For printing we work with our partner Printify: your work is printed by a print house of the Printify network in, or as close as possible to, the delivery country and shipped from there.',
-      'We do not set the shipping costs. They come from the carrier at the place of printing and are shown to you exactly as they are before you pay.',
-      'Questions about printing or delivery are handled by Printify’s customer service; we forward your report from “My account” at once.'] },
-  fr: { title: 'Certificat & fonctionnement', cert: 'Autorisation officielle d’exploiter la boutique en ligne', holder: 'Titulaire', type: 'Nature', no: 'Numéro', by: 'Délivré par', on: 'Délivré le',
-    how: 'Comment travaille Rubiy', lines: [
-      'Rubiy crée uniquement des œuvres d’art numériques. Nous n’imprimons pas nous-mêmes.',
-      'Pour l’impression, nous travaillons avec notre partenaire Printify : votre œuvre est imprimée par un atelier du réseau Printify dans le pays de livraison ou au plus près, puis expédiée de là.',
-      'Nous ne fixons pas les frais de port. Ils viennent du transporteur du lieu d’impression et vous sont indiqués tels quels avant le paiement.',
-      'Les questions d’impression ou de livraison sont traitées par le service client de Printify ; nous transmettons immédiatement votre signalement depuis « Mon compte ».'] },
+  de: { title: 'Zulassung & Arbeitsweise', cert: 'Amtliche Zulassung für den Online-Handel', holder: 'Inhaber', type: 'Art', no: 'Nummer', by: 'Ausgestellt von', on: 'Ausgestellt am',
+    how: 'Vom digitalen Original zum gedruckten Werk', lines: [
+      'Rubiy ist ein Atelier für digitale Kunst. Jedes Werk entsteht als digitales Original; den Druck vertrauen wir einem Partner an.',
+      'Unser Druckpartner ist Printify. Ihr Werk wird in einer Manufaktur des Printify-Netzwerks im Lieferland oder in dessen Nähe gefertigt und von dort unmittelbar zu Ihnen gesandt, auf kurzem Weg und mit Sorgfalt.',
+      'Die Versandkosten werden nicht von Rubiy bestimmt. Sie folgen dem Tarif des Versanddienstes am Druckort und werden Ihnen vor der Zahlung unverändert ausgewiesen.',
+      'Bei Anliegen zu Druck oder Zustellung steht Ihnen der Kundendienst von Printify zur Seite; Ihre Nachricht aus „Mein Konto“ leiten wir umgehend weiter.'] },
+  en: { title: 'Licence & our way of working', cert: 'Official licence for online commerce', holder: 'Holder', type: 'Type', no: 'Number', by: 'Issued by', on: 'Issued on',
+    how: 'From digital original to printed work', lines: [
+      'Rubiy is a studio for digital art. Every work is conceived as a digital original; its printing is entrusted to a partner.',
+      'Our print partner is Printify. Your work is produced by a print workshop of the Printify network in or near the country of delivery and sent to you directly from there, by the shortest route and with care.',
+      'Shipping costs are not set by Rubiy. They follow the rates of the carrier at the place of printing and are shown to you, unaltered, before payment.',
+      'For any question about printing or delivery, Printify’s customer service is at your disposal; we pass on your message from “My account” without delay.'] },
+  fr: { title: 'Agrément & notre démarche', cert: 'Autorisation officielle de commerce en ligne', holder: 'Titulaire', type: 'Nature', no: 'Numéro', by: 'Délivré par', on: 'Délivré le',
+    how: 'De l’original numérique à l’œuvre imprimée', lines: [
+      'Rubiy est un atelier d’art numérique. Chaque œuvre naît en original numérique ; son impression est confiée à un partenaire.',
+      'Notre partenaire d’impression est Printify. Votre œuvre est réalisée par un atelier du réseau Printify dans le pays de livraison ou à proximité, puis vous est expédiée directement, par le chemin le plus court et avec soin.',
+      'Les frais de port ne sont pas fixés par Rubiy. Ils relèvent du tarif du transporteur du lieu d’impression et vous sont présentés, sans modification, avant le paiement.',
+      'Pour toute question relative à l’impression ou à la livraison, le service client de Printify se tient à votre disposition ; nous lui transmettons sans délai votre message depuis « Mon compte ».'] },
 };
 
 export function howWeWork(lang) {
