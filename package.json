@@ -1,0 +1,17 @@
+{
+  "name": "rubiy",
+  "private": true,
+  "type": "module",
+  "description": "rubiy.de – online art gallery and art store (Cloudflare Worker, R2, Printify, PayPal, NFT on Base)",
+  "scripts": {
+    "test": "node --test test/",
+    "build:nft": "node contracts/build.mjs"
+  },
+  "dependencies": {
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "5.4.0"
+  }
+}

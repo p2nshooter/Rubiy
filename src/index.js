@@ -1,0 +1,243 @@
+// rubiy.de – Worker entry: pages (German, /en, /fr), shop API, PayPal and Printify webhooks, NFT metadata, the owner's
+// /admin, and one cron (every 15 minutes) for order repair, NFT contracts, rates, webhooks and backups.
+// Storage: R2 only (DATA = rubiy-data, private; ART = rubiy-art behind cdn.rubiy.de; BACKUP = rubiy-backups).
+import { html, json, esc } from './util.js';
+import { GALLERIES, gallery } from './galleries.js';
+import { EU } from './pricing.js';
+import { loadIndex, loadCatalog, loadRates, loadWork, offers } from './catalog.js';
+import * as P from './pages.js';
+import * as C from './content.js';
+import * as O from './orders.js';
+import * as N from './nft.js';
+import { admin, webhooks } from './admin.js';
+import { refreshRates } from './rates.js';
+import { paypalReady } from './paypal.js';
+import { getJSON } from './store.js';
+
+const LEGACY = { '/legal/impressum.html': '/impressum', '/legal/agb.html': '/agb', '/legal/datenschutz.html': '/datenschutz', '/index.html': '/', '/legal': '/impressum' };
+
+function csp(env) {
+  const cdn = new URL(P.cdnOf(env)).origin;
+  const pp = 'https://*.paypal.com https://*.paypalobjects.com https://*.venmo.com';
+  return [
+    "default-src 'self'", `script-src 'self' ${pp}`, "style-src 'self' 'unsafe-inline'", `img-src 'self' data: blob: ${cdn} ${pp}`,
+    "font-src 'self'", `connect-src 'self' ${pp}`, `frame-src ${pp}`, `form-action 'self' ${pp}`,
+    "base-uri 'self'", "object-src 'none'", "frame-ancestors 'none'", 'upgrade-insecure-requests',
+  ].join('; ');
+}
+
+const SEC = {
+  'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY',
+  'strict-transport-security': 'max-age=63072000; includeSubDomains', 'permissions-policy': 'camera=(), microphone=(), geolocation=(), interest-cohort=()',
+};
+const pageRes = (env, body, status = 200, extra = {}) => html(body, status, { ...SEC, 'content-security-policy': csp(env), 'cache-control': 'public, max-age=60', ...extra });
+const privateRes = (env, body, status = 200) => pageRes(env, body, status, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
+
+function split(path) {
+  const m = path.match(/^\/(en|fr)(\/.*)?$/);
+  return m ? { lang: m[1], rest: m[2] || '/' } : { lang: 'de', rest: path };
+}
+
+function countryOf(request, url) {
+  const q = (url.searchParams.get('land') || '').toUpperCase();
+  if (EU.includes(q)) return q;
+  const c = request.cf?.country || request.headers.get('cf-ipcountry');
+  return EU.includes(c) ? c : 'DE';
+}
+
+async function deployedMap(env) {
+  const st = await N.nftState(env);
+  return Object.fromEntries(GALLERIES.map((g) => [g.slug, Boolean(st?.contracts?.[g.slug]?.address)]));
+}
+
+async function routePage(request, env, url, lang, rest) {
+  const notFound = () => privateRes(env, P.notFound(env, lang), 404);
+  if (rest === '/') return pageRes(env, P.home(env, lang, await loadIndex(env)));
+  if (rest === '/werke') return pageRes(env, P.worksPage(env, lang, await loadIndex(env)));
+  let m = rest.match(/^\/galerie\/([a-z-]+)$/);
+  if (m) {
+    const g = gallery(m[1]);
+    if (!g) return notFound();
+    const index = await loadIndex(env);
+    return pageRes(env, P.hallPage(env, lang, g, (index?.works || []).filter((w) => w.gallery === g.slug)));
+  }
+  m = rest.match(/^\/werk\/([a-z-]+-\d{2,3})$/);
+  if (m) {
+    const work = await loadWork(env, m[1]);
+    if (!work) return notFound();
+    const [catalog, rates] = await Promise.all([loadCatalog(env), loadRates(env)]);
+    const country = countryOf(request, url);
+    const ctx = { country, offers: offers(env, work, catalog, rates, country, lang), paypal: paypalReady(env), catalogReady: Boolean(catalog && rates) };
+    return pageRes(env, P.workPage(env, lang, work, ctx), 200, { vary: 'cf-ipcountry' });
+  }
+  if (rest === '/warenkorb') return privateRes(env, P.cartPage(env, lang, { country: countryOf(request, url), clientId: paypalReady(env) ? env.PAYPAL_CLIENT_ID : '' }));
+  m = rest.match(/^\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})$/);
+  if (m) {
+    const k = url.searchParams.get('k') || '';
+    let o = await O.view(env, m[1], k);
+    if (!o) return notFound();
+    const token = url.searchParams.get('token');
+    if (o.status === 'created' && token && token === o.paypal?.id) {
+      await O.captureOrder(env, token).catch(() => null); // full-page PayPal return (no popup)
+      o = await O.view(env, m[1], k);
+    }
+    const paid = O.PAID.includes(o.status);
+    const ctx = { k, justPaid: url.searchParams.has('paypal') || url.searchParams.has('neu'), rights: N.rights(o), deployed: await deployedMap(env), claimed: paid ? await N.claimedMap(env, o).catch(() => ({})) : {} };
+    return privateRes(env, P.orderPage(env, lang, o, ctx));
+  }
+  if (rest === '/bestellstatus') return privateRes(env, P.lookupPage(env, lang));
+  if (rest === '/ueber') return pageRes(env, C.aboutPage(env, lang, await loadIndex(env)));
+  if (rest === '/nft') return pageRes(env, C.nftPage(env, lang, await N.nftState(env), N.chainOf(env)));
+  if (rest === '/versand') return pageRes(env, C.versandPage(env, lang, await loadCatalog(env)));
+  if (rest === '/impressum') return pageRes(env, C.impressumPage(env, lang, await C.loadImpressum(env)));
+  if (rest === '/agb') return pageRes(env, C.agbPage(env, lang, await C.loadImpressum(env)));
+  if (rest === '/widerruf') return pageRes(env, C.widerrufPage(env, lang, await C.loadImpressum(env)));
+  if (rest === '/datenschutz') return pageRes(env, C.datenschutzPage(env, lang, await C.loadImpressum(env)));
+  if (rest === '/vertrag-widerrufen') return privateRes(env, C.withdrawPage(env, lang, { order: (url.searchParams.get('bestellung') || '').slice(0, 40) }));
+  return null;
+}
+
+async function routeApi(request, env, url, path) {
+  const method = request.method;
+  let m = path.match(/^\/api\/offers\/([a-z-]+-\d{2,3})$/);
+  if (m && method === 'GET') {
+    const work = await loadWork(env, m[1]);
+    if (!work) return json({ error: 'WORK' }, 404);
+    const lang = ['de', 'en', 'fr'].includes(url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'de';
+    const country = countryOf(request, url);
+    const [catalog, rates] = await Promise.all([loadCatalog(env), loadRates(env)]);
+    return json({ country, offers: offers(env, work, catalog, rates, country, lang) }, 200, { 'cache-control': 'public, max-age=300' });
+  }
+  if (method === 'POST') {
+    if (request.headers.get('origin') && request.headers.get('origin') !== url.origin && !path.endsWith('/webhook')) return json({ error: 'ORIGIN' }, 403);
+    try {
+      if (path === '/api/quote') return await O.quoteCart(request, env);
+      if (path === '/api/checkout') return await O.checkout(request, env);
+      if (path === '/api/checkout/shipping') return await O.shippingChange(request, env);
+      if (path === '/api/checkout/capture') return await O.captureRoute(request, env);
+      if (path === '/api/paypal/webhook') return await O.paypalWebhook(request, env);
+      if (path === '/api/printify/webhook') return await O.printifyWebhook(request, env);
+      if (path === '/api/nft/voucher') return await N.voucher(request, env);
+      if (path === '/api/bestellung/suche') return await O.lookup(request, env);
+      if (path === '/api/widerruf') return await O.withdraw(request, env, await C.loadImpressum(env));
+    } catch (e) {
+      return json({ error: e instanceof SyntaxError ? 'INPUT' : 'SERVER' }, e instanceof SyntaxError ? 400 : 500);
+    }
+  }
+  m = path.match(/^\/api\/master\/([a-z0-9-]+\.jpg)$/);
+  if (m && method === 'GET') return O.master(env, m[1], url);
+  if (path === '/api/status' && method === 'GET') {
+    const [index, catalog, rates, st] = await Promise.all([loadIndex(env), loadCatalog(env), loadRates(env), N.nftState(env)]);
+    return json({
+      ok: true, works: index?.works?.length || 0, catalog: catalog?.built || null, rates: rates?.date || null,
+      payments: paypalReady(env) ? env.PAYPAL_MODE || 'live' : false, fulfilment: Boolean(env.PRINTIFY_API_KEY),
+      nft: { chain: N.chainOf(env), contracts: Object.keys(st?.contracts || {}).length },
+    });
+  }
+  return json({ error: 'NOT_FOUND' }, 404);
+}
+
+async function nftRoute(env, slug, file) {
+  if (file === 'cover.svg') {
+    const svg = C.coverSvg(slug);
+    return svg ? new Response(svg, { headers: { 'content-type': 'image/svg+xml', 'cache-control': 'public, max-age=86400', 'access-control-allow-origin': '*' } }) : null;
+  }
+  const meta = await N.metadata(env, slug, file);
+  return meta ? json(meta, 200, { 'cache-control': 'public, max-age=3600', 'access-control-allow-origin': '*' }) : json({ error: 'NOT_FOUND' }, 404, { 'access-control-allow-origin': '*' });
+}
+
+async function sitemap(env) {
+  const site = P.siteOf(env);
+  const index = await loadIndex(env);
+  const paths = ['/', '/werke', '/nft', '/ueber', '/versand', '/impressum', '/agb', '/widerruf', '/datenschutz', ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).map((w) => `/werk/${w.id}`)];
+  const loc = (l, p) => `${site}${P.pre(l)}${p === '/' && l !== 'de' ? '' : p}`;
+  const urls = paths.map((p) => `<url><loc>${esc(loc('de', p))}</loc>${['de', 'en', 'fr'].map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${esc(loc(l, p))}"/>`).join('')}</url>`).join('');
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
+}
+
+async function handle(request, env) {
+  const url = new URL(request.url);
+  let path = url.pathname;
+  if (LEGACY[path]) return Response.redirect(`${url.origin}${LEGACY[path]}`, 301);
+  if (path.length > 1 && path.endsWith('/')) return Response.redirect(`${url.origin}${path.replace(/\/+$/, '')}${url.search}`, 301);
+  if (path.startsWith('/api/')) return routeApi(request, env, url, path);
+  if (path === '/admin' || path.startsWith('/admin/')) return admin(request, env, path);
+  let m = path.match(/^\/nft\/([a-z-]+)\/(contract\.json|cover\.svg|\d{1,3}\.json)$/);
+  if (m) return (await nftRoute(env, m[1], m[2])) || json({ error: 'NOT_FOUND' }, 404);
+  if (path === '/sitemap.xml') return sitemap(env);
+  if (path === '/robots.txt') {
+    return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /bestellung/\nDisallow: /warenkorb\nSitemap: ${P.siteOf(env)}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } });
+  }
+  if (!['GET', 'HEAD'].includes(request.method)) return new Response('method not allowed', { status: 405 });
+  const { lang, rest } = split(path);
+  const res = await routePage(request, env, url, lang, rest);
+  if (res) return res;
+  if (env.ASSETS) {
+    const a = await env.ASSETS.fetch(request);
+    if (a.status !== 404) return a;
+  }
+  return privateRes(env, P.notFound(env, lang), 404);
+}
+
+// ---------- Backups: changed orders, withdrawals and config copied daily to the private backup bucket (35 days) ----------
+async function backup(env) {
+  if (!env.BACKUP) return 'no backup bucket';
+  const day = new Date().toISOString().slice(0, 10);
+  const since = Date.now() - 26 * 3600_000;
+  let copied = 0;
+  for (const prefix of ['orders/', 'withdrawals/', 'config/', 'events/']) {
+    let cursor;
+    do {
+      const l = await env.DATA.list({ prefix, cursor, limit: 1000 });
+      for (const o of l.objects) {
+        if (o.uploaded.getTime() < since && prefix !== 'config/') continue;
+        const obj = await env.DATA.get(o.key);
+        if (!obj) continue;
+        const body = await obj.arrayBuffer();
+        await env.BACKUP.put(`current/${o.key}`, body);
+        await env.BACKUP.put(`daily/${day}/${o.key}`, body);
+        copied += 1;
+      }
+      cursor = l.truncated ? l.cursor : undefined;
+    } while (cursor);
+  }
+  const old = new Date(Date.now() - 35 * 86400_000).toISOString().slice(0, 10);
+  const days = await env.BACKUP.list({ prefix: 'daily/', delimiter: '/' });
+  for (const p of days.delimitedPrefixes || []) {
+    if (p.slice(6, 16) >= old) continue;
+    let cursor;
+    do {
+      const l = await env.BACKUP.list({ prefix: p, cursor, limit: 1000 });
+      if (l.objects.length) await env.BACKUP.delete(l.objects.map((o) => o.key));
+      cursor = l.truncated ? l.cursor : undefined;
+    } while (cursor);
+  }
+  return `backup ${day}: ${copied} objects`;
+}
+
+async function cron(event, env) {
+  const d = new Date(event.scheduledTime || Date.now());
+  const slot = d.getUTCHours() * 4 + Math.floor(d.getUTCMinutes() / 15);
+  const rates = await getJSON(env.DATA, 'rates/current.json');
+  if (!rates || slot === 20) return refreshRates(env); // 05:00 UTC
+  if (slot === 21) return webhooks(env); // 05:15 UTC
+  if (slot === 22) return backup(env); // 05:30 UTC
+  await O.sync(env);
+  if (env.NFT_DEPLOYER_KEY && env.NFT_SIGNER_KEY) await N.deployStep(env).catch(() => null);
+  return 'ok';
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await handle(request, env);
+    } catch (e) {
+      console.log(`error ${new URL(request.url).pathname}: ${e.stack || e.message}`);
+      return new Response('Rubiy ist gleich wieder da. / Rubiy will be back in a moment.', { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '30' } });
+    }
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(cron(event, env).catch((e) => console.log(`cron: ${e.message}`)));
+  },
+};
+

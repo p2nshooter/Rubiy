@@ -1,0 +1,408 @@
+// Orders: checkout (PayPal), capture, fulfilment at Printify, webhooks and the cron that repairs anything a webhook or
+// a browser missed. Every order is one JSON document in R2 (orders/<id>.json), changed only by compare-and-swap.
+import { getJSON, createJSON, update, putJSON } from './store.js';
+import { json, sign, verify, orderId, log, readJSON } from './util.js';
+import { loadCatalog, loadRates, loadWork, priceOf, bpFor } from './catalog.js';
+import { line, placement } from './lines.js';
+import { EU } from './pricing.js';
+import { summary } from './track.js';
+import * as paypal from './paypal.js';
+import * as printify from './printify.js';
+
+const MAX_ITEMS = 10, MAX_QTY = 5;
+const OPEN = (id) => `open/${id}`;
+const site = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
+const cdn = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
+const T = { de: 'Bestellung', en: 'Order', fr: 'Commande' };
+
+function push(doc, status, note) {
+  doc.status = status;
+  doc.history = [...(doc.history || []), { at: new Date().toISOString(), status, ...(note ? { note: String(note).slice(0, 300) } : {}) }];
+  return doc;
+}
+
+// Build the priced items from the cart; throws a short code when something is not orderable.
+async function priced(env, cart, country, lang) {
+  const [catalog, rates] = await Promise.all([loadCatalog(env), loadRates(env)]);
+  if (!catalog || !rates) throw Object.assign(new Error('catalog'), { code: 'CATALOG' });
+  if (!Array.isArray(cart) || !cart.length || cart.length > MAX_ITEMS) throw Object.assign(new Error('cart'), { code: 'CART' });
+  const items = [];
+  for (const c of cart) {
+    const work = await loadWork(env, String(c.work || ''));
+    if (!work) throw Object.assign(new Error('work'), { code: 'WORK' });
+    const qty = Math.max(1, Math.min(MAX_QTY, Number(c.qty) || 1));
+    const p = priceOf(env, work, catalog, rates, country, String(c.line), c.variant, lang);
+    if (!p) throw Object.assign(new Error('variant'), { code: 'COUNTRY' });
+    items.push({
+      work: work.id, gallery: work.gallery, token: work.token, title: work.title[lang] || work.title.de,
+      line: p.offer.key, bp: bpFor(line(p.offer.key), work), variant: p.variant.id, qty, unit: p.variant.price,
+      name: `${work.title[lang] || work.title.de} – ${p.offer.name}`, detail: p.variant.label,
+      days: { make: Number(p.offer.handling?.value) || null, ship: p.offer.delivery || null },
+      image: `${cdn(env)}/t/${work.id}.webp`, url: `${site(env)}/werk/${work.id}`,
+    });
+  }
+  return { items, total: Math.round(items.reduce((n, i) => n + i.unit * i.qty, 0) * 100) / 100, rates: rates.date };
+}
+
+// POST /api/checkout { cart: [{work, line, variant, qty}], country, lang } → { id, paypal }
+export async function checkout(request, env) {
+  if (!paypal.paypalReady(env)) return json({ error: 'PAYMENTS_OFF' }, 503);
+  const b = await readJSON(request);
+  const country = String(b.country || '').toUpperCase();
+  const lang = ['de', 'en', 'fr'].includes(b.lang) ? b.lang : 'de';
+  if (!EU.includes(country)) return json({ error: 'COUNTRY' }, 422);
+  let p;
+  try { p = await priced(env, b.cart, country, lang); } catch (e) { return json({ error: e.code || 'CART' }, 422); }
+  const id = orderId();
+  const doc = push({ id, lang, country, created: new Date().toISOString(), items: p.items, total: p.total, rates: p.rates, history: [] }, 'created');
+  await createJSON(env.DATA, `orders/${id}.json`, doc);
+  const k = await sign(env, 'order', id);
+  const back = `${site(env)}${lang === 'de' ? '' : `/${lang}`}/bestellung/${id}?k=${k}`;
+  let pp;
+  try {
+    pp = await paypal.createOrder(env, doc, { returnUrl: `${back}&paypal=return`, cancelUrl: `${site(env)}${lang === 'de' ? '' : `/${lang}`}/warenkorb` });
+  } catch (e) {
+    await log(env, 'paypal-create-failed', { id, error: e.message });
+    return json({ error: 'PAYPAL' }, 502);
+  }
+  await update(env.DATA, `orders/${id}.json`, (d) => ({ ...d, paypal: { id: pp.id, status: pp.status } }));
+  await createJSON(env.DATA, `pp/${pp.id}`, { id });
+  await putJSON(env.DATA, OPEN(id), { id, at: doc.created });
+  return json({ id, paypal: pp.id, total: p.total });
+}
+
+async function byPaypal(env, ppId) {
+  const m = await getJSON(env.DATA, `pp/${String(ppId).replace(/[^A-Z0-9]/gi, '')}`);
+  return m?.id ? { id: m.id, doc: await getJSON(env.DATA, `orders/${m.id}.json`) } : null;
+}
+
+// POST /api/checkout/shipping { paypal, country } — the buyer changed the address inside PayPal: re-price for the country.
+export async function shippingChange(request, env) {
+  const b = await readJSON(request);
+  const country = String(b.country || '').toUpperCase();
+  const o = await byPaypal(env, b.paypal);
+  if (!o?.doc) return json({ error: 'ORDER' }, 404);
+  if (o.doc.status !== 'created') return json({ error: 'STATE' }, 409);
+  if (!EU.includes(country)) return json({ error: 'COUNTRY' }, 422);
+  if (country === o.doc.country) return json({ ok: true, total: o.doc.total });
+  let p;
+  try {
+    p = await priced(env, o.doc.items.map((i) => ({ work: i.work, line: i.line, variant: i.variant, qty: i.qty })), country, o.doc.lang);
+  } catch (e) { return json({ error: e.code === 'COUNTRY' ? 'COUNTRY' : 'CART' }, 422); }
+  const next = await update(env.DATA, `orders/${o.id}.json`, (d) => (d.status === 'created' ? { ...d, country, items: p.items, total: p.total, rates: p.rates } : null));
+  await paypal.updateAmount(env, b.paypal, next);
+  return json({ ok: true, total: p.total });
+}
+
+// Capture a PayPal order (from the browser or a webhook). Idempotent: PayPal-Request-Id = capture-<order id>.
+async function captureOrder(env, ppId) {
+  const o = await byPaypal(env, ppId);
+  if (!o?.doc) return { error: 'ORDER', status: 404 };
+  if (['paid', 'submitting', 'submitted', 'in_production', 'shipped', 'delivered'].includes(o.doc.status)) return { ok: true, id: o.id };
+  const ppo = await paypal.getOrder(env, ppId);
+  const unit = ppo.purchase_units?.[0];
+  if (unit?.custom_id !== o.id) return { error: 'MISMATCH', status: 409 };
+  const country = unit?.shipping?.address?.country_code;
+  if (country && country !== o.doc.country) return { error: 'COUNTRY_CHANGED', status: 409 };
+  if (Number(unit.amount?.value) !== o.doc.total || unit.amount?.currency_code !== 'EUR') return { error: 'AMOUNT', status: 409 };
+  let cap = ppo;
+  if (ppo.status !== 'COMPLETED') {
+    if (ppo.status !== 'APPROVED') return { error: 'NOT_APPROVED', status: 409 };
+    cap = await paypal.capture(env, ppId, o.id);
+  }
+  const c = cap.purchase_units?.[0]?.payments?.captures?.[0];
+  if (cap.status !== 'COMPLETED' || !['COMPLETED', 'PENDING'].includes(c?.status)) {
+    await update(env.DATA, `orders/${o.id}.json`, (d) => push(d, 'payment_failed', c?.status || cap.status));
+    return { error: 'DECLINED', status: 402 };
+  }
+  const ship = cap.purchase_units[0].shipping;
+  await update(env.DATA, `orders/${o.id}.json`, (d) => (['created', 'payment_failed'].includes(d.status) ? push({
+    ...d,
+    paypal: { ...d.paypal, status: cap.status, capture: c.id, captureStatus: c.status, fee: c.seller_receivable_breakdown?.paypal_fee?.value, net: c.seller_receivable_breakdown?.net_amount?.value },
+    payer: { email: cap.payer?.email_address || '', name: `${cap.payer?.name?.given_name || ''} ${cap.payer?.name?.surname || ''}`.trim() },
+    address: printify.addressTo(ship, cap.payer),
+  }, c.status === 'PENDING' ? 'payment_pending' : 'paid') : null));
+  await log(env, 'paid', { id: o.id, total: o.doc.total, capture: c.id, status: c.status });
+  if (c.status === 'COMPLETED') await fulfil(env, o.id).catch((e) => log(env, 'fulfil-error', { id: o.id, error: e.message }));
+  return { ok: true, id: o.id };
+}
+
+// POST /api/checkout/capture { paypal } → { id, url }
+export async function captureRoute(request, env) {
+  const b = await readJSON(request);
+  let r;
+  try { r = await captureOrder(env, String(b.paypal || '')); } catch (e) {
+    await log(env, 'capture-error', { paypal: b.paypal, error: e.message, issue: e.issue });
+    return json({ error: e.issue === 'INSTRUMENT_DECLINED' ? 'DECLINED' : 'CAPTURE' }, 502);
+  }
+  if (r.error) return json({ error: r.error }, r.status);
+  const doc = await getJSON(env.DATA, `orders/${r.id}.json`);
+  const k = await sign(env, 'order', r.id);
+  const prefix = doc.lang === 'de' ? '' : `/${doc.lang}`;
+  return json({ id: r.id, url: `${prefix}/bestellung/${r.id}?k=${k}` });
+}
+
+const masterUrl = async (env, work, sq) => {
+  const e = Math.floor(Date.now() / 1000) + 60 * 86400;
+  const name = `${work}${sq ? '-sq' : ''}`;
+  return `${site(env)}/api/master/${name}.jpg?e=${e}&s=${await sign(env, 'master', name, e)}`;
+};
+
+// GET /api/master/<id>[-sq].jpg?e=&s= — the print file for Printify (signed, expiring link to the private bucket)
+export async function master(env, name, url) {
+  const m = name.match(/^([a-z-]+-\d{2,3})(-sq)?\.jpg$/);
+  if (!m || !(await verify(env, 'master', `${m[1]}${m[2] || ''}`, url.searchParams.get('s'), url.searchParams.get('e')))) return new Response('forbidden', { status: 403 });
+  const o = await env.DATA.get(`${m[2] ? 'master-sq' : 'master'}/${m[1]}.jpg`);
+  if (!o) return new Response('not found', { status: 404 });
+  return new Response(o.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600' } });
+}
+
+// Paid → Printify order (inline print files with exact placement) → send to production.
+export async function fulfil(env, id) {
+  const key = `orders/${id}.json`;
+  const claimed = await update(env.DATA, key, (d) => {
+    if (d.status === 'paid' || (d.status === 'submitting' && Date.now() - Date.parse(d.updated || 0) > 10 * 60_000)) return push(d, 'submitting');
+    return null;
+  });
+  if (claimed?.status !== 'submitting' || !printify.printifyReady(env)) {
+    if (claimed?.status === 'submitted') return sendOff(env, claimed);
+    return claimed;
+  }
+  const doc = claimed;
+  const catalog = await loadCatalog(env);
+  const shop = await printify.shopId(env, catalog);
+  const items = [];
+  for (const [i, it] of doc.items.entries()) {
+    const l = line(it.line);
+    const work = await loadWork(env, it.work);
+    const v = catalog.lines[`${it.line}:${it.bp}`]?.variants.find((x) => x.id === it.variant);
+    if (!l || !work || !v) throw new Error(`item ${i} not in catalog`);
+    const src = await masterUrl(env, it.work, l.master === 'sq');
+    items.push({
+      print_provider_id: l.pp, blueprint_id: it.bp, variant_id: it.variant, quantity: it.qty, external_id: `${id}-${i + 1}`,
+      print_areas: { front: placement(l, v, work).map((p) => ({ src, ...p })) },
+      ...(l.canvas ? { print_details: { print_on_side: 'mirror' } } : {}),
+    });
+  }
+  let pfo;
+  try {
+    pfo = await printify.createOrder(env, shop, doc, items, doc.address);
+  } catch (e) {
+    if (e.status === 409) pfo = await printify.findByExternal(env, shop, id);
+    if (!pfo?.id) {
+      await update(env.DATA, key, (d) => push(d, 'paid', `printify: ${e.message}`));
+      await log(env, 'printify-create-failed', { id, error: e.message });
+      throw e;
+    }
+  }
+  await createJSON(env.DATA, `pfo/${pfo.id}`, { id });
+  const next = await update(env.DATA, key, (d) => push({ ...d, printify: { id: pfo.id, shop, status: 'on-hold', shipments: [] } }, 'submitted'));
+  return sendOff(env, next);
+}
+
+async function sendOff(env, doc) {
+  try {
+    await printify.sendToProduction(env, doc.printify.shop, doc.printify.id);
+    return update(env.DATA, `orders/${doc.id}.json`, (d) => (d.status === 'submitted' ? push(d, 'in_production') : null));
+  } catch (e) {
+    await log(env, 'send-to-production-failed', { id: doc.id, error: e.message });
+    return doc;
+  }
+}
+
+// ---------- Webhooks ----------
+async function once(env, ns, eventId) {
+  if (!eventId) return true;
+  return Boolean(await createJSON(env.DATA, `events/${ns}/${String(eventId).replace(/[^\w.-]/g, '')}`, { at: new Date().toISOString() }));
+}
+
+export async function paypalWebhook(request, env) {
+  const raw = await request.text();
+  let ok = false;
+  try { ok = await paypal.verifyWebhook(env, request, raw); } catch (e) { await log(env, 'paypal-webhook-verify-error', { error: e.message }); }
+  if (!ok) return new Response('invalid', { status: 400 });
+  const ev = JSON.parse(raw);
+  if (!(await once(env, 'paypal', ev.id))) return new Response('ok');
+  const r = ev.resource || {};
+  await log(env, 'paypal-webhook', { type: ev.event_type, resource: r.id });
+  try {
+    if (ev.event_type === 'CHECKOUT.ORDER.APPROVED') await captureOrder(env, r.id);
+    if (ev.event_type === 'PAYMENT.CAPTURE.COMPLETED') {
+      const ppId = r.supplementary_data?.related_ids?.order_id;
+      if (ppId) await captureOrder(env, ppId);
+      const id = r.custom_id || r.invoice_id;
+      if (id) {
+        const d = await update(env.DATA, `orders/${id}.json`, (x) => (x.status === 'payment_pending' ? push(x, 'paid') : null));
+        if (d?.status === 'paid') await fulfil(env, id);
+      }
+    }
+    if (['PAYMENT.CAPTURE.REFUNDED', 'PAYMENT.CAPTURE.REVERSED', 'PAYMENT.CAPTURE.DENIED'].includes(ev.event_type)) {
+      const id = r.custom_id || r.invoice_id;
+      if (id) {
+        const d = await update(env.DATA, `orders/${id}.json`, (x) => push(x, ev.event_type === 'PAYMENT.CAPTURE.DENIED' ? 'payment_failed' : 'refunded', ev.event_type));
+        if (d?.printify?.id && d.status === 'refunded') await printify.cancelOrder(env, d.printify.shop, d.printify.id).catch((e) => log(env, 'printify-cancel-failed', { id, error: e.message }));
+      }
+    }
+    if (ev.event_type === 'CUSTOMER.DISPUTE.CREATED') await log(env, 'dispute', { resource: r.dispute_id, reason: r.reason });
+  } catch (e) {
+    await log(env, 'paypal-webhook-error', { type: ev.event_type, error: e.message });
+    return new Response('retry', { status: 500 });
+  }
+  return new Response('ok');
+}
+
+const PF_STATUS = { 'on-hold': 'submitted', 'sending-to-production': 'in_production', 'in-production': 'in_production', fulfilled: 'shipped', 'partially-fulfilled': 'shipped', canceled: 'cancelled', 'has-issues': 'in_production' };
+
+export async function printifyWebhook(request, env) {
+  const raw = await request.text();
+  if (!(await printify.verifyWebhook(env, request, raw))) return new Response('invalid', { status: 400 });
+  const ev = JSON.parse(raw);
+  if (!(await once(env, 'printify', ev.id))) return new Response('ok');
+  const pfId = ev.resource?.id;
+  const map = pfId && (await getJSON(env.DATA, `pfo/${pfId}`));
+  await log(env, 'printify-webhook', { type: ev.type, order: map?.id, printify: pfId });
+  if (!map?.id) return new Response('ok');
+  const data = ev.resource?.data || {};
+  const doc = await update(env.DATA, `orders/${map.id}.json`, (d) => {
+    const p = { ...(d.printify || {}), shipments: [...(d.printify?.shipments || [])] };
+    let status = d.status;
+    if (ev.type === 'order:updated' && data.status) { p.status = data.status; status = PF_STATUS[data.status] || status; }
+    if (ev.type === 'order:sent-to-production') status = 'in_production';
+    if (ev.type === 'order:shipment:created') {
+      p.shipments.push({ carrier: data.carrier?.code, number: data.carrier?.tracking_number, url: data.carrier?.tracking_url, at: data.shipped_at });
+      status = 'shipped';
+    }
+    if (ev.type === 'order:shipment:delivered') status = 'delivered';
+    if (['refunded'].includes(d.status)) status = d.status;
+    const next = { ...d, printify: p };
+    return status !== d.status ? push(next, status) : next;
+  });
+  if (ev.type === 'order:shipment:created' && doc?.paypal?.capture && data.carrier?.tracking_number) {
+    await paypal.addTracking(env, doc.paypal.id, doc.paypal.capture, data.carrier.tracking_number, data.carrier.code).catch((e) => log(env, 'paypal-tracking-failed', { id: map.id, error: e.message }));
+  }
+  if (['delivered', 'cancelled', 'refunded'].includes(doc?.status)) await env.DATA.delete(OPEN(map.id));
+  return new Response('ok');
+}
+
+// ---------- Cron: repair what a browser or webhook missed ----------
+export async function sync(env) {
+  const list = await env.DATA.list({ prefix: 'open/', limit: 200 });
+  for (const o of list.objects) {
+    const id = o.key.slice(5);
+    const d = await getJSON(env.DATA, `orders/${id}.json`);
+    if (!d) { await env.DATA.delete(o.key); continue; }
+    const age = Date.now() - Date.parse(d.updated || d.created);
+    try {
+      if (d.status === 'created') {
+        if (age > 3 * 86400_000) { await env.DATA.delete(o.key); continue; }
+        if (d.paypal?.id && age > 5 * 60_000) {
+          const ppo = await paypal.getOrder(env, d.paypal.id).catch(() => null);
+          if (['APPROVED', 'COMPLETED'].includes(ppo?.status)) await captureOrder(env, d.paypal.id);
+        }
+      } else if (d.status === 'paid' || d.status === 'submitting') {
+        if (age > 2 * 60_000) await fulfil(env, id);
+      } else if (d.status === 'submitted') {
+        await sendOff(env, d);
+      } else if (['in_production', 'shipped'].includes(d.status) && age > 6 * 3600_000 && d.printify?.id) {
+        const p = await printify.getOrder(env, d.printify.shop, d.printify.id);
+        await update(env.DATA, `orders/${id}.json`, (x) => {
+          const shipments = (p.shipments || []).map((s) => ({ carrier: s.carrier, number: s.number, url: s.url, at: s.shipped_at || s.delivered_at }));
+          const status = p.status === 'fulfilled' ? (p.shipments?.every((s) => s.delivered_at) ? 'delivered' : 'shipped') : PF_STATUS[p.status] || x.status;
+          const next = { ...x, printify: { ...x.printify, status: p.status, shipments: shipments.length ? shipments : x.printify.shipments } };
+          return status !== x.status ? push(next, status) : next;
+        });
+      } else if (['delivered', 'cancelled', 'refunded', 'payment_failed'].includes(d.status)) {
+        await env.DATA.delete(o.key);
+      }
+    } catch (e) {
+      await log(env, 'sync-error', { id, error: e.message });
+    }
+  }
+}
+
+// Public view of an order (token required).
+export async function view(env, id, k) {
+  if (!/^RB-\d{6}-[A-Z0-9]{6}$/.test(id) || !(await verify(env, 'order', id, k))) return null;
+  return getJSON(env.DATA, `orders/${id}.json`);
+}
+
+// POST /api/track { id, email } or { id, k } → the order's tracking (Shopee style) for the chat and the status page.
+// A wrong number and a wrong e-mail give the same answer, so order numbers cannot be probed.
+export async function track(request, env) {
+  const b = await readJSON(request, 2000);
+  const id = String(b.id || '').trim().toUpperCase();
+  if (!/^RB-\d{6}-[A-Z0-9]{6}$/.test(id)) return json({ error: 'INPUT' }, 400);
+  const d = await getJSON(env.DATA, `orders/${id}.json`);
+  const email = String(b.email || '').trim().toLowerCase();
+  const ok = d && ((b.k && (await verify(env, 'order', id, String(b.k)))) || (email && [d.payer?.email, d.address?.email].some((x) => x && x.toLowerCase() === email)));
+  if (!ok) return json({ error: 'NOT_FOUND' }, 404);
+  const prefix = d.lang === 'de' ? '' : `/${d.lang}`;
+  return json({ ...summary(d), url: `${prefix}/bestellung/${id}?k=${await sign(env, 'order', id)}` });
+}
+
+// POST /api/bestellung/suche { id, email } → link with token (order number + the PayPal/shipping e-mail)
+export async function lookup(request, env) {
+  const b = await readJSON(request);
+  const id = String(b.id || '').trim().toUpperCase();
+  const email = String(b.email || '').trim().toLowerCase();
+  if (!/^RB-\d{6}-[A-Z0-9]{6}$/.test(id) || !email) return json({ error: 'INPUT' }, 400);
+  const d = await getJSON(env.DATA, `orders/${id}.json`);
+  const ok = d && [d.payer?.email, d.address?.email].some((x) => x && x.toLowerCase() === email);
+  if (!ok) return json({ error: 'NOT_FOUND' }, 404);
+  const prefix = d.lang === 'de' ? '' : `/${d.lang}`;
+  return json({ url: `${prefix}/bestellung/${id}?k=${await sign(env, 'order', id)}` });
+}
+
+// POST /api/quote { cart, country, lang } → current prices of the cart for one country (nothing is stored).
+export async function quoteCart(request, env) {
+  const b = await readJSON(request);
+  const country = String(b.country || '').toUpperCase();
+  const lang = ['de', 'en', 'fr'].includes(b.lang) ? b.lang : 'de';
+  if (!EU.includes(country)) return json({ error: 'COUNTRY' }, 422);
+  if (!Array.isArray(b.cart) || b.cart.length > MAX_ITEMS) return json({ error: 'CART' }, 422);
+  const items = [];
+  for (const c of b.cart) {
+    try {
+      const p = await priced(env, [c], country, lang);
+      items.push({ ok: true, ...p.items[0] });
+    } catch (e) {
+      if (e.code === 'CATALOG') return json({ error: 'CATALOG' }, 503);
+      items.push({ ok: false, error: e.code || 'CART', work: c.work, line: c.line, variant: c.variant });
+    }
+  }
+  const total = Math.round(items.filter((i) => i.ok).reduce((n, i) => n + i.unit * i.qty, 0) * 100) / 100;
+  return json({ country, items, total, payable: items.length > 0 && items.every((i) => i.ok) });
+}
+
+// POST /api/widerruf { name, order, email, scope, note, lang } – the withdrawal function (§ 356a BGB): every declaration
+// is stored with its time of receipt; the acknowledgement is shown at once and can be saved by the consumer.
+export async function withdraw(request, env, impressum) {
+  const b = await readJSON(request, 5000);
+  const name = String(b.name || '').trim().slice(0, 120);
+  const order = String(b.order || '').trim().toUpperCase().slice(0, 40);
+  const email = String(b.email || '').trim().slice(0, 160);
+  const scope = b.scope === 'part' ? 'part' : 'all';
+  const note = String(b.note || '').trim().slice(0, 600);
+  const lang = ['de', 'en', 'fr'].includes(b.lang) ? b.lang : 'de';
+  if (!name || !order || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: 'INPUT' }, 400);
+  const at = new Date();
+  const when = at.toLocaleString({ de: 'de-DE', en: 'en-GB', fr: 'fr-FR' }[lang], { timeZone: 'Europe/Berlin', dateStyle: 'long', timeStyle: 'medium' });
+  const doc0 = /^RB-\d{6}-[A-Z0-9]{6}$/.test(order) ? await getJSON(env.DATA, `orders/${order}.json`) : null;
+  const matched = Boolean(doc0);
+  const trader = [impressum?.operator || 'Rubiy', impressum?.street, [impressum?.zip, impressum?.city].filter(Boolean).join(' '), impressum?.country].filter(Boolean).join(', ');
+  const L = {
+    de: ['Eingangsbestätigung Ihres Widerrufs', 'Ihr Widerruf ist bei uns eingegangen am', 'Bestellung', 'Verbraucher', 'Umfang', 'gesamte Bestellung', 'Teilwiderruf', 'Händler'],
+    en: ['Acknowledgement of receipt of your withdrawal', 'Your withdrawal was received on', 'Order', 'Consumer', 'Scope', 'whole order', 'partial withdrawal', 'Trader'],
+    fr: ['Accusé de réception de votre rétractation', 'Votre rétractation a été reçue le', 'Commande', 'Consommateur', 'Étendue', 'toute la commande', 'rétractation partielle', 'Vendeur'],
+  }[lang];
+  const receipt = `${L[0]}\n\n${L[1]} ${when} (Europe/Berlin).\n${L[2]}: ${order}\n${L[3]}: ${name} <${email}>\n${L[4]}: ${scope === 'part' ? `${L[6]} – ${note}` : L[5]}\n${L[7]}: ${trader}\nrubiy.de`;
+  const rnd = crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
+  await createJSON(env.DATA, `withdrawals/${at.toISOString()}-${rnd}.json`, { at: at.toISOString(), name, order, email, scope, note, lang, matched, receipt });
+  if (matched) await update(env.DATA, `orders/${order}.json`, (d) => ({ ...d, withdrawal: { at: at.toISOString(), scope, note }, history: [...(d.history || []), { at: at.toISOString(), status: d.status, note: `withdrawal received (${scope})` }] }));
+  await log(env, 'withdrawal', { order, matched, scope });
+  return json({ ok: true, at: at.toISOString(), when, receipt });
+}
+
+export const orderTitle = (lang) => T[lang] || T.de;
+export { captureOrder };
+export const PAID = ['paid', 'submitting', 'submitted', 'in_production', 'shipped', 'delivered'];

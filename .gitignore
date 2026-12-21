@@ -2,3 +2,6 @@
 node_modules/
 .dev.vars
 .env
+contracts/out/
+contracts/cache/
+contracts/lib/
