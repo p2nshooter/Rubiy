@@ -64,7 +64,7 @@ ${header(lang, o.path || '/', o.active)}<main id="main">${o.body}</main>${footer
 <button class="chat-fab" type="button" data-chat-open aria-haspopup="dialog" aria-label="${esc(T[lang].chatOpen)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="9" cy="10.5" r="1" fill="currentColor"/><circle cx="12" cy="10.5" r="1" fill="currentColor"/><circle cx="15" cy="10.5" r="1" fill="currentColor"/></svg><span>${esc(T[lang].chatFab)}</span></button>
 <section class="chat" data-chat hidden role="dialog" aria-modal="false" aria-label="${esc(T[lang].chatOpen)}"></section>
 <script type="application/json" id="i18n">${JSON.stringify(T[lang].ui).replace(/</g, '\\u003c')}</script>
-<script src="/rubiy.js?v=${VERSION}" defer></script>${o.scripts || ''}</body></html>`;
+<script type="module" src="/rubiy.js?v=${VERSION}"></script>${o.scripts || ''}</body></html>`;
 }
 
 function intro(lang) {
