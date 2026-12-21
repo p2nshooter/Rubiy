@@ -81,6 +81,20 @@ jobs:
             fi
           fi
           echo "ZONE=$Z" >> "$GITHUB_ENV"
+      - name: Ensure D1 database "rubiy"
+        run: |
+          API=https://api.cloudflare.com/client/v4
+          if [ "$CF_MODE" = token ]; then H=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json"); else H=(-H "X-Auth-Email: $CLOUDFLARE_EMAIL" -H "X-Auth-Key: $CLOUDFLARE_API_KEY" -H "Content-Type: application/json"); fi
+          ID=$(curl -sS "${H[@]}" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database?name=rubiy" | jq -r '.result[]? | select(.name=="rubiy") | .uuid' | head -1)
+          if [ -z "$ID" ]; then
+            R=$(curl -sS "${H[@]}" -X POST "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database" --data '{"name":"rubiy","primary_location_hint":"weur"}')
+            echo "create d1: $(echo "$R" | jq -c '{success, errors: [.errors[]? | {code, message}]}')"
+            ID=$(echo "$R" | jq -r '.result.uuid // empty')
+          fi
+          [ -n "$ID" ] || { echo "D1 database id not found"; exit 1; }
+          echo "d1 id: $ID"
+          sed -i "s/^database_id = .*/database_id = \"$ID\"/" wrangler.toml
+          grep -n database_id wrangler.toml
       - name: Deploy Worker, assets and cron
         run: npx --yes wrangler@4 deploy
       - name: Sync Worker secrets
