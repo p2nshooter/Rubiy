@@ -153,12 +153,17 @@ jobs:
         run: |
           sleep 20
           fail=0
-          for p in / /werke /nft /versand /zertifikat /konto /en/konto /bestellstatus /impressum /api/status /kb/de.json /sitemap.xml /rubiy.css /rubiy.js /konto.js /img/favicon.svg; do
+          # The runner's country would send it to another language, so the German pages are asked for with the language
+          # cookie set to German; the other languages are asked for under their own prefix.
+          for p in / /werke /nft /versand /zertifikat /konto /en/konto /bestellstatus /impressum /id /ar/werke /hi/ueber /ja/zertifikat /zh/nft /ko/versand /es/impressum /pt/konto /api/status /kb/de.json /kb/ja.json /sitemap.xml /rubiy.css /rubiy.js /konto.js /img/favicon.svg; do
             for t in 1 2 3 4 5 6; do   # a new version can take a minute to reach every edge
-              c=$(curl -sS -o /dev/null -w '%{http_code}' "https://rubiy.de$p?smoke=$t"); [ "$c" = 200 ] && break; sleep 10
+              c=$(curl -sS -o /dev/null -w '%{http_code}' -H 'cookie: rubiy_lang=de' "https://rubiy.de$p?smoke=$t"); [ "$c" = 200 ] && break; sleep 10
             done
             echo "$c $p"; [ "$c" = 200 ] || fail=1
           done
+          # Language choice: the menu link sets the cookie and leads to the chosen language.
+          L=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "https://rubiy.de/sprache/ja?zu=%2Fwerke"); echo "language menu: $L"
+          case "$L" in "302 https://rubiy.de/ja/werke") ;; *) fail=1 ;; esac
           R=$(curl -sS https://rubiy.de/api/status); echo "$R" | jq -c .
           [ "$(echo "$R" | jq -r '.rates // empty')" != "" ] || { echo "::warning::rates still empty"; }
           curl -sS https://rubiy.de/api/status | jq -c .

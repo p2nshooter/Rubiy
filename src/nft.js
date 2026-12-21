@@ -52,6 +52,24 @@ function deployData(env, g, owner) {
 }
 
 // One cron step: confirm pending deployments, then deploy the next gallery contracts while the gas wallet can pay.
+// Read-only cost estimate for creating the contracts, shown in /admin BEFORE the owner saves the owner wallet. Nothing is
+// signed or sent: eth_estimateGas with the gas wallet as a stand-in owner, the current fees and the gas wallet's balance.
+export async function estimate(env) {
+  if (!env.NFT_DEPLOYER_KEY) return null;
+  const key = `config/nft-estimate-${chainOf(env)}.json`;
+  const have = await getJSON(env.DATA, key);
+  if (have && Date.now() - Date.parse(have.at) < 3600_000) return have;
+  const chain = chainOf(env);
+  const me = addressOf(env.NFT_DEPLOYER_KEY);
+  const data = deployData(env, GALLERIES[0], me);
+  const [gasHex, balHex, f] = await Promise.all([rpc(chain, 'eth_estimateGas', [{ from: me, data }]), rpc(chain, 'eth_getBalance', [me, 'latest']), fees(chain)]);
+  const gas = (BigInt(gasHex) * 12n) / 10n;
+  const per = gas * f.maxFeePerGas + (await l1Fee(chain, (data.length - 2) / 2 + 120));
+  const doc = { per: Number(per) / 1e18, all: (Number(per) * GALLERIES.length) / 1e18, balance: Number(BigInt(balHex)) / 1e18, at: new Date().toISOString() };
+  await putJSON(env.DATA, key, doc);
+  return doc;
+}
+
 export async function deployStep(env, max = 3) {
   const chain = chainOf(env);
   if (!env.NFT_DEPLOYER_KEY || !env.NFT_SIGNER_KEY) return { state: 'keys-missing' };

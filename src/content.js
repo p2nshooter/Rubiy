@@ -1,6 +1,8 @@
 // Text pages of rubiy.de: about, NFT editions, shipping and the legal pages (German law; English and French versions
 // for buyers who order in those languages). The trader's identity is never written into this public repository: it is
 // read from R2 (rubiy-data/config/impressum.json), which the owner fills in on /admin.
+import { fill } from './langs.js';
+import { LOC } from './locales/index.js';
 import { esc } from './util.js';
 import { cached } from './store.js';
 import { T, COUNTRIES } from './i18n.js';
@@ -10,17 +12,27 @@ import { page, pre, textPage, siteOf, cdnOf } from './pages.js';
 import { CHAINS } from './eth.js';
 
 export const loadImpressum = (env) => cached(env.DATA, 'config/impressum.json', 5 * 60_000);
+// A page text in the visitor's language: written here for de/en/fr, taken from the hand-written locale file for the
+// other languages ({name} placeholders filled in), English otherwise. Legal texts are not re-worded in other languages:
+// they get the English text with a short note in their own language that the German version is binding.
+function body(lang, H, key, vars = {}, legal = false) {
+  if (H[lang]) return H[lang];
+  const tpl = !legal && LOC[lang]?.pages?.[key];
+  if (tpl) return fill(tpl, vars);
+  const note = legal && T[lang]?.x?.legalNote ? `<p class="muted small legal-note">${esc(T[lang].x.legalNote)}</p>` : '';
+  return note + H.en;
+}
 const contact = (env, c) => c?.email || env.CONTACT_EMAIL || 'support@rubiy.de';
 
 // Name, address and e-mail of the trader as one HTML block (or a clear placeholder while the owner has not filled it in).
 function trader(env, c, lang, { phone = true, vat = true } = {}) {
-  const missing = { de: 'Die vollständige Anschrift wird in Kürze ergänzt.', en: 'The full postal address will be added shortly.', fr: 'L’adresse postale complète sera ajoutée prochainement.' }[lang];
+  const missing = T[lang].x.addressMissing;
   const lines = [c?.operator || 'Rubiy', c?.person, c?.street, [c?.zip, c?.city].filter(Boolean).join(' '), c?.country].filter(Boolean).map(esc);
   if (!c?.street) lines.push(`<em>${missing}</em>`);
   const mail = contact(env, c);
-  lines.push(`${{ de: 'E-Mail', en: 'E-mail', fr: 'E-mail' }[lang]}: <a href="mailto:${esc(mail)}">${esc(mail)}</a>`);
-  if (phone && c?.phone) lines.push(`${{ de: 'Telefon', en: 'Phone', fr: 'Téléphone' }[lang]}: ${esc(c.phone)}`);
-  if (vat && c?.vatId) lines.push(`${{ de: 'USt-IdNr.', en: 'VAT ID', fr: 'N° TVA' }[lang]}: ${esc(c.vatId)}`);
+  lines.push(`${esc(T[lang].x.email)}: <a href="mailto:${esc(mail)}">${esc(mail)}</a>`);
+  if (phone && c?.phone) lines.push(`${esc(T[lang].x.phone)}: ${esc(c.phone)}`);
+  if (vat && c?.vatId) lines.push(`${esc(T[lang].x.vat)}: ${esc(c.vatId)}`);
   return `<p class="address">${lines.join('<br>')}</p>`;
 }
 const oneLine = (env, c) => [c?.operator || 'Rubiy', c?.street, [c?.zip, c?.city].filter(Boolean).join(' '), c?.country, contact(env, c)].filter(Boolean).map(esc).join(', ');
@@ -30,7 +42,7 @@ export function aboutPage(env, lang, index) {
   const t = T[lang];
   const n = index?.works?.length || 0;
   const halls = GALLERIES.map((g) => `<li style="--hall:${g.color}"><a href="${pre(lang)}/galerie/${g.slug}"><b>${g.hall}</b> ${esc(g.name[lang])}</a><span>${esc(g.line[lang])}</span></li>`).join('');
-  const html = {
+  const html = body(lang, {
     de: `<p class="lead">Rubiy ist eine Online-Galerie und ein Kunsthandel. In zehn Hallen hängen ${n || 'hundert'} Werke – Alte Meister und Moderne, Landschaften und Traumwelten, Heiteres und Legendäres. Jedes Werk erzählt eine eigene Geschichte, die Sie neben dem Bild lesen können.</p>
 <h2>Wie unsere Werke entstehen</h2><p>Die Werke sind Originale des Rubiy-Studios. Sie entstehen digital: Wir entwerfen Motiv, Stil und Erzählung, erzeugen die Bilder mit generativer Bildsoftware, wählen aus, vergrößern sie für den Druck und schreiben zu jedem Werk seine Geschichte. Sie sehen aus wie Gemälde – es sind aber keine handgemalten Unikate, sondern hochwertige Drucke dieser digitalen Originale.</p>
 <h2>Gedruckt auf Bestellung</h2><p>Jedes Stück wird erst gefertigt, wenn Sie es bestellen – von spezialisierten Druckpartnern, vor allem in Europa. Bei jedem Produkt nennen wir das Material genau so, wie der Hersteller es beschreibt, und zeigen seinen Originaltext. Die Leinwände bestehen je nach Produkt aus Baumwolle oder einem Baumwoll-Polyester-Gewebe auf einem Holz-Keilrahmen – dem Material, auf dem auch Maler arbeiten.</p>
@@ -46,7 +58,7 @@ export function aboutPage(env, lang, index) {
 <h2>Imprimé à la commande</h2><p>Chaque pièce n’est fabriquée qu’au moment de votre commande – par des partenaires d’impression spécialisés, surtout en Europe. Pour chaque produit, nous citons la matière exactement comme le fabricant la décrit et montrons son texte original. Selon le produit, les toiles sont en coton ou en tissu coton-polyester sur châssis en bois – la matière sur laquelle travaillent les peintres.</p>
 <h2>Un prix, tout compris</h2><p>Le prix affiché comprend l’impression, la livraison dans votre pays de l’UE, la TVA, les éventuels droits de douane et les frais de paiement. Rien ne s’ajoute à la livraison.</p>
 <h2>Une édition numérique en plus</h2><p>Chaque tirage acheté donne droit à une édition NFT gratuite de l’œuvre sur Base. <a href="${pre(lang)}/nft">En savoir plus</a>.</p><h2>Les salles</h2><ul class="hall-list">${halls}</ul>`,
-  }[lang];
+  }, 'about', { n: n || 100, p: pre(lang), halls });
   return textPage(env, lang, '/ueber', t.aboutTitle, html, { active: 'about' });
 }
 
@@ -56,9 +68,9 @@ export function nftPage(env, lang, st, chainId) {
   const chain = CHAINS[chainId] || CHAINS[8453];
   const rows = GALLERIES.map((g) => {
     const a = st?.contracts?.[g.slug]?.address;
-    return `<tr style="--hall:${g.color}"><td><b>${g.hall}</b> ${esc(g.name[lang])}</td><td>${esc(g.symbol)}</td><td>${a ? `<a href="${chain.explorer}/address/${a}" rel="noopener" target="_blank"><code>${a.slice(0, 6)}…${a.slice(-4)}</code></a>` : `<span class="muted">${{ de: 'wird angelegt', en: 'being created', fr: 'en création' }[lang]}</span>`}</td></tr>`;
+    return `<tr style="--hall:${g.color}"><td><b>${g.hall}</b> ${esc(g.name[lang])}</td><td>${esc(g.symbol)}</td><td>${a ? `<a href="${chain.explorer}/address/${a}" rel="noopener" target="_blank"><code>${a.slice(0, 6)}…${a.slice(-4)}</code></a>` : `<span class="muted">${esc(T[lang].x.creating)}</span>`}</td></tr>`;
   }).join('');
-  const html = {
+  const html = body(lang, {
     de: `<p class="lead">Zu jedem gekauften Druck gehört eine kostenlose digitale Edition des Werks – ein NFT auf Base, dem Ethereum-Netzwerk von Coinbase.</p>
 <h2>So funktioniert es</h2><ol><li>Sie kaufen einen Druck – Leinwand, Poster oder ein anderes Produkt.</li><li>Auf Ihrer Bestellseite erscheint für jedes gekaufte Stück eine Edition des Werks.</li><li>Sie verbinden Ihre Wallet (z. B. Coinbase Wallet oder MetaMask) und holen die Edition ab. Die Netzwerkgebühr auf Base zahlen Sie selbst – meist wenige Cent.</li></ol>
 <h2>Die Regeln – fest im Vertrag</h2><ul><li>Eine Vertragsadresse je Halle: zehn Verträge (ERC-1155), jedes Werk ist ein Token der Halle.</li><li>Höchstens 10.000 Editionen je Werk – mehr kann der Vertrag nicht ausgeben.</li><li>Jede Edition gehört zu einem bezahlten Druck; jede Berechtigung lässt sich nur einmal einlösen.</li><li>Beim Weiterverkauf gilt eine Creator-Gebühr von 10 % (ERC-2981). Der Satz ist im Vertrag unveränderlich festgelegt; Marktplätze, die den Standard unterstützen, führen sie automatisch ab.</li></ul>
@@ -71,8 +83,8 @@ export function nftPage(env, lang, st, chainId) {
 <h2>Comment ça marche</h2><ol><li>Vous achetez un tirage – toile, affiche ou autre produit.</li><li>Votre page de commande affiche une édition de l’œuvre pour chaque pièce achetée.</li><li>Vous connectez votre wallet (p. ex. Coinbase Wallet ou MetaMask) et récupérez l’édition. Les frais de réseau sur Base sont à votre charge – souvent quelques centimes.</li></ol>
 <h2>Les règles – inscrites dans le contrat</h2><ul><li>Une adresse de contrat par salle : dix contrats (ERC-1155), chaque œuvre est un jeton de sa salle.</li><li>10 000 éditions au maximum par œuvre – le contrat ne peut pas en émettre davantage.</li><li>Chaque édition correspond à un tirage payé ; chaque droit ne s’utilise qu’une fois.</li><li>Des frais de créateur de 10 % s’appliquent à la revente (ERC-2981). Le taux est fixé définitivement dans le contrat ; les places de marché qui respectent la norme les reversent automatiquement.</li></ul>
 <p class="muted small">L’édition est un cadeau joint au tirage, pas un placement. Elle permet l’affichage privé de l’œuvre ; aucun autre droit sur l’œuvre n’est cédé.</p>`,
-  }[lang];
-  const table = `<h2>${{ de: 'Die zehn Verträge', en: 'The ten contracts', fr: 'Les dix contrats' }[lang]} · ${esc(chain.name)}</h2><table class="contracts"><thead><tr><th>${esc(t.hall)}</th><th>Symbol</th><th>${{ de: 'Vertrag', en: 'Contract', fr: 'Contrat' }[lang]}</th></tr></thead><tbody>${rows}</tbody></table>`;
+  }, 'nft', {});
+  const table = `<h2>${esc(T[lang].x.contracts)} · ${esc(chain.name)}</h2><table class="contracts"><thead><tr><th>${esc(t.hall)}</th><th>Symbol</th><th>${esc(T[lang].x.contract)}</th></tr></thead><tbody>${rows}</tbody></table>`;
   return textPage(env, lang, '/nft', t.nftTitle, html + table, { active: 'nft' });
 }
 
@@ -91,7 +103,7 @@ export function coverSvg(slug) {
 export function versandPage(env, lang, catalog) {
   const t = T[lang];
   const cc = Object.keys(COUNTRIES).map((c) => COUNTRIES[c][lang]).sort((a, b) => a.localeCompare(b, lang)).join(', ');
-  const day = { de: 'Tage', en: 'days', fr: 'jours' }[lang];
+  const day = T[lang].x.days;
   const rows = LINES.map((l) => {
     const c = catalog?.lines?.[`${l.key}:${l.bp}`];
     if (!c) return '';
@@ -99,8 +111,8 @@ export function versandPage(env, lang, catalog) {
     const de = c.delivery?.DE ? `${c.delivery.DE[0]}–${c.delivery.DE[1]} ${day}` : '–';
     return `<tr><td>${esc(GROUPS[l.group][lang])}: ${esc(l.name[lang])}</td><td>${esc(c.provider?.title || '')}${c.provider?.country ? ` (${esc(COUNTRIES[c.provider.country]?.[lang] || c.provider.country)})` : ''}</td><td>${h}</td><td>${de}</td></tr>`;
   }).join('');
-  const head = { de: ['Produkt', 'Gefertigt von', 'Fertigung', 'Versand nach DE'], en: ['Product', 'Made by', 'Production', 'Shipping to DE'], fr: ['Produit', 'Fabriqué par', 'Fabrication', 'Livraison en DE'] }[lang];
-  const html = {
+  const head = T[lang].x.shipHead.map(esc);
+  const html = body(lang, {
     de: `<h2>Lieferländer</h2><p>Wir liefern in alle 27 Mitgliedstaaten der EU: ${esc(cc)}.</p>
 <h2>Preise</h2><p>Alle Preise sind Endpreise in Euro. Sie enthalten die Mehrwertsteuer, den Versand in Ihr Land, gegebenenfalls anfallende Einfuhrabgaben und die Zahlungsgebühr. Weitere Kosten entstehen nicht. Der Preis kann je nach Lieferland abweichen, weil Steuern und Versand sich unterscheiden; Sie sehen ihn vor der Bestellung.</p>
 <h2>Zahlung</h2><p>Sie bezahlen sicher über PayPal – mit Ihrem PayPal-Konto oder den Zahlarten, die PayPal Ihnen anbietet (z. B. Lastschrift oder Kredit- und Debitkarte, auch ohne PayPal-Konto). Ihr Konto wird mit dem Abschluss der Bestellung belastet.</p>
@@ -113,7 +125,7 @@ export function versandPage(env, lang, catalog) {
 <h2>Prix</h2><p>Tous les prix sont des prix finaux en euros. Ils comprennent la TVA, la livraison dans votre pays, les éventuels frais d’importation et les frais de paiement. Aucun autre coût ne s’ajoute. Le prix peut varier selon le pays de livraison, car les taxes et l’expédition diffèrent ; il s’affiche avant la commande.</p>
 <h2>Paiement</h2><p>Vous payez en toute sécurité avec PayPal – avec votre compte PayPal ou les moyens que PayPal vous propose (p. ex. prélèvement ou carte bancaire, aussi sans compte PayPal). Votre compte est débité à la validation de la commande.</p>
 <h2>Fabrication et délai de livraison</h2><p>Chaque pièce est fabriquée individuellement après votre commande, puis expédiée avec suivi. Le délai de fabrication est indiqué par le fabricant ; la durée d’acheminement est estimée par notre prestataire Printify pour chaque pays – vous les voyez aussi sur la page du produit. Si une commande contient des produits de fabricants différents, ils arrivent en colis séparés.</p>`,
-  }[lang];
+  }, 'versand', { cc: esc(cc) });
   const table = rows ? `<table class="ship-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>` : '';
   return textPage(env, lang, '/versand', t.legal.versand, howWeWork(lang) + html + table);
 }
@@ -122,7 +134,7 @@ export function versandPage(env, lang, catalog) {
 export function impressumPage(env, lang, c) {
   const t = T[lang];
   const resp = c?.responsible ? esc(c.responsible) : oneLine(env, c);
-  const html = {
+  const html = body(lang, {
     de: `<h2>Angaben gemäß § 5 DDG</h2>${trader(env, c, lang)}${c?.register ? `<p>${esc(c.register)}</p>` : ''}
 <h2>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</h2><p>${resp}</p>
 <h2>Verbraucherstreitbeilegung</h2><p>Wir sind nicht verpflichtet und nicht bereit, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen.</p>
@@ -135,7 +147,7 @@ export function impressumPage(env, lang, c) {
 <h2>Responsable du contenu (§ 18 al. 2 MStV)</h2><p>${resp}</p>
 <h2>Règlement des litiges de consommation</h2><p>Nous ne sommes ni tenus ni disposés à participer à une procédure de règlement des litiges devant un organisme de médiation de la consommation.</p>
 <h2>À propos des œuvres</h2><p>Les œuvres de la galerie sont des originaux numériques de l’atelier Rubiy, créés avec un logiciel d’imagerie générative. Nous vendons des tirages de ces œuvres, pas des tableaux peints à la main.</p>`,
-  }[lang];
+  }, 'impressum', {}, true);
   return textPage(env, lang, '/impressum', t.legal.impressum, html);
 }
 
@@ -143,8 +155,8 @@ export function impressumPage(env, lang, c) {
 export function widerrufPage(env, lang, c) {
   const t = T[lang];
   const who = oneLine(env, c);
-  const btn = { de: 'Vertrag hier widerrufen', en: 'Withdraw from the contract here', fr: 'Se rétracter du contrat ici' }[lang];
-  const html = {
+  const btn = esc(T[lang].x.withdrawBtn);
+  const html = body(lang, {
     de: `<p><a class="btn gold" href="${pre(lang)}/vertrag-widerrufen">${btn}</a></p>
 <h2>Widerrufsrecht</h2><p>Sie haben das Recht, binnen vierzehn Tagen ohne Angabe von Gründen diesen Vertrag zu widerrufen.</p><p>Die Widerrufsfrist beträgt vierzehn Tage ab dem Tag, an dem Sie oder ein von Ihnen benannter Dritter, der nicht der Beförderer ist, die letzte Ware in Besitz genommen haben bzw. hat.</p>
 <p>Um Ihr Widerrufsrecht auszuüben, müssen Sie uns (${who}) mittels einer eindeutigen Erklärung (z. B. ein mit der Post versandter Brief oder E-Mail) über Ihren Entschluss, diesen Vertrag zu widerrufen, informieren. Sie können dafür das beigefügte Muster-Widerrufsformular oder die Widerrufsfunktion auf unserer Website („${btn}“) verwenden, das jedoch nicht vorgeschrieben ist.</p><p>Zur Wahrung der Widerrufsfrist reicht es aus, dass Sie die Mitteilung über die Ausübung des Widerrufsrechts vor Ablauf der Widerrufsfrist absenden.</p>
@@ -163,17 +175,18 @@ export function widerrufPage(env, lang, c) {
 <h2>Effets de la rétractation</h2><p>En cas de rétractation de votre part du présent contrat, nous vous rembourserons tous les paiements reçus de vous, y compris les frais de livraison (à l’exception des frais supplémentaires découlant du fait que vous avez choisi, le cas échéant, un mode de livraison autre que le mode moins coûteux de livraison standard proposé par nous) sans retard excessif et, en tout état de cause, au plus tard quatorze jours à compter du jour où nous sommes informés de votre décision de rétractation du présent contrat. Nous procéderons au remboursement en utilisant le même moyen de paiement que celui que vous aurez utilisé pour la transaction initiale, sauf si vous convenez expressément d’un moyen différent ; en tout état de cause, ce remboursement n’occasionnera pas de frais pour vous. Nous pouvons différer le remboursement jusqu’à ce que nous ayons reçu le bien ou jusqu’à ce que vous ayez fourni une preuve d’expédition du bien, la date retenue étant celle du premier de ces faits.</p>
 <p>Vous devrez renvoyer ou rendre le bien à ${c?.returnAddress ? esc(c.returnAddress) : 'nous-mêmes'} sans retard excessif et, en tout état de cause, au plus tard quatorze jours après que vous nous aurez communiqué votre décision de rétractation du présent contrat. Ce délai est réputé respecté si vous renvoyez le bien avant l’expiration du délai de quatorze jours. Vous devrez prendre en charge les frais directs de renvoi du bien.</p><p>Votre responsabilité est engagée qu’à l’égard de la dépréciation du bien résultant de manipulations autres que celles nécessaires pour établir la nature, les caractéristiques et le bon fonctionnement de ce bien.</p>
 <h2>Modèle de formulaire de rétractation</h2><p class="form-text">(Veuillez compléter et renvoyer le présent formulaire uniquement si vous souhaitez vous rétracter du contrat.)<br>– À l’attention de ${who} :<br>– Je/Nous (*) vous notifie/notifions (*) par la présente ma/notre (*) rétractation du contrat portant sur la vente du bien (*)/pour la prestation de services (*) ci-dessous :<br>– Commandé le (*)/reçu le (*) :<br>– Nom du (des) consommateur(s) :<br>– Adresse du (des) consommateur(s) :<br>– Signature du (des) consommateur(s) (uniquement en cas de notification du présent formulaire sur papier) :<br>– Date :<br>(*) Rayez la mention inutile.</p>`,
-  }[lang];
+  }, 'widerruf', {}, true);
   return textPage(env, lang, '/widerruf', t.legal.widerruf, html);
 }
 
 // The withdrawal function: a form with a confirm button; the receipt (date and time) is shown and can be saved.
 export function withdrawPage(env, lang, prefill = {}) {
-  const L = {
+  const W = {
     de: { t: 'Vertrag widerrufen', intro: 'Hier können Sie Ihren Kaufvertrag widerrufen. Geben Sie an, wer Sie sind, welche Bestellung Sie widerrufen und an welche E-Mail-Adresse wir die Eingangsbestätigung senden sollen.', name: 'Ihr Name', order: 'Bestellnummer', email: 'E-Mail-Adresse für die Bestätigung', scope: 'Was widerrufen Sie?', all: 'Die gesamte Bestellung', part: 'Nur einen Teil (bitte unten angeben)', note: 'Welche Artikel? (nur bei Teilwiderruf)', confirm: 'Widerruf bestätigen', ok: 'Ihr Widerruf ist eingegangen am', save: 'Bestätigung speichern' },
     en: { t: 'Withdraw from the contract', intro: 'Here you can withdraw from your purchase contract. Tell us who you are, which order you withdraw from and which e-mail address should receive the acknowledgement of receipt.', name: 'Your name', order: 'Order number', email: 'E-mail address for the acknowledgement', scope: 'What do you withdraw from?', all: 'The whole order', part: 'Only part of it (please specify below)', note: 'Which items? (partial withdrawal only)', confirm: 'Confirm withdrawal', ok: 'Your withdrawal was received on', save: 'Save acknowledgement' },
     fr: { t: 'Se rétracter du contrat', intro: 'Ici, vous pouvez vous rétracter de votre contrat d’achat. Indiquez qui vous êtes, de quelle commande vous vous rétractez et à quelle adresse e-mail nous devons envoyer l’accusé de réception.', name: 'Votre nom', order: 'Numéro de commande', email: 'Adresse e-mail pour l’accusé de réception', scope: 'De quoi vous rétractez-vous ?', all: 'De toute la commande', part: 'D’une partie (préciser ci-dessous)', note: 'Quels articles ? (rétractation partielle)', confirm: 'Confirmer la rétractation', ok: 'Votre rétractation a été reçue le', save: 'Enregistrer l’accusé' },
-  }[lang];
+  };
+  const L = W[lang] || { ...W.en, ...(LOC[lang]?.withdrawForm || {}) };
   const body = `<section class="narrow"><h1 class="display">${esc(L.t)}</h1><p>${esc(L.intro)}</p>
 <form class="withdraw" data-withdraw data-ok="${esc(L.ok)}" data-save="${esc(L.save)}"><label class="field"><span>${esc(L.name)}</span><input name="name" required maxlength="120" autocomplete="name"></label>
 <label class="field"><span>${esc(L.order)}</span><input name="order" required maxlength="40" value="${esc(prefill.order || '')}" placeholder="RB-261221-ABC234" autocomplete="off"></label>
@@ -188,7 +201,7 @@ export function withdrawPage(env, lang, prefill = {}) {
 export function agbPage(env, lang, c) {
   const t = T[lang];
   const who = oneLine(env, c);
-  const html = {
+  const html = body(lang, {
     de: `<h2>§ 1 Geltungsbereich, Anbieter</h2><p>Diese Allgemeinen Geschäftsbedingungen gelten für alle Bestellungen über rubiy.de. Vertragspartner ist ${who} („Rubiy“, „wir“).</p>
 <h2>§ 2 Vertragsschluss</h2><p>Die Darstellung der Werke und Produkte ist kein bindendes Angebot, sondern eine Aufforderung zur Bestellung. Sie legen Produkte in den Warenkorb, wählen Ihr Lieferland und gehen zu PayPal. Mit dem Klick auf den Bezahl-Button bei PayPal („Jetzt bezahlen“) geben Sie ein verbindliches Angebot zum Kauf ab. Der Vertrag kommt zustande, wenn wir Ihre Zahlung annehmen und Ihnen die Bestellbestätigung mit Ihrer Bestellnummer anzeigen. Den Vertragstext speichern wir; Sie können Ihre Bestellung jederzeit über den Link auf der Bestellseite oder unter „Bestellstatus“ abrufen.</p>
 <h2>§ 3 Preise und Zahlung</h2><p>Alle Preise sind Endpreise in Euro inklusive Mehrwertsteuer. Versand in Ihr EU-Land, gegebenenfalls anfallende Einfuhrabgaben und die Zahlungsgebühr sind im Preis enthalten. Die Zahlung erfolgt über PayPal mit den dort angebotenen Zahlarten.</p>
@@ -219,14 +232,14 @@ export function agbPage(env, lang, c) {
 <h2>8 Édition numérique (NFT)</h2><p>Avec chaque tirage payé, vous recevez gratuitement le droit de récupérer une édition numérique de l’œuvre (NFT) sur le réseau Base. L’édition est un cadeau et ne fait pas partie du prix. Il vous faut votre propre wallet ; les frais de réseau sont à votre charge. Il existe au maximum 10 000 éditions par œuvre. Des frais de créateur de 10 % à la revente sont inscrits dans le contrat (ERC-2981). L’édition permet l’affichage privé de l’œuvre ; aucun autre droit n’est cédé. Une rétractation de l’achat n’affecte pas une édition déjà récupérée, qui ne donne alors droit à rien d’autre.</p>
 <h2>9 Droits d’utilisation</h2><p>Par l’achat, vous acquérez la propriété du produit livré pour un usage privé. Toute reproduction ou utilisation commerciale des œuvres est interdite.</p>
 <h2>10 Dispositions finales</h2><p>Le droit allemand s’applique, à l’exclusion de la Convention des Nations unies sur la vente internationale de marchandises. Pour les consommateurs, ce choix ne s’applique que dans la mesure où il ne les prive pas de la protection des dispositions impératives du droit de leur résidence habituelle. Les langues du contrat sont l’allemand, l’anglais et le français.</p>`,
-  }[lang];
+  }, 'agb', {}, true);
   return textPage(env, lang, '/agb', t.legal.agb, html);
 }
 
 // ---------- Privacy ----------
 export function datenschutzPage(env, lang, c) {
   const t = T[lang];
-  const html = {
+  const html = body(lang, {
     de: `<h2>1. Verantwortlicher</h2>${trader(env, c, lang, { vat: false })}
 <h2>2. Besuch der Website</h2><p>Die Website wird über Cloudflare, Inc. (USA) ausgeliefert. Dabei werden technisch notwendige Verbindungsdaten (z. B. IP-Adresse, Zeitpunkt, aufgerufene Adresse, Browser) verarbeitet, um die Seiten auszuliefern und Angriffe abzuwehren (Art. 6 Abs. 1 lit. f DSGVO). Cloudflare ist unter dem EU-US Data Privacy Framework zertifiziert. Schriften und Bilder liefern wir selbst aus; es werden keine Analyse- oder Werbedienste eingesetzt und keine Cookies gesetzt.</p>
 <h2>3. Speicherung im Browser</h2><p>Ihr Warenkorb wird nur in Ihrem Browser gespeichert (localStorage), ebenso der Hinweis, dass Sie die Eröffnungsanimation schon gesehen haben (sessionStorage). Diese Speicherung ist für die von Ihnen gewünschten Funktionen unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG).</p>
@@ -254,14 +267,14 @@ export function datenschutzPage(env, lang, c) {
 <h2>7. Éditions NFT</h2><p>Lorsque vous récupérez une édition, l’adresse de votre wallet est inscrite sur une blockchain publique (Base). Ces inscriptions sont visibles par tous et ne peuvent techniquement pas être effacées. Nous ne conservons qu’une référence irréversible (hachage) de votre ligne de commande.</p>
 <h2>8. Rétractation via le site</h2><p>Si vous utilisez la fonction de rétractation, nous conservons vos données (nom, numéro de commande, adresse e-mail, heure) pour la traiter et en garder la preuve (art. 6, par. 1, c RGPD).</p>
 <h2>9. Vos droits</h2><p>Vous disposez d’un droit d’accès, de rectification, d’effacement, de limitation, de portabilité et d’opposition aux traitements fondés sur l’intérêt légitime, ainsi que du droit d’introduire une réclamation auprès d’une autorité de protection des données. Écrivez-nous à ${esc(contact(env, c))}.</p>`,
-  }[lang];
+  }, 'datenschutz', {}, true);
   return textPage(env, lang, '/datenschutz', t.legal.datenschutz, html);
 }
 
 
 // ---------- One certificate (the official licence to run the online shop) + how Rubiy works with Printify ----------
 // The owner enters the certificate in /admin (Impressum form); nothing is shown that the owner has not entered.
-const HOW = {
+export const HOW = {
   de: { title: 'Zulassung & Arbeitsweise', cert: 'Amtliche Zulassung für den Online-Handel', holder: 'Inhaber', type: 'Art', no: 'Nummer', by: 'Ausgestellt von', on: 'Ausgestellt am',
     how: 'Vom digitalen Original zum gedruckten Werk', lines: [
       'Rubiy ist ein Atelier für digitale Kunst. Jedes Werk entsteht als digitales Original; den Druck vertrauen wir einem Partner an.',
@@ -282,13 +295,15 @@ const HOW = {
       'Pour toute question relative à l’impression ou à la livraison, le service client de Printify se tient à votre disposition ; nous lui transmettons sans délai votre message depuis « Mon compte ».'] },
 };
 
+const how = (lang) => HOW[lang] || { ...HOW.en, ...(LOC[lang]?.how || {}) };
+
 export function howWeWork(lang) {
-  const h = HOW[lang];
+  const h = how(lang);
   return `<section class="how"><h2>${esc(h.how)}</h2><ul>${h.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></section>`;
 }
 
 export function certificatePage(env, lang, c) {
-  const h = HOW[lang];
+  const h = how(lang);
   const has = c?.certNumber && c?.operator;
   const row = (k, v) => (v ? `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>` : '');
   const cert = has ? `<figure class="certificate"><div class="cert-seal" aria-hidden="true">R</div><p class="eyebrow">${esc(h.cert)}</p>

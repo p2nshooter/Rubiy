@@ -5,7 +5,7 @@ document.querySelectorAll('[data-eye]').forEach((b) => {
     const show = i.type === 'password';
     i.type = show ? 'text' : 'password';
     b.setAttribute('aria-pressed', String(show));
-    b.textContent = show ? 'Verbergen' : 'Anzeigen';
+    b.textContent = show ? (b.dataset.hide || 'Hide') : (b.dataset.show || 'Show');
     i.focus();
   });
 });

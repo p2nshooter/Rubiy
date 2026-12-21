@@ -22,7 +22,7 @@ class R2 {
 
 const env = { DATA: new R2(), BACKUP: new R2(), SIGNING_KEY: 'test-signing-key', ADMIN_EMAIL: 'owner@example.com', ADMIN_PASSWORD: 'correct horse', SITE_URL: 'https://rubiy.de', ASSETS: { fetch: async () => new Response('nf', { status: 404 }) } };
 const req = (path, init = {}) => worker.fetch(new Request(`https://rubiy.de${path}`, init), env);
-const form = (path, data, cookie = '') => req(path, { method: 'POST', body: new URLSearchParams(data), headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://rubiy.de', cookie } });
+const form = (path, data, cookie = '') => req(path, { method: 'POST', body: new URLSearchParams(data), headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://rubiy.de', cookie: `rb_admin_lang=de; ${cookie}` } });
 const post = (path, data, cookie = '') => req(path, { method: 'POST', body: JSON.stringify(data), headers: { 'content-type': 'application/json', origin: 'https://rubiy.de', cookie } });
 
 test('public pages render in three languages', async () => {
@@ -61,9 +61,23 @@ test('owner sign-in: password, then TOTP enrolment, then code; wrong password co
   r = await form('/admin/2fa', { t, code: await totp(secret, Math.floor(Date.now() / 30_000)) });
   assert.equal(r.status, 303);
   const cookie = r.headers.get('set-cookie').split(';')[0];
-  r = await req('/admin/verkaeufe', { headers: { cookie } });
+  r = await req('/admin/verkaeufe', { headers: { cookie: `${cookie}; rb_admin_lang=de` } });
   assert.equal(r.status, 200);
   assert.match(await r.text(), /Umsatz \(brutto\)/);
+  // the admin speaks Indonesian and English too, chosen in its own menu and kept; never machine-translated
+  r = await req('/admin/sprache/id?zu=%2Fadmin%2Fverkaeufe', { headers: { cookie } });
+  assert.equal(r.status, 303); assert.equal(r.headers.get('location'), '/admin/verkaeufe');
+  assert.match(r.headers.get('set-cookie'), /rb_admin_lang=id; Path=\/admin; Max-Age=31536000/);
+  for (const [l, words] of [['id', /Penjualan \(bruto\)[\s\S]*Transaksi/], ['en', /Sales \(gross\)[\s\S]*Transactions/]]) {
+    const h = await (await req('/admin/verkaeufe', { headers: { cookie: `${cookie}; rb_admin_lang=${l}` } })).text();
+    assert.match(h, words, l);
+    assert.match(h, /translate="no"/);
+    assert.doesNotMatch(h, /Umsatz|Bestellungen|Verkäufe/, `${l}: no German left`);
+  }
+  const dash = await (await req('/admin', { headers: { cookie: `${cookie}; rb_admin_lang=id` } })).text();
+  assert.match(dash, /Pesanan terbaru/); assert.match(dash, /class="table-wrap"/);
+  assert.doesNotMatch(dash, /Bestellungen|Eigentümer|Wartung|Galerie<|Kurse|Verträge|registriert/, 'dashboard has no German left');
+  assert.equal((await req('/admin/sprache/de?zu=https%3A%2F%2Fevil.example', { headers: { cookie } })).headers.get('location'), '/admin');
   r = await form('/admin/login', { email: 'owner@example.com', password: 'correct horse' });
   html = await r.text();
   assert.match(html, /Bestätigungscode/);
@@ -102,4 +116,60 @@ test('track API answers with the timeline for the right e-mail only', async () =
   const j = await r.json();
   assert.equal(j.status, 'in_production');
   assert.equal((await post('/api/track', { id: 'RB-261221-ABC234', email: 'x@example.com' })).status, 404);
+});
+
+test('every language renders, with its html lang, direction and a language menu that remembers the choice', async () => {
+  const { LANGS, META } = await import('../src/langs.js');
+  for (const l of LANGS) {
+    const base = l === 'de' ? '' : `/${l}`;
+    for (const p of ['', '/werke', '/zertifikat', '/impressum', '/versand', '/ueber', '/nft', '/konto', '/vertrag-widerrufen']) {
+      const r = await req(`${base}${p}` || '/');
+      assert.equal(r.status, 200, `${l} ${p}`);
+      const html = await r.text();
+      assert.match(html, new RegExp(`<html lang="${META[l].html}" dir="${l === 'ar' ? 'rtl' : 'ltr'}"`), `${l} ${p}`);
+      assert.doesNotMatch(html, /undefined/, `${l} ${p} has no missing text`);
+    }
+    assert.equal((await req(`/kb/${l}.json`)).status, 200, `kb ${l}`);
+  }
+  // country decides when nothing was chosen; crawlers and unknown countries stay on German
+  const at = (cc, extra = {}) => req('/werke', { headers: { 'cf-ipcountry': cc, 'user-agent': 'Mozilla/5.0', ...extra } });
+  let r = await at('ID');
+  assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/id/werke');
+  assert.equal((await at('BR')).headers.get('location'), '/pt/werke');
+  assert.equal((await at('BE')).headers.get('location'), '/fr/werke', 'Belgium gets its second language we have');
+  assert.equal((await at('NL')).headers.get('location'), '/en/werke', 'no Dutch yet: English');
+  assert.equal((await at('AT')).status, 200, 'Austria reads German');
+  assert.equal((await at('JP', { 'user-agent': 'Googlebot/2.1' })).status, 200, 'crawlers are not redirected');
+  assert.equal((await req('/werke')).status, 200, 'unknown country: German');
+  // the menu remembers the choice, and it wins over the country
+  r = await req('/sprache/ko?zu=%2Fwerk%2Fx-01');
+  assert.equal(r.status, 302); assert.equal(r.headers.get('location'), '/ko/werk/x-01');
+  assert.match(r.headers.get('set-cookie'), /rubiy_lang=ko;.*Max-Age=31536000/);
+  assert.equal((await at('ID', { cookie: 'rubiy_lang=de' })).status, 200, 'German chosen by hand stays German in Indonesia');
+  assert.equal((await at('DE', { cookie: 'rubiy_lang=ja' })).headers.get('location'), '/ja/werke');
+  r = await req('/sprache/auto?zu=%2Fja%2Fwerke');
+  assert.equal(r.headers.get('location'), '/werke'); assert.match(r.headers.get('set-cookie'), /Max-Age=0/);
+  assert.equal((await req('/sprache/xx?zu=/')).status, 404);
+  assert.equal((await req('/sprache/de?zu=https%3A%2F%2Fevil.example')).headers.get('location'), '/', 'no open redirect');
+  assert.equal((await req('/sprache/de?zu=%2F%2Fevil.example')).headers.get('location'), '/', 'no protocol-relative redirect');
+});
+
+test('locale files only use keys and placeholders that exist in English', async () => {
+  const { EXTRA } = await import('../src/langs.js');
+  const { LOC, WORKS } = await import('../src/locales/index.js');
+  const { readFileSync } = await import('node:fs');
+  const src = JSON.parse(readFileSync(new URL('../src/locales/_source.en.json', import.meta.url), 'utf8'));
+  const holes = (v) => (String(v).match(/\{\w+\}/g) || []).sort().join(',');
+  const walk = (a, b, path, l) => {
+    if (b === undefined) return;
+    if (a === undefined) assert.fail(`${l}: unknown key ${path}`);
+    if (Array.isArray(a)) { assert.ok(Array.isArray(b) && b.length === a.length, `${l}: ${path} must have ${a.length} entries`); a.forEach((x, i) => walk(x, b[i], `${path}[${i}]`, l)); return; }
+    if (a && typeof a === 'object') { for (const k of Object.keys(b)) walk(a[k], b[k], `${path}.${k}`, l); return; }
+    assert.equal(typeof b, 'string', `${l}: ${path} is text`);
+    assert.equal(holes(b), holes(a), `${l}: ${path} keeps the placeholders ${holes(a)}`);
+  };
+  for (const l of EXTRA) {
+    walk(src, LOC[l], 'locale', l);
+    for (const [id, v] of Object.entries(WORKS[l])) assert.ok(/^[a-z-]+-\d{2,3}$/.test(id) && Array.isArray(v) && v.length === 2 && v.every((x) => typeof x === 'string' && x.trim()), `${l}: work ${id}`);
+  }
 });

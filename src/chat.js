@@ -1,6 +1,8 @@
 // POST /api/chat { q, lang } – the customer-service chat for questions the knowledge base in the browser could not
 // answer. Order: answer cache (same question asked before → same answer, no AI call; owner: „pake cache jika
 // pertanyaan2 muncul sama“) → knowledge base → free AI (src/kolam.js) told to use only the public knowledge base.
+import { LANGS, EXTRA, META } from './langs.js';
+import { LOC } from './locales/index.js';
 import { json, readJSON, hex, enc } from './util.js';
 import { match, norm, findWorks } from '../public/match.js';
 import { ask } from './kolam.js';
@@ -29,14 +31,15 @@ function limited(ip, max) {
   return list.length > max;
 }
 
-const SORRY = {
+export const SORRY = {
   de: 'Dazu habe ich gerade keine sichere Antwort. Schreiben Sie uns bitte an {mail} – wir antworten persönlich.',
   en: 'I do not have a reliable answer to that right now. Please write to {mail} – we will answer personally.',
   fr: 'Je n’ai pas de réponse sûre pour le moment. Écrivez-nous à {mail} – nous répondrons personnellement.',
 };
+for (const l of EXTRA) SORRY[l] = LOC[l]?.sorry || SORRY.en;
 
 function system(lang, kb, picks) {
-  const name = { de: 'Deutsch', en: 'English', fr: 'Français' }[lang];
+  const name = META[lang].native;
   const wissen = [
     ...picks.map((x) => `- ${x.t.a}`),
     `- Hallen: ${kb.galleries.map((g) => `${g.hall} ${g.name}`).join(', ')}.`,
@@ -61,7 +64,7 @@ function clean(text, kb) {
 
 export async function chat(request, env) {
   const b = await readJSON(request, 3000);
-  const lang = ['de', 'en', 'fr'].includes(b.lang) ? b.lang : 'de';
+  const lang = LANGS.includes(b.lang) ? b.lang : 'de';
   const q = String(b.q || '').replace(/\s+/g, ' ').trim().slice(0, 300);
   if (q.length < 2) return json({ error: 'INPUT' }, 400);
   const ip = request.headers.get('cf-connecting-ip') || 'x';

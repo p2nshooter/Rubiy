@@ -1,4 +1,4 @@
-// rubiy.de – Worker entry: pages (German, /en, /fr), shop API, PayPal and Printify webhooks, NFT metadata, the owner's
+// rubiy.de – Worker entry: pages (German at the root, ten more languages under /<code>, see src/langs.js), shop API, PayPal and Printify webhooks, NFT metadata, the owner's
 // /admin, and one cron (every 15 minutes) for order repair, NFT contracts, rates, webhooks and backups.
 // Storage: R2 only (DATA = rubiy-data, private; ART = rubiy-art behind cdn.rubiy.de; BACKUP = rubiy-backups).
 import { html, json, esc } from './util.js';
@@ -9,7 +9,7 @@ import * as P from './pages.js';
 import * as C from './content.js';
 import * as O from './orders.js';
 import * as N from './nft.js';
-import { admin, webhooks } from './admin.js';
+import { admin, webhooks, webhooksMissing } from './admin.js';
 import { refreshRates } from './rates.js';
 import { paypalReady } from './paypal.js';
 import { getJSON } from './store.js';
@@ -17,6 +17,7 @@ import { summary } from './track.js';
 import * as M from './member.js';
 import { chat } from './chat.js';
 import { buildKB } from './kb.js';
+import { LANGS, META, langForCountry } from './langs.js';
 
 const LEGACY = { '/legal/impressum.html': '/impressum', '/legal/agb.html': '/agb', '/legal/datenschutz.html': '/datenschutz', '/index.html': '/', '/legal': '/impressum' };
 
@@ -37,9 +38,37 @@ const SEC = {
 const pageRes = (env, body, status = 200, extra = {}) => html(body, status, { ...SEC, 'content-security-policy': csp(env), 'cache-control': 'public, max-age=60', ...extra });
 const privateRes = (env, body, status = 200) => pageRes(env, body, status, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' });
 
+const LANG_RE = new RegExp(`^/(${LANGS.filter((l) => l !== 'de').join('|')})(/.*)?$`);
 function split(path) {
-  const m = path.match(/^\/(en|fr)(\/.*)?$/);
-  return m ? { lang: m[1], rest: m[2] || '/' } : { lang: 'de', rest: path };
+  const m = path.match(LANG_RE);
+  return m ? { lang: m[1], rest: m[2] || '/', prefixed: true } : { lang: 'de', rest: path, prefixed: false };
+}
+const langPath = (lang, rest) => (lang === 'de' ? rest : `/${lang}${rest === '/' ? '' : rest}`);
+
+// ---------- Language: the visitor's country decides the first language; a choice in the menu is kept until changed ----------
+const COOKIE = 'rubiy_lang';
+const BOT = /bot|crawl|spider|slurp|facebookexternalhit|preview|lighthouse|headless|bingpreview|embedly|whatsapp|telegram/i;
+const chosen = (request) => {
+  const m = (request.headers.get('cookie') || '').match(/(?:^|;\s*)rubiy_lang=([a-z]{2})/);
+  return m && LANGS.includes(m[1]) ? m[1] : null;
+};
+// A page without a language prefix is German. A visitor who chose another language, or (with no choice yet) whose
+// country speaks another language, is sent once to that language's address. Crawlers are never redirected.
+function langRedirect(request, url, rest) {
+  if (BOT.test(request.headers.get('user-agent') || '')) return null;
+  const cc = request.cf?.country || request.headers.get('cf-ipcountry');
+  const want = chosen(request) || (cc && cc !== 'XX' && cc !== 'T1' ? langForCountry(cc) : 'de');
+  if (want === 'de') return null;
+  return new Response(null, { status: 302, headers: { location: `${langPath(want, rest)}${url.search}`, 'cache-control': 'no-store', vary: 'cookie, cf-ipcountry' } });
+}
+// /sprache/<code>?zu=<path> remembers the choice for a year; /sprache/auto forgets it (back to the visitor's country).
+function setLang(url, code) {
+  const zu = url.searchParams.get('zu') || '/';
+  const rest = /^\/(?!\/)[^\s]*$/.test(zu) ? split(zu.split('?')[0]).rest : '/';
+  const auto = code === 'auto';
+  const target = auto ? rest : langPath(code, rest);
+  const cookie = auto ? `${COOKIE}=; Path=/; Max-Age=0; Secure; SameSite=Lax` : `${COOKIE}=${code}; Path=/; Max-Age=31536000; Secure; SameSite=Lax`;
+  return new Response(null, { status: 302, headers: { location: target, 'set-cookie': cookie, 'cache-control': 'no-store' } });
 }
 
 function countryOf(request, url) {
@@ -109,7 +138,7 @@ async function routeApi(request, env, url, path) {
   if (m && method === 'GET') {
     const work = await loadWork(env, m[1]);
     if (!work) return json({ error: 'WORK' }, 404);
-    const lang = ['de', 'en', 'fr'].includes(url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'de';
+    const lang = LANGS.includes(url.searchParams.get('lang')) ? url.searchParams.get('lang') : 'de';
     const country = countryOf(request, url);
     const [catalog, rates] = await Promise.all([loadCatalog(env), loadRates(env)]);
     return json({ country, offers: offers(env, work, catalog, rates, country, lang) }, 200, { 'cache-control': 'public, max-age=300' });
@@ -170,7 +199,7 @@ async function sitemap(env) {
   const index = await loadIndex(env);
   const paths = ['/', '/werke', '/nft', '/ueber', '/versand', '/zertifikat', '/impressum', '/agb', '/widerruf', '/datenschutz', ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).map((w) => `/werk/${w.id}`)];
   const loc = (l, p) => `${site}${P.pre(l)}${p === '/' && l !== 'de' ? '' : p}`;
-  const urls = paths.map((p) => `<url><loc>${esc(loc('de', p))}</loc>${['de', 'en', 'fr'].map((l) => `<xhtml:link rel="alternate" hreflang="${l}" href="${esc(loc(l, p))}"/>`).join('')}</url>`).join('');
+  const urls = paths.map((p) => `<url><loc>${esc(loc('de', p))}</loc>${LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${META[l].html}" href="${esc(loc(l, p))}"/>`).join('')}<xhtml:link rel="alternate" hreflang="x-default" href="${esc(loc('de', p))}"/></url>`).join('');
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 }
 
@@ -184,13 +213,20 @@ async function handle(request, env) {
   let m = path.match(/^\/nft\/([a-z-]+)\/(contract\.json|cover\.svg|\d{1,3}\.json)$/);
   if (m) return (await nftRoute(env, m[1], m[2])) || json({ error: 'NOT_FOUND' }, 404);
   if (path === '/sitemap.xml') return sitemap(env);
-  m = path.match(/^\/kb\/(de|en|fr)\.json$/);
+  m = path.match(/^\/kb\/([a-z]{2})\.json$/);
+  if (m && !LANGS.includes(m[1])) m = null;
   if (m) return json(await knowledge(env, m[1]), 200, { 'cache-control': 'public, max-age=600' });
   if (path === '/robots.txt') {
     return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /bestellung/\nDisallow: /warenkorb\nDisallow: /konto\nSitemap: ${P.siteOf(env)}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } });
   }
   if (!['GET', 'HEAD'].includes(request.method)) return new Response('method not allowed', { status: 405 });
-  const { lang, rest } = split(path);
+  m = path.match(/^\/sprache\/([a-z]{2}|auto)$/);
+  if (m && (m[1] === 'auto' || LANGS.includes(m[1]))) return setLang(url, m[1]);
+  const { lang, rest, prefixed } = split(path);
+  if (!prefixed && request.method === 'GET' && !/\.[a-z0-9]{2,5}$/i.test(path)) {
+    const r = langRedirect(request, url, rest);
+    if (r) return r;
+  }
   const res = await routePage(request, env, url, lang, rest);
   if (res) return res;
   if (env.ASSETS) {
@@ -243,6 +279,8 @@ async function cron(event, env) {
   if (!rates || slot === 20) return refreshRates(env); // 05:00 UTC
   if (slot === 21) return webhooks(env); // 05:15 UTC
   if (slot === 22) return backup(env); // 05:30 UTC
+  // until both webhooks are registered, try again every hour (first quarter of each hour)
+  if (slot % 4 === 0 && env.REGISTER_WEBHOOKS === '1' && (await webhooksMissing(env))) await webhooks(env).catch((e) => console.log(`webhooks: ${e.message}`));
   await O.sync(env);
   if (env.NFT_DEPLOYER_KEY && env.NFT_SIGNER_KEY) await N.deployStep(env).catch(() => null);
   return 'ok';

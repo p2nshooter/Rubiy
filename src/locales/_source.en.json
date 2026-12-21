@@ -1,0 +1,458 @@
+{
+  "t": {
+    "tagline": "Gallery & art dealer",
+    "title": "Rubiy – online gallery for prints on artist canvas",
+    "description": "Rubiy is an online gallery: ten halls, a hundred works, each with its own story – printed on artist canvas, paper and more, shipping included across the EU.",
+    "nav": {
+      "galleries": "Halls",
+      "works": "Works",
+      "about": "About",
+      "nft": "NFT editions",
+      "cart": "Cart"
+    },
+    "skip": "Skip",
+    "enter": "Enter the gallery",
+    "heroKicker": "Online gallery · since 2026",
+    "heroTitle": "Art that tells a story.",
+    "heroText": "Ten halls, a hundred works – each with a story of its own. As a canvas, an art print or an everyday companion, made to order and delivered to your wall.",
+    "heroCta": "Explore the halls",
+    "heroCta2": "Work of the day",
+    "hallsTitle": "The ten halls",
+    "hallsText": "From the Old Masters to the Dream Worlds – stroll through the rooms of the Rubiy gallery.",
+    "hall": "Hall",
+    "works": "works",
+    "newTitle": "New in the studio",
+    "allWorks": "All works",
+    "howTitle": "From picture to your wall",
+    "how": [
+      [
+        "Choose a work",
+        "Every work has its own story. Read it – and find the picture that speaks to you."
+      ],
+      [
+        "Choose a format",
+        "Artist canvas, gallery stretcher, framed print, poster or an everyday companion. The wall preview shows the true size."
+      ],
+      [
+        "Made for you",
+        "Our print partners make your piece to order – we name the materials exactly as the maker states them."
+      ],
+      [
+        "With an NFT edition",
+        "Every print you buy comes with a free digital edition of the work on Base – at most 10,000 per work."
+      ]
+    ],
+    "promiseTitle": "One price. Everything included.",
+    "promise": [
+      "Shipping within the EU included",
+      "VAT & customs included",
+      "Secure payment with PayPal",
+      "Materials straight from the maker"
+    ],
+    "story": "The story",
+    "fromGallery": "from the hall",
+    "format": {
+      "P": "Portrait",
+      "L": "Landscape",
+      "S": "Square"
+    },
+    "configure": "Your piece",
+    "chooseProduct": "Product",
+    "chooseVariant": "Size & finish",
+    "price": "Price",
+    "priceNote": "incl. VAT, shipping, customs and payment fee",
+    "addToCart": "Add to cart",
+    "added": "In your cart ✓",
+    "country": "Ship to",
+    "qty": "Quantity",
+    "from": "from",
+    "material": "Material & make",
+    "makerText": "Maker’s description (original text)",
+    "madeBy": "Made by",
+    "in": "in",
+    "production": "Production",
+    "preview": "How it looks on your wall",
+    "previewNote": "True-to-scale preview: the sofa is 210 cm wide.",
+    "previewGoods": "Preview (schematic)",
+    "wall": "Wall colour",
+    "furniture": "Furniture",
+    "sofa": "Sofa",
+    "sideboard": "Sideboard",
+    "bed": "Bed",
+    "nftIncluded": "Included: a free NFT edition of this work on Base (whoever collects it pays the network fee).",
+    "notOffered": "This work cannot be ordered to this country at the moment.",
+    "soon": "Prices are being calculated – please check back shortly.",
+    "cartTitle": "Cart",
+    "cartEmpty": "Your cart is empty.",
+    "remove": "Remove",
+    "total": "Total",
+    "checkout": "Pay with PayPal",
+    "checkoutNote": "After payment your order goes straight into production. By buying you accept our terms; see the cancellation policy for your right of withdrawal.",
+    "payOff": "Checkout is switched off in this preview.",
+    "payError": "The payment could not be completed. Please try again.",
+    "countryError": "We currently deliver within the EU only.",
+    "orderTitle": "Your order",
+    "orderNumber": "Order number",
+    "status": "Status",
+    "thanks": "Thank you! Your payment has been received.",
+    "statuses": {
+      "created": "Awaiting payment",
+      "payment_pending": "Payment being checked",
+      "paid": "Paid",
+      "submitting": "Handing over to production",
+      "submitted": "Being prepared",
+      "in_production": "In production",
+      "shipped": "Shipped",
+      "delivered": "Delivered",
+      "refunded": "Refunded",
+      "cancelled": "Cancelled",
+      "payment_failed": "Payment failed"
+    },
+    "tracking": "Tracking",
+    "keepLink": "Keep this link – it always leads to your order.",
+    "carrier": "Carrier",
+    "copy": "Copy",
+    "trackParcel": "Track parcel",
+    "etaLabel": "Estimated delivery",
+    "trackSoon": "As soon as your parcel is on its way, the carrier and tracking number appear here.",
+    "withdrawLink": "Withdraw from the contract",
+    "chatOpen": "Open customer service chat",
+    "chatFab": "Questions?",
+    "ui": {
+      "from": "from",
+      "added": "In your cart ✓",
+      "toCart": "Go to cart",
+      "material": "Material & make",
+      "makerText": "Maker’s description (original text)",
+      "madeBy": "Made by",
+      "in": "in",
+      "makeDays": "Production about {d} working days",
+      "shipDays": "Shipping about {a}–{b} working days",
+      "deliveryTo": "Delivery to {c}",
+      "previewGoods": "Preview (schematic)",
+      "previewNote": "True-to-scale preview: the sofa is 210 cm wide.",
+      "remove": "Remove",
+      "total": "Total",
+      "cartEmpty": "Your cart is empty.",
+      "unavailable": "Not deliverable to this country at the moment – please remove.",
+      "payError": "The payment could not be completed. Please try again.",
+      "countryError": "We deliver within the EU only.",
+      "loading": "One moment …",
+      "copied": "Copied ✓",
+      "connect": "Connect wallet",
+      "claim": "Collect edition",
+      "claimed": "Collected ✓",
+      "noWallet": "No wallet found. Install Coinbase Wallet or MetaMask, for example.",
+      "claimSent": "Transaction sent – waiting for confirmation …",
+      "claimFail": "Collecting failed",
+      "notFound": "No order found. Please check the number and e-mail.",
+      "error": "Something went wrong. Please try again.",
+      "qty": "Quantity",
+      "size": "Size",
+      "perPiece": "each"
+    },
+    "lookupTitle": "Order status",
+    "lookupText": "Enter your order number and the e-mail address of your PayPal account.",
+    "email": "E-mail address",
+    "find": "Find order",
+    "notFound": "No order found.",
+    "claimTitle": "Your NFT editions",
+    "claimText": "Connect your wallet (e.g. Coinbase Wallet or MetaMask) and collect your edition on Base. You pay the network fee yourself (usually a few cents).",
+    "connect": "Connect wallet",
+    "claim": "Collect edition",
+    "claimed": "Collected ✓",
+    "claimWait": "The editions are being set up on Base. Your claim is saved – please check back soon.",
+    "claimAfterPay": "Once your payment is in, you can collect your editions here.",
+    "noWallet": "No wallet found in this browser. Install Coinbase Wallet or MetaMask, for example.",
+    "nftTitle": "NFT editions",
+    "aboutTitle": "About Rubiy",
+    "footer": "Rubiy is an online gallery and art dealer. All works are originals of the Rubiy studio.",
+    "legal": {
+      "impressum": "Legal notice",
+      "agb": "Terms",
+      "datenschutz": "Privacy",
+      "widerruf": "Cancellation policy",
+      "versand": "Shipping & payment",
+      "status": "Order status"
+    },
+    "back": "Back",
+    "notFoundPage": "This page does not exist – perhaps the picture hangs in another hall.",
+    "home": "Home",
+    "x": {
+      "account": "My account",
+      "certificate": "Certificate",
+      "creating": "being created",
+      "contracts": "The ten contracts",
+      "contract": "Contract",
+      "depth": "depth",
+      "days": "days",
+      "someDays": "a few",
+      "shipHead": [
+        "Product",
+        "Made by",
+        "Production",
+        "Shipping to DE"
+      ],
+      "withdrawBtn": "Withdraw from the contract here",
+      "addressMissing": "The full postal address will be added shortly.",
+      "email": "E-mail",
+      "phone": "Phone",
+      "vat": "VAT ID",
+      "order": "Order",
+      "receipt": [
+        "Acknowledgement of receipt of your withdrawal",
+        "Your withdrawal was received on",
+        "Order",
+        "Consumer",
+        "Scope",
+        "whole order",
+        "partial withdrawal",
+        "Trader"
+      ],
+      "language": "Language",
+      "auto": "Automatic (by location)",
+      "legalNote": "This legal text is provided in English. The German version is binding."
+    },
+    "chat": {
+      "title": "Rubiy customer service",
+      "hello": "Hello! I am the Rubiy assistant. How can I help?",
+      "ph": "Your question …",
+      "send": "Send",
+      "close": "Close",
+      "chips": [
+        [
+          "track",
+          "Track my order"
+        ],
+        [
+          "advise",
+          "Which picture suits me?"
+        ],
+        [
+          "versand",
+          "Shipping & delivery"
+        ],
+        [
+          "widerruf",
+          "Returns & withdrawal"
+        ],
+        [
+          "leinwand",
+          "Canvas & material"
+        ],
+        [
+          "zahlung",
+          "Payment"
+        ],
+        [
+          "nft",
+          "NFT edition"
+        ],
+        [
+          "kontakt",
+          "Contact"
+        ]
+      ],
+      "askOrder": "What is your order number? (e.g. RB-261221-ABC234)",
+      "askEmail": "And the e-mail address of your PayPal account?",
+      "badOrder": "That does not look like an order number – it starts with “RB-”.",
+      "mine": "Your orders on this device:",
+      "other": "Another order",
+      "open": "Open order",
+      "eta": "Estimated delivery",
+      "track": "Track parcel",
+      "copy": "Copy",
+      "noTrack": "As soon as the parcel is on its way, the carrier and tracking number appear here.",
+      "hint": "Not sure which picture fits? I am happy to advise.",
+      "more": "More topics",
+      "q1": "What are you looking for?",
+      "p": {
+        "living": "Living room",
+        "bed": "Bedroom",
+        "office": "Office & study",
+        "gift": "A gift",
+        "wear": "Something to wear & use"
+      },
+      "q2": "Which mood do you like?",
+      "m": {
+        "classic": "Classic & noble",
+        "light": "Bright & full of light",
+        "modern": "Modern & bold",
+        "calm": "Calm & natural",
+        "fun": "Cheerful & playful",
+        "dream": "Dreamy & fantastic"
+      },
+      "q3": "How wide is the furniture below the picture?",
+      "s": {
+        "s": "under 1 m",
+        "m": "1 – 1.8 m",
+        "l": "over 1.8 m"
+      },
+      "q3w": "What would you like to design?",
+      "q4": "Budget per piece?",
+      "b": {
+        "low": "up to €60",
+        "mid": "€60 – 150",
+        "high": "over €150",
+        "any": "Any – the finest"
+      },
+      "result": "My recommendation: {line}. These works suit you:",
+      "again": "Advise me again",
+      "nf": "No order found. Please check the number and e-mail.",
+      "err": "No connection right now – please try again in a moment.",
+      "found": "I found matching works:"
+    },
+    "productionDays": "about {d} working days to make, then shipping"
+  },
+  "galleries": {
+    "alte-meister": [
+      "Old Masters",
+      "Candlelight, varnish and the hush of the great studios – new works in the spirit of the Renaissance and Baroque."
+    ],
+    "impressionen": [
+      "Impressions",
+      "Light that flickers, colour that breathes – the fleeting moment under an open sky."
+    ],
+    "moderne": [
+      "Modern",
+      "Cubism, Expressionism, Art Deco and Bauhaus – the revolution of form, painted anew."
+    ],
+    "abstraktion": [
+      "Abstraction",
+      "Colour as sound, form as feeling – works you do not read but listen to."
+    ],
+    "legenden": [
+      "Legends & Myths",
+      "Dragons, sea queens and sunken cities – tales you can hang on your wall."
+    ],
+    "heiterkeit": [
+      "Whimsy",
+      "Dignified portraits with a wink – art that makes a room smile."
+    ],
+    "landschaften": [
+      "Landscapes",
+      "Mountains, coasts and forests in romantic light – windows onto the open world."
+    ],
+    "stillleben": [
+      "Still Life & Botanicals",
+      "Blossoms, fruit and precious things – beauty held still."
+    ],
+    "portraets": [
+      "Portraits",
+      "Faces that never existed and stories that remain – imaginary portraits."
+    ],
+    "traumwelten": [
+      "Dreamworlds",
+      "Whales in the starry sky, stairs to the moon – surreal worlds between sleep and waking."
+    ]
+  },
+  "groups": {
+    "wall": "Wall art",
+    "home": "Living",
+    "fashion": "Fashion",
+    "goods": "Accessories"
+  },
+  "lines": {
+    "leinwand-baumwolle": "Artist canvas · cotton",
+    "leinwand-galerie": "Gallery canvas 1.25″",
+    "leinwand-klassik": "Classic canvas 0.75″",
+    "leinwand-rahmen": "Framed canvas",
+    "poster": "Art print · poster",
+    "poster-rahmen": "Framed art print",
+    "acryl": "Acrylic block with stand",
+    "wandteppich": "Wall tapestry",
+    "wanduhr": "Wall clock",
+    "kissen": "Cushion cover",
+    "decke": "Sherpa fleece blanket",
+    "tshirt": "Heavy cotton tee",
+    "hoodie": "Hoodie",
+    "sweatshirt": "Crewneck sweatshirt",
+    "tasche": "Cotton tote bag",
+    "huelle": "Phone case",
+    "tasse": "Ceramic mug",
+    "flasche": "Insulated bottle"
+  },
+  "words": {
+    "black": "Black",
+    "white": "White",
+    "natural": "Natural",
+    "walnut": "Walnut",
+    "espresso": "Espresso",
+    "gold": "Gold",
+    "silver": "Silver",
+    "navy": "Navy",
+    "ash": "Ash",
+    "sport grey": "Sport Grey",
+    "sand": "Sand",
+    "dark heather": "Dark Heather",
+    "matte": "Matte",
+    "glossy": "Glossy",
+    "black base": "Black Base",
+    "white base": "White Base"
+  },
+  "how": {
+    "title": "Licence & our way of working",
+    "cert": "Official licence for online commerce",
+    "holder": "Holder",
+    "type": "Type",
+    "no": "Number",
+    "by": "Issued by",
+    "on": "Issued on",
+    "how": "From digital original to printed work",
+    "lines": [
+      "Rubiy is a studio for digital art. Every work is conceived as a digital original; its printing is entrusted to a partner.",
+      "Our print partner is Printify. Your work is produced by a print workshop of the Printify network in or near the country of delivery and sent to you directly from there, by the shortest route and with care.",
+      "Shipping costs are not set by Rubiy. They follow the rates of the carrier at the place of printing and are already included in the price shown.",
+      "For any question about printing or delivery, Printify’s customer service is at your disposal; we pass on your message from “My account” without delay."
+    ]
+  },
+  "pages": {
+    "about": "<p class=\"lead\">Rubiy is an online gallery and art dealer. Ten halls hold {n} works – Old Masters and Modernism, landscapes and dream worlds, the cheerful and the legendary. Every work tells a story of its own, which you can read next to the picture.</p>\n<h2>How our works are made</h2><p>The works are originals of the Rubiy studio. They are made digitally: we design subject, style and story, create the pictures with generative imaging software, select them, enlarge them for print and write each work’s story. They look like paintings – but they are not hand-painted one-offs; they are high-quality prints of these digital originals.</p>\n<h2>Printed to order</h2><p>Every piece is made only when you order it – by specialised print partners, mostly in Europe. For every product we name the material exactly as the maker describes it and show the maker’s original text. Depending on the product, the canvases are cotton or a cotton-polyester fabric on a wooden stretcher – the material painters work on.</p>\n<h2>One price, everything included</h2><p>The price shown includes printing, shipping to your EU country, VAT, any customs duty and the payment fee. Nothing is added at your door.</p>\n<h2>A digital edition as well</h2><p>Every print you buy comes with a free NFT edition of the work on Base. <a href=\"{p}/nft\">More about the editions</a>.</p><h2>The halls</h2><ul class=\"hall-list\">{halls}</ul>",
+    "nft": "<p class=\"lead\">Every print you buy comes with a free digital edition of the work – an NFT on Base, Coinbase’s Ethereum network.</p>\n<h2>How it works</h2><ol><li>You buy a print – canvas, poster or another product.</li><li>Your order page shows one edition of the work for every piece you bought.</li><li>You connect your wallet (e.g. Coinbase Wallet or MetaMask) and collect the edition. You pay the network fee on Base yourself – usually a few cents.</li></ol>\n<h2>The rules – fixed in the contract</h2><ul><li>One contract address per hall: ten contracts (ERC-1155), each work is a token of its hall.</li><li>At most 10,000 editions per work – the contract cannot issue more.</li><li>Every edition belongs to a paid print; each right can be redeemed once.</li><li>A 10% creator fee applies on resale (ERC-2981). The rate is fixed for good in the contract; marketplaces that support the standard pay it automatically.</li></ul>\n<p class=\"muted small\">The edition is a free extra with the print, not an investment. It allows private display of the work; no further rights in the work are transferred.</p>",
+    "versand": "<h2>Delivery countries</h2><p>We deliver to all 27 EU member states: {cc}.</p>\n<h2>Prices</h2><p>All prices are final prices in euros. They include VAT, shipping to your country, any import charges and the payment fee. No further costs arise. The price may differ by destination because taxes and shipping differ; you see it before you order.</p>\n<h2>Payment</h2><p>You pay securely with PayPal – with your PayPal account or the payment methods PayPal offers you (e.g. direct debit or credit and debit card, also without a PayPal account). Your account is charged when you place the order.</p>\n<h2>Production and delivery time</h2><p>Every piece is made individually after you order and then shipped with tracking. The production time is stated by the maker; the shipping time is estimated by our print service Printify for each country – you also see both on the product page. If an order contains products from different makers, they arrive in separate parcels.</p>"
+  },
+  "withdrawForm": {
+    "t": "Withdraw from the contract",
+    "intro": "Here you can withdraw from your purchase contract. Tell us who you are, which order you withdraw from and which e-mail address should receive the acknowledgement of receipt.",
+    "name": "Your name",
+    "order": "Order number",
+    "email": "E-mail address for the acknowledgement",
+    "scope": "What do you withdraw from?",
+    "all": "The whole order",
+    "part": "Only part of it (please specify below)",
+    "note": "Which items? (partial withdrawal only)",
+    "confirm": "Confirm withdrawal",
+    "ok": "Your withdrawal was received on",
+    "save": "Save acknowledgement"
+  },
+  "sorry": "I do not have a reliable answer to that right now. Please write to {mail} – we will answer personally.",
+  "account": {
+    "title": "My account",
+    "intro": "Sign in with one of your order numbers and the e-mail address of your PayPal account. No password needed.",
+    "login": "Sign in",
+    "logout": "Sign out",
+    "orders": "Your orders",
+    "none": "There is no paid order under this e-mail address yet.",
+    "open": "Open order",
+    "basket": "Your basket",
+    "basketEmpty": "Your basket is empty.",
+    "toBasket": "Go to basket",
+    "spent": "Orders in total",
+    "complain": "Report a problem with the delivery",
+    "kind": "What is it about?",
+    "kinds": {
+      "damaged": "Arrived damaged",
+      "wrong": "Wrong item or size",
+      "quality": "Print quality",
+      "missing": "Parcel did not arrive",
+      "other": "Something else"
+    },
+    "describe": "Description (please send photos by e-mail if you have any)",
+    "send": "Send complaint",
+    "printify": "Our works are printed and shipped in your country by our print partner Printify. Print and shipping defects are handled by Printify’s customer service: we forward your report there at once and come back to you with the result – usually a free reprint or a refund.",
+    "sent": "Thank you – your report has been received and is being forwarded to Printify’s customer service.",
+    "already": "There is already a report for this order.",
+    "wrong": "Order number or e-mail address do not match.",
+    "error": "That did not work. Please try again later."
+  }
+}

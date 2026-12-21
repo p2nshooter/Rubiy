@@ -1,4 +1,5 @@
 // Small helpers shared by the Worker modules.
+import { META } from './langs.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -52,7 +53,7 @@ export function orderId(now = new Date()) {
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function money(value, lang = 'de') {
-  const loc = { de: 'de-DE', en: 'en-IE', fr: 'fr-FR' }[lang] || 'de-DE';
+  const loc = META[lang]?.intl || 'de-DE';
   return new Intl.NumberFormat(loc, { style: 'currency', currency: 'EUR' }).format(value);
 }
 

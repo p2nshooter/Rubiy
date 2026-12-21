@@ -1,6 +1,8 @@
 // Offers for one work in one country: the product lines that suit it, their variants with a readable label, the real
 // print size and one all-inclusive price. Display and checkout use this same function, so the price never changes.
 import { LINES, GROUPS, inches, suits } from './lines.js';
+import { T } from './i18n.js';
+import { LOC } from './locales/index.js';
 import { quote, settings, EU } from './pricing.js';
 import { cached } from './store.js';
 import { refreshRates } from './rates.js';
@@ -26,8 +28,9 @@ const WORDS = {
   matte: { de: 'Matt', fr: 'Mat' }, glossy: { de: 'Glänzend', fr: 'Brillant' }, 'black base': { de: 'Sockel schwarz', fr: 'Socle noir' },
   'white base': { de: 'Sockel weiß', fr: 'Socle blanc' },
 };
-const word = (w, lang) => (lang === 'en' ? w : WORDS[w.toLowerCase()]?.[lang] || w);
-const fmt = (n, lang) => (lang === 'en' ? String(n) : String(n).replace('.', ','));
+const word = (w, lang) => (lang === 'en' ? w : WORDS[w.toLowerCase()]?.[lang] || LOC[lang]?.words?.[w.toLowerCase()] || w);
+const COMMA = new Set(['de', 'fr', 'id', 'es', 'pt']); // languages that write 3,2 cm
+const fmt = (n, lang) => (COMMA.has(lang) ? String(n).replace('.', ',') : String(n));
 const round = (x) => (x >= 20 ? Math.round(x) : Math.round(x * 10) / 10);
 
 // '16″ x 12″ (Horizontal) / Black / 1.25"' → { size: [40.6, 30.5], label: '41 × 30 cm · Schwarz · Tiefe 3,2 cm' }
@@ -45,7 +48,7 @@ export function variantLabel(l, v, lang = 'de') {
     const depth = p.match(/^(\d+(?:\.\d+)?)\s*(?:"|″|''|”)$/);
     if (depth) {
       const c = Math.round(Number(depth[1]) * 2.54 * 10) / 10;
-      out.push(`${{ de: 'Tiefe', en: 'depth', fr: 'épaisseur' }[lang]} ${fmt(c, lang)} cm`);
+      out.push(`${T[lang]?.x?.depth || 'depth'} ${fmt(c, lang)} cm`);
       continue;
     }
     const oz = p.match(/^(\d+)\s*oz$/i);

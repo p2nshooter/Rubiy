@@ -1,5 +1,10 @@
-// Interface texts of rubiy.de in German (default), English and French.
-export const LANGS = ['de', 'en', 'fr'];
+// Interface texts of rubiy.de in German (default), English and French; the other languages are filled in at the end of
+// this file from the hand-written files in src/locales/ (English where a key is missing).
+import { LANGS, EXTRA, META, fill } from './langs.js';
+import { LOC, merge } from './locales/index.js';
+import { CHAT } from './chatui.js';
+
+export { LANGS };
 
 export const T = {
   de: {
@@ -188,3 +193,47 @@ export const COUNTRIES = {
   SE: { de: 'Schweden', en: 'Sweden', fr: 'Suède' }, SI: { de: 'Slowenien', en: 'Slovenia', fr: 'Slovénie' },
   SK: { de: 'Slowakei', en: 'Slovakia', fr: 'Slovaquie' },
 };
+
+// Short texts used across pages (footer, legal pages, shipping table, chat knowledge, withdrawal receipt).
+const X = {
+  de: {
+    account: 'Mein Konto', certificate: 'Zertifikat', creating: 'wird angelegt', contracts: 'Die zehn Verträge', contract: 'Vertrag', depth: 'Tiefe', days: 'Tage', someDays: 'einige',
+    shipHead: ['Produkt', 'Gefertigt von', 'Fertigung', 'Versand nach DE'], withdrawBtn: 'Vertrag hier widerrufen',
+    addressMissing: 'Die vollständige Anschrift wird in Kürze ergänzt.', email: 'E-Mail', phone: 'Telefon', vat: 'USt-IdNr.', order: 'Bestellung',
+    receipt: ['Eingangsbestätigung Ihres Widerrufs', 'Ihr Widerruf ist bei uns eingegangen am', 'Bestellung', 'Verbraucher', 'Umfang', 'gesamte Bestellung', 'Teilwiderruf', 'Händler'],
+    language: 'Sprache', auto: 'Automatisch (nach Standort)', legalNote: '',
+  },
+  en: {
+    account: 'My account', certificate: 'Certificate', creating: 'being created', contracts: 'The ten contracts', contract: 'Contract', depth: 'depth', days: 'days', someDays: 'a few',
+    shipHead: ['Product', 'Made by', 'Production', 'Shipping to DE'], withdrawBtn: 'Withdraw from the contract here',
+    addressMissing: 'The full postal address will be added shortly.', email: 'E-mail', phone: 'Phone', vat: 'VAT ID', order: 'Order',
+    receipt: ['Acknowledgement of receipt of your withdrawal', 'Your withdrawal was received on', 'Order', 'Consumer', 'Scope', 'whole order', 'partial withdrawal', 'Trader'],
+    language: 'Language', auto: 'Automatic (by location)',
+    legalNote: 'This legal text is provided in English. The German version is binding.',
+  },
+  fr: {
+    account: 'Mon compte', certificate: 'Certificat', creating: 'en création', contracts: 'Les dix contrats', contract: 'Contrat', depth: 'épaisseur', days: 'jours', someDays: 'quelques',
+    shipHead: ['Produit', 'Fabriqué par', 'Fabrication', 'Livraison en DE'], withdrawBtn: 'Se rétracter du contrat ici',
+    addressMissing: 'L’adresse postale complète sera ajoutée prochainement.', email: 'E-mail', phone: 'Téléphone', vat: 'N° TVA', order: 'Commande',
+    receipt: ['Accusé de réception de votre rétractation', 'Votre rétractation a été reçue le', 'Commande', 'Consommateur', 'Étendue', 'toute la commande', 'rétractation partielle', 'Vendeur'],
+    language: 'Langue', auto: 'Automatique (selon la position)', legalNote: '',
+  },
+};
+for (const l of ['de', 'en', 'fr']) Object.assign(T[l], { x: X[l], chat: CHAT[l], native: META[l].native });
+
+// The other languages: English as the base, overlaid by the hand-written locale file.
+const EN_DAYS = 'about {d} working days to make, then shipping';
+for (const l of EXTRA) {
+  const loc = LOC[l]?.t || {};
+  const days = loc.productionDays || EN_DAYS;
+  T[l] = { ...merge(T.en, loc), htmlLang: META[l].html, native: META[l].native, productionDays: (d) => fill(days, { d }) };
+}
+
+// Country names: written out for de/en/fr above, from the Unicode CLDR data built into the runtime (Intl) for the rest.
+for (const code of Object.keys(COUNTRIES)) {
+  for (const l of EXTRA) {
+    let n;
+    try { n = new Intl.DisplayNames([META[l].intl], { type: 'region' }).of(code); } catch { n = null; }
+    COUNTRIES[code][l] = n && n !== code ? n : COUNTRIES[code].en;
+  }
+}

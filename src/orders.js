@@ -1,5 +1,8 @@
 // Orders: checkout (PayPal), capture, fulfilment at Printify, webhooks and the cron that repairs anything a webhook or
 // a browser missed. Every order is one JSON document in R2 (orders/<id>.json), changed only by compare-and-swap.
+import { LANGS, META } from './langs.js';
+import { T as TT } from './i18n.js';
+import { WORKS } from './locales/index.js';
 import { rememberCustomer } from './member.js';
 import { getJSON, createJSON, update, putJSON } from './store.js';
 import { json, sign, verify, orderId, log, readJSON } from './util.js';
@@ -14,7 +17,7 @@ const MAX_ITEMS = 10, MAX_QTY = 5;
 const OPEN = (id) => `open/${id}`;
 const site = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 const cdn = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
-const T = { de: 'Bestellung', en: 'Order', fr: 'Commande' };
+const orderWord = (lang) => TT[lang]?.x?.order || 'Order';
 
 function push(doc, status, note) {
   doc.status = status;
@@ -35,9 +38,9 @@ async function priced(env, cart, country, lang) {
     const p = priceOf(env, work, catalog, rates, country, String(c.line), c.variant, lang);
     if (!p) throw Object.assign(new Error('variant'), { code: 'COUNTRY' });
     items.push({
-      work: work.id, gallery: work.gallery, token: work.token, title: work.title[lang] || work.title.de,
+      work: work.id, gallery: work.gallery, token: work.token, title: work.title[lang] || WORKS[lang]?.[work.id]?.[0] || work.title.en || work.title.de,
       line: p.offer.key, bp: bpFor(line(p.offer.key), work), variant: p.variant.id, qty, unit: p.variant.price,
-      name: `${work.title[lang] || work.title.de} – ${p.offer.name}`, detail: p.variant.label,
+      name: `${work.title[lang] || WORKS[lang]?.[work.id]?.[0] || work.title.en || work.title.de} – ${p.offer.name}`, detail: p.variant.label,
       days: { make: Number(p.offer.handling?.value) || null, ship: p.offer.delivery || null },
       image: `${cdn(env)}/t/${work.id}.webp`, url: `${site(env)}/werk/${work.id}`,
     });
@@ -50,7 +53,7 @@ export async function checkout(request, env) {
   if (!paypal.paypalReady(env)) return json({ error: 'PAYMENTS_OFF' }, 503);
   const b = await readJSON(request);
   const country = String(b.country || '').toUpperCase();
-  const lang = ['de', 'en', 'fr'].includes(b.lang) ? b.lang : 'de';
+  const lang = LANGS.includes(b.lang) ? b.lang : 'de';
   if (!EU.includes(country)) return json({ error: 'COUNTRY' }, 422);
   let p;
   try { p = await priced(env, b.cart, country, lang); } catch (e) { return json({ error: e.code || 'CART' }, 422); }
@@ -367,7 +370,7 @@ export async function lookup(request, env) {
 export async function quoteCart(request, env) {
   const b = await readJSON(request);
   const country = String(b.country || '').toUpperCase();
-  const lang = ['de', 'en', 'fr'].includes(b.lang) ? b.lang : 'de';
+  const lang = LANGS.includes(b.lang) ? b.lang : 'de';
   if (!EU.includes(country)) return json({ error: 'COUNTRY' }, 422);
   if (!Array.isArray(b.cart) || b.cart.length > MAX_ITEMS) return json({ error: 'CART' }, 422);
   const items = [];
@@ -393,18 +396,14 @@ export async function withdraw(request, env, impressum) {
   const email = String(b.email || '').trim().slice(0, 160);
   const scope = b.scope === 'part' ? 'part' : 'all';
   const note = String(b.note || '').trim().slice(0, 600);
-  const lang = ['de', 'en', 'fr'].includes(b.lang) ? b.lang : 'de';
+  const lang = LANGS.includes(b.lang) ? b.lang : 'de';
   if (!name || !order || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ error: 'INPUT' }, 400);
   const at = new Date();
-  const when = at.toLocaleString({ de: 'de-DE', en: 'en-GB', fr: 'fr-FR' }[lang], { timeZone: 'Europe/Berlin', dateStyle: 'long', timeStyle: 'medium' });
+  const when = at.toLocaleString(META[lang].intl, { timeZone: 'Europe/Berlin', dateStyle: 'long', timeStyle: 'medium' });
   const doc0 = /^RB-\d{6}-[A-Z0-9]{6}$/.test(order) ? await getJSON(env.DATA, `orders/${order}.json`) : null;
   const matched = Boolean(doc0);
   const trader = [impressum?.operator || 'Rubiy', impressum?.street, [impressum?.zip, impressum?.city].filter(Boolean).join(' '), impressum?.country].filter(Boolean).join(', ');
-  const L = {
-    de: ['Eingangsbestätigung Ihres Widerrufs', 'Ihr Widerruf ist bei uns eingegangen am', 'Bestellung', 'Verbraucher', 'Umfang', 'gesamte Bestellung', 'Teilwiderruf', 'Händler'],
-    en: ['Acknowledgement of receipt of your withdrawal', 'Your withdrawal was received on', 'Order', 'Consumer', 'Scope', 'whole order', 'partial withdrawal', 'Trader'],
-    fr: ['Accusé de réception de votre rétractation', 'Votre rétractation a été reçue le', 'Commande', 'Consommateur', 'Étendue', 'toute la commande', 'rétractation partielle', 'Vendeur'],
-  }[lang];
+  const L = TT[lang].x.receipt;
   const receipt = `${L[0]}\n\n${L[1]} ${when} (Europe/Berlin).\n${L[2]}: ${order}\n${L[3]}: ${name} <${email}>\n${L[4]}: ${scope === 'part' ? `${L[6]} – ${note}` : L[5]}\n${L[7]}: ${trader}\nrubiy.de`;
   const rnd = crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
   await createJSON(env.DATA, `withdrawals/${at.toISOString()}-${rnd}.json`, { at: at.toISOString(), name, order, email, scope, note, lang, matched, receipt });
@@ -413,6 +412,6 @@ export async function withdraw(request, env, impressum) {
   return json({ ok: true, at: at.toISOString(), when, receipt });
 }
 
-export const orderTitle = (lang) => T[lang] || T.de;
+export const orderTitle = (lang) => orderWord(lang);
 export { captureOrder };
 export const PAID = ['paid', 'submitting', 'submitted', 'in_production', 'shipped', 'delivered'];

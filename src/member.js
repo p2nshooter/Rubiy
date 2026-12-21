@@ -4,6 +4,9 @@
 // complaint form, and the saved shopping basket (kept in the browser and mirrored here so it follows the customer).
 // Complaints about print or delivery are handled with the print partner Printify: the complaint is recorded on the
 // order, appears in /admin/reklamationen and is forwarded to Printify's support from there.
+import { textOf } from './admin-text.js';
+import { EXTRA } from './langs.js';
+import { LOC } from './locales/index.js';
 import { getJSON, putJSON, update } from './store.js';
 import { esc, enc, hex, json, readJSON, sign, verify, money } from './util.js';
 import { summary } from './track.js';
@@ -47,7 +50,9 @@ export const TX = {
     sent: 'Merci – votre signalement a été reçu et est transmis au service client de Printify.', already: 'Un signalement existe déjà pour cette commande.',
     wrong: 'Le numéro de commande ou l’adresse e-mail ne correspondent pas.', error: 'Cela n’a pas fonctionné. Veuillez réessayer plus tard.',
   },
-};
+};// Other languages: the hand-written locale file (src/locales/<lang>.js, key `account`), English where missing.
+for (const l of EXTRA) TX[l] = { ...TX.en, ...(LOC[l]?.account || {}), kinds: { ...TX.en.kinds, ...(LOC[l]?.account?.kinds || {}) } };
+
 
 // Called once an order is paid: the customer index lets the portal list all orders of one e-mail.
 export async function rememberCustomer(env, id) {
@@ -159,13 +164,15 @@ ${s.shipments.map((x) => `<p class="small">${esc((x.carrier || '').toUpperCase()
 }
 
 // /admin/reklamationen – open complaints, each with the order, the customer's words and a direct way to Printify.
-export async function complaintsAdmin(env) {
+export async function complaintsAdmin(env, lang = 'de') {
+  const t = textOf(lang);
   const l = await env.DATA.list({ prefix: 'complaints/', limit: 1000 });
   const docs = (await Promise.all(l.objects.slice(-100).reverse().map((o) => getJSON(env.DATA, o.key)))).filter(Boolean);
   const orders = await Promise.all(docs.map((c) => getJSON(env.DATA, `orders/${c.id}.json`)));
-  return `<section class="admin-card"><h1>Reklamationen</h1>
-<p class="small muted">Druck- und Versandmängel klärt der Printify-Kundendienst (Live-Chat im Printify-Konto, unten rechts, oder <a href="https://help.printify.com" target="_blank" rel="noopener">help.printify.com</a>). Printify braucht die Printify-Auftragsnummer und Fotos; bei Druck- oder Versandfehlern druckt Printify in der Regel kostenlos neu oder erstattet.</p>
-<table class="admin-table"><thead><tr><th>Eingang</th><th>Bestellung</th><th>Art</th><th>Beschreibung</th><th>Printify</th></tr></thead><tbody>
-${docs.map((c, i) => { const o = orders[i]; return `<tr><td>${esc(c.at.slice(0, 16).replace('T', ' '))}</td><td><a href="/admin/bestellung/${esc(c.id)}"><code>${esc(c.id)}</code></a><br><small>${esc(o?.payer?.email || '')}</small></td><td>${esc(TX.de.kinds[c.kind] || c.kind)}</td><td class="small">${esc(c.text)}</td><td>${o?.printify?.id ? `<code>${esc(o.printify.id)}</code><br><a href="https://printify.com/app/store/${encodeURIComponent(o.printify.shop)}/orders/${encodeURIComponent(o.printify.id)}" target="_blank" rel="noopener">Auftrag öffnen ↗</a>` : '–'}</td></tr>`; }).join('') || '<tr><td colspan="5" class="muted">Keine Reklamationen.</td></tr>'}
-</tbody></table></section>`;
+  const kinds = (TX[lang] || TX.en).kinds;
+  return `<section class="admin-card"><h1>${esc(t.cTitle)}</h1>
+<p class="small muted">${esc(t.cNote)}</p>
+<div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.cIn)}</th><th>${esc(t.cOrder)}</th><th>${esc(t.cKind)}</th><th>${esc(t.cText)}</th><th>Printify</th></tr></thead><tbody>
+${docs.map((c, i) => { const o = orders[i]; return `<tr><td>${esc(c.at.slice(0, 16).replace('T', ' '))}</td><td><a href="/admin/bestellung/${esc(c.id)}"><code>${esc(c.id)}</code></a><br><small>${esc(o?.payer?.email || '')}</small></td><td>${esc(kinds[c.kind] || c.kind)}</td><td class="small">${esc(c.text)}</td><td>${o?.printify?.id ? `<code>${esc(o.printify.id)}</code><br><a href="https://printify.com/app/store/${encodeURIComponent(o.printify.shop)}/orders/${encodeURIComponent(o.printify.id)}" target="_blank" rel="noopener">${esc(t.cOpen)}</a>` : '–'}</td></tr>`; }).join('') || `<tr><td colspan="5" class="muted">${esc(t.cNone)}</td></tr>`}
+</tbody></table></div></section>`;
 }

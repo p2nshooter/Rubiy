@@ -6,7 +6,7 @@ import qrcode from 'qrcode-generator';
 import { getJSON, putJSON } from './store.js';
 import { esc, json, html, sign, verify, b64url, same, log } from './util.js';
 import { loadIndex, loadCatalog, loadRates } from './catalog.js';
-import { status as nftStatus, nftState, deployStep, chainOf } from './nft.js';
+import { status as nftStatus, nftState, deployStep, chainOf, estimate } from './nft.js';
 import { CHAINS, isAddress, checksum } from './eth.js';
 import { sync } from './orders.js';
 import { refreshRates } from './rates.js';
@@ -15,6 +15,7 @@ import { ensureWebhook, paypalReady } from './paypal.js';
 import * as A from './auth.js';
 import { salesPage, salesCsv, orderDetail } from './sales.js';
 import { complaintsAdmin } from './member.js';
+import { ADMIN_LANGS, ADMIN_NAMES, adminLang, textOf, statusOf, eurOf, numOf, intlOf, fill } from './admin-text.js';
 
 const KEY_FILE = 'private/admin-key.txt';
 const COOKIE = 'rb_admin';
@@ -43,30 +44,39 @@ const sameOrigin = (request) => {
   return !o || o === new URL(request.url).origin;
 };
 
-function shell(title, body) {
-  return `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
-<title>${esc(title)} · Rubiy Admin</title><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rubiy.css"><script src="/admin.js" defer></script></head>
-<body class="admin"><main class="admin-main"><header class="admin-head"><span class="word">RUBIY</span><span>Admin</span><nav class="admin-nav"><a href="/admin">Übersicht</a><a href="/admin/verkaeufe">Verkäufe</a><a href="/admin/reklamationen">Reklamationen</a><a href="/admin/logout">Abmelden</a></nav></header>${body}</main></body></html>`;
+// Every admin page: its own language (de/en/id, menu in the header), translate="no" so the browser does not
+// machine-translate it, one responsive layout (one column on phones, two equal columns from tablet width).
+function shell(lang, title, body, here = '/admin') {
+  const t = textOf(lang);
+  const zu = encodeURIComponent(/^\/admin(\/[a-z0-9/.-]*)?$/i.test(here) && !/\/(save|run|login|2fa|logout)$/.test(here) ? here : '/admin');
+  const langs = ADMIN_LANGS.map((l) => `<a href="/admin/sprache/${l}?zu=${zu}" class="${l === lang ? 'on' : ''}" lang="${l}" hreflang="${l}">${esc(ADMIN_NAMES[l])}</a>`).join('');
+  return `<!doctype html><html lang="${lang}" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="google" content="notranslate">
+<title>${esc(title)} · Rubiy ${esc(t.admin)}</title><link rel="stylesheet" href="/fonts/fonts.css"><link rel="stylesheet" href="/rubiy.css?v=20261221d"><script src="/admin.js?v=20261221d" defer></script></head>
+<body class="admin"><main class="admin-main"><header class="admin-head"><a class="word" href="/admin">RUBIY</a><span class="admin-tag">${esc(t.admin)}</span>
+<nav class="admin-nav" aria-label="${esc(t.admin)}"><a href="/admin">${esc(t.overview)}</a><a href="/admin/verkaeufe">${esc(t.sales)}</a><a href="/admin/reklamationen">${esc(t.complaints)}</a><a href="/admin/logout">${esc(t.logout)}</a></nav>
+<nav class="admin-langs" aria-label="${esc(t.language)}">${langs}</nav></header>${body}</main></body></html>`;
 }
 
-const EYE = '<button type="button" class="eye" data-eye aria-pressed="false">Anzeigen</button>';
+const eye = (t) => `<button type="button" class="eye" data-eye aria-pressed="false" data-show="${esc(t.show)}" data-hide="${esc(t.hide)}">${esc(t.show)}</button>`;
 
-function loginPage(env, msg = '') {
+function loginPage(env, lang, msg = '') {
+  const t = textOf(lang);
   const pw = A.passwordReady(env);
-  return shell('Anmelden', `<form method="post" action="/admin/login" class="admin-card narrow"><h1>Anmelden</h1>
-${pw ? `<label class="field"><span>E-Mail</span><input name="email" type="email" required autocomplete="username"></label>
-<label class="field pw"><span>Passwort</span><span class="pw-row"><input name="password" type="password" required autocomplete="current-password">${EYE}</span></label>` : '<p class="small muted">E-Mail-Anmeldung ist noch nicht eingerichtet (Worker-Secrets ADMIN_EMAIL und ADMIN_PASSWORD fehlen).</p>'}
-<details ${pw ? '' : 'open'}><summary class="small">Mit Notfall-Schlüssel anmelden</summary>
-<p class="small muted">Den Notfall-Schlüssel finden Sie im Cloudflare-Dashboard: R2 → <b>rubiy-data</b> → <code>${KEY_FILE}</code>.</p>
-<label class="field pw"><span>Notfall-Schlüssel</span><span class="pw-row"><input name="key" type="password" autocomplete="off">${EYE}</span></label></details>
-<button class="btn gold">Weiter</button>${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</form>`);
+  return shell(lang, t.signIn, `<form method="post" action="/admin/login" class="admin-card narrow"><h1>${esc(t.signIn)}</h1>
+${pw ? `<label class="field"><span>${esc(t.email)}</span><input name="email" type="email" required autocomplete="username"></label>
+<label class="field pw"><span>${esc(t.password)}</span><span class="pw-row"><input name="password" type="password" required autocomplete="current-password">${eye(t)}</span></label>` : `<p class="small muted">${esc(t.pwMissing)}</p>`}
+<details ${pw ? '' : 'open'}><summary class="small">${esc(t.withKey)}</summary>
+<p class="small muted">${esc(t.keyWhere)} R2 → <b>rubiy-data</b> → <code>${KEY_FILE}</code>.</p>
+<label class="field pw"><span>${esc(t.key)}</span><span class="pw-row"><input name="key" type="password" autocomplete="off">${eye(t)}</span></label></details>
+<button class="btn gold">${esc(t.next)}</button>${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</form>`);
 }
 
-function codePage(t, msg = '') {
-  return shell('Bestätigungscode', `<form method="post" action="/admin/2fa" class="admin-card narrow"><h1>Bestätigungscode</h1>
-<p>Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein.</p><input type="hidden" name="t" value="${esc(t)}">
-<label class="field"><span>Code</span><input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autocomplete="one-time-code" autofocus></label>
-<button class="btn gold">Anmelden</button>${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</form>`);
+function codePage(lang, tk, msg = '') {
+  const t = textOf(lang);
+  return shell(lang, t.codeTitle, `<form method="post" action="/admin/2fa" class="admin-card narrow"><h1>${esc(t.codeTitle)}</h1>
+<p>${esc(t.codeText)}</p><input type="hidden" name="t" value="${esc(tk)}">
+<label class="field"><span>${esc(t.code)}</span><input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autocomplete="one-time-code" autofocus></label>
+<button class="btn gold">${esc(t.signIn)}</button>${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</form>`);
 }
 
 // QR code of the otpauth link, drawn on the server as SVG (no external service sees the key)
@@ -77,16 +87,17 @@ function qrSvg(text) {
   return q.createSvgTag({ cellSize: 5, margin: 3, scalable: true });
 }
 
-function enrolPage(t, secret, account, msg = '') {
+function enrolPage(lang, tk, secret, account, msg = '') {
+  const t = textOf(lang);
   const grouped = secret.match(/.{1,4}/g).join(' ');
-  return shell('Zwei-Faktor einrichten', `<form method="post" action="/admin/2fa" class="admin-card narrow"><h1>Zwei-Faktor-Anmeldung einrichten</h1>
-<ol class="small"><li>Öffnen Sie eine Authenticator-App (Google Authenticator, Microsoft Authenticator, 1Password, Aegis …).</li>
-<li>Fügen Sie ein Konto hinzu: <a href="${esc(A.otpauth(secret, account))}">direkt in der App öffnen</a> oder den Schlüssel von Hand eingeben:</li></ol>
-<div class="qr">${qrSvg(A.otpauth(secret, account))}</div><p class="small">Auf einem anderen Gerät: diesen QR-Code mit der Authenticator-App scannen.</p>
-<p class="secret"><code>${esc(grouped)}</code></p><p class="small muted">Konto: Rubiy Admin · zeitbasiert · 6 Ziffern. Dieser Schlüssel wird nur jetzt angezeigt.</p>
-<input type="hidden" name="t" value="${esc(t)}"><input type="hidden" name="enrol" value="1">
-<label class="field"><span>Code aus der App</span><input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autocomplete="one-time-code"></label>
-<button class="btn gold">Bestätigen und anmelden</button>${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</form>`);
+  return shell(lang, t.enrolShort, `<form method="post" action="/admin/2fa" class="admin-card narrow"><h1>${esc(t.enrolTitle)}</h1>
+<ol class="small"><li>${esc(t.enrol1)}</li>
+<li>${esc(t.enrol2)} <a href="${esc(A.otpauth(secret, account))}">${esc(t.enrolOpen)}</a> ${esc(t.enrolHand)}</li></ol>
+<div class="qr">${qrSvg(A.otpauth(secret, account))}</div><p class="small">${esc(t.enrolScan)}</p>
+<p class="secret"><code>${esc(grouped)}</code></p><p class="small muted">${esc(t.enrolNote)}</p>
+<input type="hidden" name="t" value="${esc(tk)}"><input type="hidden" name="enrol" value="1">
+<label class="field"><span>${esc(t.codeFromApp)}</span><input name="code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" required autocomplete="one-time-code"></label>
+<button class="btn gold">${esc(t.confirmSignIn)}</button>${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</form>`);
 }
 
 async function startSession(env) {
@@ -96,13 +107,18 @@ async function startSession(env) {
 }
 
 const pct = (used, limit) => (limit ? Math.round((used / limit) * 1000) / 10 : 0);
-function meter(label, used, limit, unit = '') {
+function meter(lang, label, used, limit, unit = '') {
+  const t = textOf(lang);
+  const num = numOf(lang);
+  if (used === null || used === undefined) return `<div class="meter na"><span>${esc(label)}</span><b>${esc(t.unknown)}</b><i style="--p:0%"></i><em></em></div>`;
   const p = pct(used, limit);
   const cls = p >= 100 ? 'stop' : p >= 90 ? 'hot' : p >= 70 ? 'warm' : 'ok';
-  return `<div class="meter ${cls}"><span>${esc(label)}</span><b>${Number(used).toLocaleString('de-DE')} / ${Number(limit).toLocaleString('de-DE')} ${esc(unit)}</b><i style="--p:${Math.min(100, p)}%"></i><em>${p} %${p >= 100 ? ' – Limit erreicht' : p >= 90 ? ' – fast erreicht' : p >= 70 ? ' – beobachten' : ''}</em></div>`;
+  const note = p >= 100 ? t.limitReached : p >= 90 ? t.almost : p >= 70 ? t.watch : '';
+  return `<div class="meter ${cls}"><span>${esc(label)}</span><b>${num(used)} / ${num(limit)} ${esc(unit)}</b><i style="--p:${Math.min(100, p)}%"></i><em>${num(p)} %${note ? ` · ${esc(note)}` : ''}</em></div>`;
 }
 
 function ymd(d) { return d.toISOString().slice(2, 10).replace(/-/g, ''); }
+const stamp = (iso, lang) => (iso ? new Date(iso).toLocaleString(intlOf(lang), { timeZone: lang === 'id' ? 'Asia/Jakarta' : 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' }) : '–');
 
 async function recentOrders(env, days = 30, max = 60) {
   const keys = [];
@@ -115,84 +131,124 @@ async function recentOrders(env, days = 30, max = 60) {
   return docs.filter(Boolean);
 }
 
-async function dashboard(env, msg) {
-  const [index, catalog, rates, nft, usage, orders, imp, ownerCfg] = await Promise.all([
+const NOTICE = 'private/admin-notice.json';
+// Messages after a save or a job: the page redirects (no form re-sent on reload) and shows the message once.
+async function notice(env, lang, q) {
+  const t = textOf(lang);
+  if (!q) return '';
+  if (q === 'run') {
+    const n = await getJSON(env.DATA, NOTICE);
+    if (!n || Date.now() - Date.parse(n.at) > 300_000) return '';
+    return n[lang] || n.en || '';
+  }
+  return t[q] && typeof t[q] === 'string' ? t[q] : '';
+}
+
+async function dashboard(env, lang, msg = '', warn = false) {
+  const t = textOf(lang);
+  const ST = statusOf(lang);
+  const eur = eurOf(lang);
+  const [index, catalog, rates, nft, usage, orders, imp, ownerCfg, est] = await Promise.all([
     loadIndex(env), loadCatalog(env), loadRates(env), nftStatus(env), getJSON(env.DATA, 'stats/usage.json'), recentOrders(env),
-    getJSON(env.DATA, 'config/impressum.json'), getJSON(env.DATA, 'config/nft-owner.json'),
+    getJSON(env.DATA, 'config/impressum.json'), getJSON(env.DATA, 'config/nft-owner.json'), estimate(env).catch(() => null),
   ]);
   const wd = (await env.DATA.list({ prefix: 'withdrawals/', limit: 1000 })).objects.slice(-15).reverse();
-  const withdrawals = await Promise.all(wd.map((o) => getJSON(env.DATA, o.key)));
+  const withdrawals = (await Promise.all(wd.map((o) => getJSON(env.DATA, o.key)))).filter(Boolean);
   const today = new Date().toISOString().slice(0, 10);
   const logs = (await env.DATA.list({ prefix: `log/${today}/`, limit: 1000 })).objects.map((o) => o.key.split('/').pop()).filter((k) => /failed|error|dispute/.test(k)).slice(-12);
-  const [ppHook, pfHook] = await Promise.all([getJSON(env.DATA, `config/paypal-webhook-${env.PAYPAL_MODE === 'sandbox' ? 'sandbox' : 'live'}.json`), getJSON(env.DATA, 'config/printify-webhooks.json')]);
+  const [ppHook, pfHook, hookTry] = await Promise.all([getJSON(env.DATA, `config/paypal-webhook-${env.PAYPAL_MODE === 'sandbox' ? 'sandbox' : 'live'}.json`), getJSON(env.DATA, 'config/printify-webhooks.json'), getJSON(env.DATA, 'config/webhook-status.json')]);
   const paid = orders.filter((o) => ['paid', 'submitting', 'submitted', 'in_production', 'shipped', 'delivered'].includes(o.status));
   const revenue = paid.reduce((n, o) => n + o.total, 0);
   const byStatus = orders.reduce((m, o) => ({ ...m, [o.status]: (m[o.status] || 0) + 1 }), {});
   const chain = CHAINS[chainOf(env)];
   const variants = catalog ? Object.values(catalog.lines).reduce((n, l) => n + l.variants.length, 0) : 0;
   const u = usage || {};
-  const usageHtml = usage ? [
-    meter('Workers-Anfragen heute', u.workersRequests || 0, 100000),
-    meter('Workers AI heute (Neuronen)', u.neurons || 0, 10000),
-    meter('R2-Speicher', Math.round((u.r2Bytes || 0) / 1e6), 10000, 'MB'),
-    meter('R2 Klasse A (Monat)', u.r2ClassA || 0, 1000000),
-    meter('R2 Klasse B (Monat)', u.r2ClassB || 0, 10000000),
-  ].join('') + `<p class="muted small">Stand: ${esc(u.at || '–')} (aus Cloudflare-Analytics, täglich vom Studio-Workflow gemessen). Alles bleibt im kostenlosen Rahmen; bei 100 % pausiert die betroffene Funktion bis zum nächsten Tag bzw. Monat.</p>` : '<p class="muted">Noch keine Messung – der Studio-Workflow schreibt sie täglich.</p>';
+  const warnS = (x) => `<span class="warn">${esc(x)}</span>`;
+  const okS = (x) => `<span class="ok">${esc(x)}</span>`;
+  const usageHtml = usage ? `<div class="meters">${[
+    meter(lang, t.mReq, u.workersRequests, 100000),
+    meter(lang, t.mAi, u.neurons === undefined ? null : Math.round(u.neurons), 10000),
+    meter(lang, t.mR2, u.r2Bytes === undefined ? null : Math.round(u.r2Bytes / 1e6), 10000, 'MB'),
+    meter(lang, t.mA, u.r2ClassA, 1000000),
+    meter(lang, t.mB, u.r2ClassB, 10000000),
+  ].join('')}</div><p class="muted small">${esc(fill(t.usageNote, { at: stamp(u.at, lang) }))}</p>` : `<p class="muted">${esc(t.noUsage)}</p>`;
   const c = imp || {};
   const field = (k, label, ph = '') => `<label class="field"><span>${esc(label)}</span><input name="${k}" value="${esc(c[k] || '')}" placeholder="${esc(ph)}"></label>`;
   const deployed = Object.values(nft.contracts).filter(Boolean).length;
-  const body = `${msg ? `<p class="okay">${esc(msg)}</p>` : ''}
+  const ppState = ppHook?.id ? okS(t.registered) : warnS(t.notRegistered);
+  const pfCount = Object.keys(pfHook?.topics || {}).length;
+  const pfState = pfCount ? okS(fill(t.nRegistered, { n: pfCount })) : warnS(t.notRegistered);
+  const tryErr = [hookTry?.paypal?.error && `PayPal: ${hookTry.paypal.error}`, hookTry?.printify?.error && `Printify: ${hookTry.printify.error}`].filter(Boolean).join(' · ');
+  const gas = est ? `<p class="small">${esc(fill(t.needPer, { e: est.per.toFixed(6), n: 10 - deployed || 10, t: (est.per * (10 - deployed || 10)).toFixed(6) }))} · ${esc(t.gasWallet)}: ${est.balance.toFixed(6)} ETH</p>` : '';
+  const body = `${msg ? `<p class="${warn ? 'warn' : 'okay'} admin-msg">${esc(msg)}</p>` : ''}
 <section class="admin-grid">
-<div class="admin-card"><h2>Galerie</h2><p><b>${index?.works?.length || 0}</b> Werke · Katalog: ${catalog ? `${Object.keys(catalog.lines).length} Produktlinien, ${variants} Varianten (${esc(catalog.built.slice(0, 10))})` : '<span class="warn">fehlt</span>'}</p>
-<p>Kurse: ${rates ? `1 € = ${rates.usd} USD (EZB ${esc(rates.date)}), MwSt. ${Object.keys(rates.vat || {}).length} Länder` : '<span class="warn">fehlen</span>'}</p></div>
-<div class="admin-card"><h2>Bestellungen (30 Tage)</h2><p><b>${orders.length}</b> Bestellungen · bezahlt: <b>${paid.length}</b> · Umsatz: <b>${revenue.toFixed(2).replace('.', ',')} €</b></p>
-<p class="small">${Object.entries(byStatus).map(([k, v]) => `${esc(k)}: ${v}`).join(' · ') || '–'}</p>
-<p>PayPal: ${paypalReady(env) ? esc(env.PAYPAL_MODE || 'live') : '<span class="warn">keine Zugangsdaten</span>'} · Webhook: ${ppHook?.id ? 'aktiv' : '<span class="warn">noch nicht registriert</span>'}<br>Printify: ${printifyReady(env) ? 'verbunden' : '<span class="warn">kein API-Schlüssel</span>'} · Webhooks: ${Object.keys(pfHook?.topics || {}).length ? `${Object.keys(pfHook.topics).length} aktiv` : '<span class="warn">noch nicht registriert</span>'}</p></div>
-<div class="admin-card"><h2>Kostenloser Rahmen</h2>${usageHtml}</div>
-<div class="admin-card"><h2>NFT · ${esc(chain.name)}</h2><p>Verträge: <b>${deployed}/10</b>${nft.pending.length ? ` · ${nft.pending.length} unterwegs` : ''}</p>
-<p>Eigentümer-Wallet: ${nft.owner ? `<code>${esc(nft.owner)}</code>` : '<span class="warn">fehlt – unten eintragen</span>'}</p>
-<p>Gas-Wallet (bezahlt nur das Anlegen der 10 Verträge): ${nft.gasWallet ? `<code>${esc(nft.gasWallet)}</code>` : '<span class="warn">Schlüssel fehlen</span>'}${nft.need && deployed < 10 ? `<br>benötigt je Vertrag ca. <b>${Number(nft.need.eth).toFixed(6)} ETH</b> auf Base (alle ${10 - deployed}: ca. ${(Number(nft.need.eth) * (10 - deployed)).toFixed(6)} ETH)` : ''}</p>
-<p class="small muted">Sobald genug ETH auf der Gas-Wallet liegt, legt der Worker die Verträge selbst an (alle 15 Minuten geprüft).</p></div>
-</section>
-<section class="admin-card"><h2>Letzte Bestellungen</h2><table class="admin-table"><thead><tr><th>Nr.</th><th>Datum</th><th>Land</th><th>Status</th><th>Summe</th><th>Artikel</th></tr></thead><tbody>
-${orders.slice(0, 25).map((o) => `<tr><td><code>${esc(o.id)}</code></td><td>${esc((o.created || '').slice(0, 16).replace('T', ' '))}</td><td>${esc(o.country)}</td><td>${esc(o.status)}${o.withdrawal ? ' · <b>Widerruf</b>' : ''}</td><td>${o.total.toFixed(2)} €</td><td class="small">${o.items.map((i) => `${esc(i.name)} (${esc(i.detail)}) ×${i.qty}`).join('<br>')}</td></tr>`).join('') || '<tr><td colspan="6" class="muted">Noch keine Bestellungen.</td></tr>'}
-</tbody></table></section>
-<section class="admin-card"><h2>Widerrufe</h2>${withdrawals.filter(Boolean).map((w) => `<p><b>${esc(w.order)}</b> · ${esc(w.name)} · ${esc(w.email)} · ${esc(w.at)} · ${w.scope === 'part' ? `Teil: ${esc(w.note)}` : 'gesamte Bestellung'}${w.matched ? '' : ' · <span class="warn">Bestellung nicht gefunden</span>'}
-<br><a href="mailto:${esc(w.email)}?subject=${encodeURIComponent(`Eingangsbestätigung Ihres Widerrufs – ${w.order}`)}&body=${encodeURIComponent(w.receipt || '')}">Eingangsbestätigung per E-Mail senden</a> · Erstattung nach Rücksendung im PayPal-Konto</p>`).join('') || '<p class="muted">Keine.</p>'}</section>
-<section class="admin-grid">
-<form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="impressum"><h2>Impressum (Pflichtangaben)</h2>
-<p class="small muted">Erscheint in Impressum, AGB, Widerrufsbelehrung und Datenschutzerklärung. Eine Postanschrift ist in Deutschland Pflicht.</p>
-${field('operator', 'Name / Firma')}${field('person', 'Vertreten durch (bei Firmen)')}${field('street', 'Straße und Hausnummer')}${field('zip', 'PLZ')}${field('city', 'Ort')}${field('country', 'Land')}
-${field('email', 'E-Mail', env.CONTACT_EMAIL || 'support@rubiy.de')}${field('phone', 'Telefon (optional)')}${field('vatId', 'USt-IdNr. (falls vorhanden)')}${field('register', 'Registereintrag (falls vorhanden)')}
-${field('responsible', 'Inhaltlich verantwortlich (Name, Anschrift)')}${field('returnAddress', 'Rücksendeadresse (falls abweichend)')}
-<h3>Zertifikat (eine Gewerbeerlaubnis, erscheint auf /zertifikat)</h3>${field('certTitle', 'Art des Zertifikats', 'z. B. Nomor Induk Berusaha (NIB) – Online-Handel')}${field('certNumber', 'Nummer')}${field('certIssuer', 'Ausgestellt von', 'z. B. OSS / BKPM, Republik Indonesien')}${field('certDate', 'Ausgestellt am', 'TT.MM.JJJJ')}
-<button class="btn gold">Speichern</button></form>
-<form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="nft-owner"><h2>NFT-Eigentümer-Wallet</h2>
-<p class="small muted">Diese Adresse wird Eigentümerin der 10 Verträge und erhält die 10 % Creator-Gebühr. Nach dem Anlegen der Verträge ist sie fest.</p>
-<label class="field"><span>Adresse (0x…)</span><input name="address" value="${esc(ownerCfg?.address || '')}" pattern="0x[0-9a-fA-F]{40}" ${deployed || env.NFT_OWNER ? 'readonly' : ''}></label>
-${deployed || env.NFT_OWNER ? '<p class="small">Bereits festgelegt.</p>' : '<button class="btn gold">Speichern</button>'}</form>
-<form class="admin-card" method="post" action="/admin/run"><h2>Wartung</h2><p class="small muted">Läuft sonst automatisch (alle 15 Minuten bzw. täglich).</p>
-<button class="btn ghost" name="job" value="sync">Bestellungen abgleichen</button> <button class="btn ghost" name="job" value="rates">Kurse aktualisieren</button>
-<button class="btn ghost" name="job" value="webhooks">Webhooks prüfen</button> <button class="btn ghost" name="job" value="nft">NFT-Verträge prüfen</button></form>
-<div class="admin-card"><h2>Fehlerprotokoll heute</h2>${logs.length ? `<ul class="small">${logs.map((k) => `<li><code>${esc(k)}</code></li>`).join('')}</ul>` : '<p class="muted">Keine Fehler.</p>'}</div>
+<div class="admin-card"><h2>${esc(t.gallery)}</h2><p class="big"><b>${numOf(lang)(index?.works?.length || 0)}</b> ${esc(t.works)}</p>
+<p>${esc(t.catalog)}: ${catalog ? `${esc(fill(t.lines, { n: Object.keys(catalog.lines).length, v: numOf(lang)(variants) }))} <span class="muted small">(${esc(fill(t.builtOn, { d: catalog.built.slice(0, 10) }))})</span>` : warnS(t.missing)}</p>
+<p>${esc(t.rates)}: ${rates ? esc(fill(t.ratesLine, { usd: rates.usd, date: rates.date, n: Object.keys(rates.vat || {}).length })) : warnS(t.missing)}</p></div>
+<div class="admin-card"><h2>${esc(t.orders30)}</h2><p class="big"><b>${orders.length}</b> ${esc(t.orders)} · ${esc(t.paid)}: <b>${paid.length}</b></p>
+<p>${esc(t.revenue)}: <b>${eur(revenue)}</b></p>
+<p class="small muted">${Object.entries(byStatus).map(([k, v]) => `${esc(ST[k] || k)}: ${v}`).join(' · ') || '–'}</p></div>
+<div class="admin-card"><h2>${esc(t.payments)}</h2>
+<dl class="kv"><dt>${esc(t.paypal)}</dt><dd>${paypalReady(env) ? okS(env.PAYPAL_MODE === 'sandbox' ? t.sandbox : t.live) : warnS(t.noCreds)}</dd>
+<dt>${esc(t.paypal)} · ${esc(t.webhook)}</dt><dd>${ppState}</dd>
+<dt>${esc(t.printify)}</dt><dd>${printifyReady(env) ? okS(t.connected) : warnS(t.noKey)}</dd>
+<dt>${esc(t.printify)} · ${esc(t.webhooks)}</dt><dd>${pfState}</dd></dl>
+<p class="small muted">${esc(t.autoReg)}${tryErr && !(ppHook?.id && pfCount) ? `<br>${esc(fill(t.lastTry, { at: stamp(hookTry.at, lang), err: tryErr }))}` : ''}</p></div>
+<div class="admin-card"><h2>NFT · ${esc(chain.name)}</h2>
+<dl class="kv"><dt>${esc(t.contracts)}</dt><dd><b>${deployed}/10</b>${nft.pending.length ? ` · ${esc(fill(t.underway, { n: nft.pending.length }))}` : ''}</dd>
+<dt>${esc(t.ownerWallet)}</dt><dd>${nft.owner ? `<code>${esc(nft.owner)}</code>` : warnS(t.enterBelow)}</dd>
+<dt>${esc(t.gasWallet)} <span class="muted small">(${esc(t.gasWhat)})</span></dt><dd>${nft.gasWallet ? `<code>${esc(nft.gasWallet)}</code>` : warnS(t.keysMissing)}</dd></dl>
+${gas}<p class="small muted">${esc(t.autoDeploy)}</p></div>
+<div class="admin-card span2"><h2>${esc(t.freeTier)}</h2>${usageHtml}</div>
+<div class="admin-card span2"><h2>${esc(t.latest)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.thNo)}</th><th>${esc(t.thDate)}</th><th>${esc(t.thCountry)}</th><th>${esc(t.thStatus)}</th><th>${esc(t.thTotal)}</th><th>${esc(t.thItems)}</th></tr></thead><tbody>
+${orders.slice(0, 25).map((o) => `<tr><td><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td>${esc(stamp(o.created, lang))}</td><td>${esc(o.country)}</td><td>${esc(ST[o.status] || o.status)}${o.withdrawal ? ` · <b>${esc(t.withdrawal)}</b>` : ''}</td><td>${eur(o.total)}</td><td class="small">${o.items.map((i) => `${esc(i.name)} (${esc(i.detail)}) ×${i.qty}`).join('<br>')}</td></tr>`).join('') || `<tr><td colspan="6" class="muted">${esc(t.noOrders)}</td></tr>`}
+</tbody></table></div></div>
+<div class="admin-card span2"><h2>${esc(t.withdrawals)}</h2>${withdrawals.map((w) => `<p><b>${esc(w.order)}</b> · ${esc(w.name)} · ${esc(w.email)} · ${esc(stamp(w.at, lang))} · ${w.scope === 'part' ? `${esc(t.part)}: ${esc(w.note)}` : esc(t.whole)}${w.matched ? '' : ` · ${warnS(t.orderNotFound)}`}
+<br><a href="mailto:${esc(w.email)}?subject=${encodeURIComponent(`Eingangsbestätigung Ihres Widerrufs – ${w.order}`)}&body=${encodeURIComponent(w.receipt || '')}">${esc(t.sendReceipt)}</a> · ${esc(t.refundNote)}</p>`).join('') || `<p class="muted">${esc(t.none)}</p>`}</div>
+<form class="admin-card span2" method="post" action="/admin/save"><input type="hidden" name="type" value="impressum"><h2>${esc(t.impTitle)}</h2>
+<p class="small muted">${esc(t.impNote)}</p><div class="fields">
+${field('operator', t.fOperator)}${field('person', t.fPerson)}${field('street', t.fStreet)}${field('zip', t.fZip)}${field('city', t.fCity)}${field('country', t.fCountry)}
+${field('email', t.fEmail, env.CONTACT_EMAIL || 'support@rubiy.de')}${field('phone', t.fPhone)}${field('vatId', t.fVat)}${field('register', t.fRegister)}
+${field('responsible', t.fResponsible)}${field('returnAddress', t.fReturn)}</div>
+<h3>${esc(t.certH)}</h3><div class="fields">${field('certTitle', t.fCertTitle, t.phCertTitle)}${field('certNumber', t.fCertNumber)}${field('certIssuer', t.fCertIssuer, t.phCertIssuer)}${field('certDate', t.fCertDate, t.phCertDate)}</div>
+<button class="btn gold">${esc(t.save)}</button></form>
+<form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="nft-owner"><h2>${esc(t.ownerTitle)}</h2>
+<p class="small muted">${esc(t.ownerNote)}</p>${deployed || env.NFT_OWNER ? '' : `<p class="small">${esc(t.ownerGas)}</p>${gas}`}
+<label class="field"><span>${esc(t.address)}</span><input name="address" value="${esc(ownerCfg?.address || '')}" pattern="0x[0-9a-fA-F]{40}" ${deployed || env.NFT_OWNER ? 'readonly' : ''}></label>
+${deployed || env.NFT_OWNER ? `<p class="small">${esc(t.alreadySet)}</p>` : `<button class="btn gold">${esc(t.save)}</button>`}</form>
+<form class="admin-card" method="post" action="/admin/run"><h2>${esc(t.maint)}</h2><p class="small muted">${esc(t.maintNote)}</p>
+<div class="btn-row"><button class="btn ghost" name="job" value="sync">${esc(t.jSync)}</button><button class="btn ghost" name="job" value="rates">${esc(t.jRates)}</button>
+<button class="btn ghost" name="job" value="webhooks">${esc(t.jHooks)}</button><button class="btn ghost" name="job" value="nft">${esc(t.jNft)}</button></div>
+<h3>${esc(t.errLog)}</h3>${logs.length ? `<ul class="small">${logs.map((k) => `<li><code>${esc(k)}</code></li>`).join('')}</ul>` : `<p class="muted">${esc(t.noErr)}</p>`}</form>
 </section>`;
-  return shell('Übersicht', body);
+  return shell(lang, t.overview, body);
 }
 
 const IMPRESSUM_FIELDS = ['operator', 'person', 'street', 'zip', 'city', 'country', 'email', 'phone', 'vatId', 'register', 'responsible', 'returnAddress', 'certTitle', 'certNumber', 'certIssuer', 'certDate'];
+const back = (q) => new Response(null, { status: 303, headers: { ...H, location: `/admin?m=${q}` } });
 
 export async function admin(request, env, path) {
   const method = request.method;
+  const url = new URL(request.url);
+  const lang = adminLang(request);
+  const t = textOf(lang);
+  // Language menu: kept for a year for /admin only; works before and after sign-in.
+  const lm = path.match(/^\/admin\/sprache\/([a-z]{2})$/);
+  if (lm && ADMIN_LANGS.includes(lm[1])) {
+    const zu = url.searchParams.get('zu') || '/admin';
+    const to = /^\/admin(\/[a-z0-9/.-]*)?$/i.test(zu) ? zu : '/admin';
+    return new Response(null, { status: 303, headers: { ...H, location: to, 'set-cookie': `rb_admin_lang=${lm[1]}; Path=/admin; Max-Age=31536000; Secure; SameSite=Lax` } });
+  }
   if (path === '/admin/login' && method === 'POST') {
-    if (!sameOrigin(request)) return html(loginPage(env, 'Ungültige Anfrage.'), 403, H);
-    if (await A.locked(env, request)) return html(loginPage(env, 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.'), 429, H);
+    if (!sameOrigin(request)) return html(loginPage(env, lang, t.badRequest), 403, H);
+    if (await A.locked(env, request)) return html(loginPage(env, lang, t.locked), 429, H);
     const form = await request.formData();
     const key = String(form.get('key') || '').trim();
     if (key) {
       if (!same(key, await adminKey(env))) {
         await A.failed(env, request);
         await log(env, 'admin-login-failed', { via: 'key' });
-        return html(loginPage(env, 'Anmeldung fehlgeschlagen.'), 401, H);
+        return html(loginPage(env, lang, t.failed), 401, H);
       }
       await A.cleared(env, request);
       return startSession(env);
@@ -200,32 +256,32 @@ export async function admin(request, env, path) {
     if (!(await A.checkPassword(env, form.get('email'), form.get('password')))) {
       await A.failed(env, request);
       await log(env, 'admin-login-failed', { via: 'password' });
-      return html(loginPage(env, 'E-Mail oder Passwort falsch.'), 401, H);
+      return html(loginPage(env, lang, t.wrongPw), 401, H);
     }
-    const t = await A.ticket(env);
+    const tk = await A.ticket(env);
     const st = await A.totpState(env);
-    if (st?.confirmed) return html(codePage(t), 200, H);
+    if (st?.confirmed) return html(codePage(lang, tk), 200, H);
     const fresh = await A.newTotpSecret(env);
-    return html(enrolPage(t, fresh.secret, env.ADMIN_EMAIL), 200, H);
+    return html(enrolPage(lang, tk, fresh.secret, env.ADMIN_EMAIL), 200, H);
   }
   if (path === '/admin/2fa' && method === 'POST') {
-    if (!sameOrigin(request)) return html(loginPage(env, 'Ungültige Anfrage.'), 403, H);
-    if (await A.locked(env, request)) return html(loginPage(env, 'Zu viele Fehlversuche. Bitte in 15 Minuten erneut versuchen.'), 429, H);
+    if (!sameOrigin(request)) return html(loginPage(env, lang, t.badRequest), 403, H);
+    if (await A.locked(env, request)) return html(loginPage(env, lang, t.locked), 429, H);
     const form = await request.formData();
-    const t = String(form.get('t') || '');
-    if (!(await A.ticketOk(env, t))) return html(loginPage(env, 'Die Anmeldung ist abgelaufen. Bitte erneut anmelden.'), 401, H);
+    const tk = String(form.get('t') || '');
+    if (!(await A.ticketOk(env, tk))) return html(loginPage(env, lang, t.expired), 401, H);
     const st = await A.totpState(env);
-    if (!st?.secret) return html(loginPage(env, 'Bitte erneut anmelden.'), 401, H);
+    if (!st?.secret) return html(loginPage(env, lang, t.again), 401, H);
     if (!st.confirmed) {
       if (await A.confirmTotp(env, form.get('code'))) { await A.cleared(env, request); return startSession(env); }
       await A.failed(env, request);
-      return html(enrolPage(t, st.secret, env.ADMIN_EMAIL, 'Code falsch – bitte die Uhrzeit des Telefons prüfen und erneut versuchen.'), 401, H);
+      return html(enrolPage(lang, tk, st.secret, env.ADMIN_EMAIL, t.enrolWrong), 401, H);
     }
     const step = await A.checkCode(st.secret, form.get('code'), st.lastStep || 0);
     if (!step) {
       await A.failed(env, request);
       await log(env, 'admin-login-failed', { via: '2fa' });
-      return html(codePage(t, 'Code falsch oder bereits benutzt.'), 401, H);
+      return html(codePage(lang, tk, t.codeWrong), 401, H);
     }
     await putJSON(env.DATA, 'private/admin-totp.json', { ...st, lastStep: step });
     await A.cleared(env, request);
@@ -233,44 +289,46 @@ export async function admin(request, env, path) {
   }
   if (!(await session(request, env))) {
     await adminKey(env); // make sure the key exists before the owner looks for it
-    return html(loginPage(env), 200, H);
+    return html(loginPage(env, lang), 200, H);
   }
   if (path === '/admin/logout') return new Response(null, { status: 303, headers: { ...H, location: '/admin', 'set-cookie': `${COOKIE}=; Path=/admin; Max-Age=0; HttpOnly; Secure; SameSite=Strict` } });
-  if (method === 'POST' && !sameOrigin(request)) return html(shell('Fehler', '<p class="warn">Ungültige Anfrage.</p>'), 403, H);
+  if (method === 'POST' && !sameOrigin(request)) return html(shell(lang, t.error, `<p class="warn">${esc(t.badRequest)}</p>`), 403, H);
   if (path === '/admin/save' && method === 'POST') {
     const form = await request.formData();
     const type = form.get('type');
     if (type === 'impressum') {
       const doc = Object.fromEntries(IMPRESSUM_FIELDS.map((k) => [k, String(form.get(k) || '').trim().slice(0, 300)]).filter(([, v]) => v));
-      if (doc.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(doc.email)) return html(await dashboard(env, 'E-Mail-Adresse ungültig.'), 400, H);
+      if (doc.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(doc.email)) return html(await dashboard(env, lang, t.emailInvalid, true), 400, H);
       await putJSON(env.DATA, 'config/impressum.json', { ...doc, updated: new Date().toISOString() });
-      return html(await dashboard(env, 'Impressum gespeichert.'), 200, H);
+      return back('impSaved');
     }
     if (type === 'nft-owner') {
       const a = String(form.get('address') || '').trim();
       const st = await nftState(env);
-      if (env.NFT_OWNER || Object.keys(st?.contracts || {}).length) return html(await dashboard(env, 'Die Eigentümer-Wallet ist bereits festgelegt.'), 409, H);
-      if (!isAddress(a)) return html(await dashboard(env, 'Das ist keine gültige Adresse (0x + 40 Zeichen).'), 400, H);
+      if (env.NFT_OWNER || Object.keys(st?.contracts || {}).length) return html(await dashboard(env, lang, t.ownerFixed, true), 409, H);
+      if (!isAddress(a)) return html(await dashboard(env, lang, t.badAddr, true), 400, H);
       await putJSON(env.DATA, 'config/nft-owner.json', { address: checksum(a), updated: new Date().toISOString() });
-      return html(await dashboard(env, 'NFT-Eigentümer-Wallet gespeichert.'), 200, H);
+      return back('ownerSaved');
     }
   }
   if (path === '/admin/run' && method === 'POST') {
     const job = (await request.formData()).get('job');
-    let out = '';
+    const out = {};
+    const all = (fn) => { for (const l of ADMIN_LANGS) out[l] = fn(textOf(l), l); };
     try {
-      if (job === 'sync') { await sync(env); out = 'Bestellungen abgeglichen.'; }
-      if (job === 'rates') { const r = await refreshRates(env); out = r ? `Kurse: 1 € = ${r.usd} USD (${r.date}).` : 'Kurse nicht erreichbar.'; }
-      if (job === 'webhooks') { out = await webhooks(env, true); }
-      if (job === 'nft') { const r = await deployStep(env); out = `NFT: ${r.state}${r.left !== undefined ? ` (${r.left} offen)` : ''}.`; }
-    } catch (e) { out = `Fehler: ${e.message}`; }
-    return html(await dashboard(env, out), 200, H);
+      if (job === 'sync') { await sync(env); all((x) => x.synced); }
+      if (job === 'rates') { const r = await refreshRates(env); all((x) => (r ? fill(x.ratesOk, { usd: r.usd, date: r.date }) : x.ratesFail)); }
+      if (job === 'webhooks') { const r = await webhooks(env, true); all((x, l) => r[l]); }
+      if (job === 'nft') { const r = await deployStep(env); all((x) => `${fill(x.nftRun, { state: r.state })}${r.left !== undefined ? ` ${fill(x.nftLeft, { n: r.left })}` : ''}`); }
+    } catch (e) { all((x) => `${x.error}: ${e.message}`); }
+    await putJSON(env.DATA, NOTICE, { ...out, at: new Date().toISOString() });
+    return back('run');
   }
   if (path === '/admin/status.json') return json(await nftStatus(env), 200, H);
-  if (path === '/admin/reklamationen') return html(shell('Reklamationen', await complaintsAdmin(env)), 200, H);
-  if (path === '/admin/verkaeufe') return html(shell('Verkäufe', await salesPage(env, new URL(request.url))), 200, H);
-  if (path === '/admin/verkaeufe.csv') return salesCsv(env, new URL(request.url));
-  let m = path.match(/^\/admin\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})$/);
+  if (path === '/admin/reklamationen') return html(shell(lang, t.complaints, await complaintsAdmin(env, lang), path), 200, H);
+  if (path === '/admin/verkaeufe') return html(shell(lang, t.sales, await salesPage(env, url, lang), path), 200, H);
+  if (path === '/admin/verkaeufe.csv') return salesCsv(env, url, lang);
+  const m = path.match(/^\/admin\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})$/);
   if (m) {
     if (method === 'POST') {
       const form = await request.formData();
@@ -278,25 +336,37 @@ export async function admin(request, env, path) {
       const doc = await getJSON(env.DATA, `orders/${m[1]}.json`);
       if (doc && note) { doc.notes = [...(doc.notes || []), { at: new Date().toISOString(), text: note }]; await putJSON(env.DATA, `orders/${m[1]}.json`, doc); }
     }
-    const body = await orderDetail(env, m[1]);
-    return html(shell(m[1], body || '<p class="warn">Bestellung nicht gefunden.</p>'), body ? 200 : 404, H);
+    const body = await orderDetail(env, m[1], lang);
+    return html(shell(lang, m[1], body || `<p class="warn">${esc(t.orderNotFound)}</p>`, path), body ? 200 : 404, H);
   }
-  return html(await dashboard(env), 200, H);
+  const q = url.searchParams.get('m');
+  return html(await dashboard(env, lang, await notice(env, lang, q)), 200, H);
 }
 
-// Registers our webhooks at PayPal and Printify (production only; also from the daily cron).
+// Registers our webhooks at PayPal and Printify (production only). Runs from the cron every hour until both are
+// registered, then once a day; the result of every attempt is kept for the admin page (config/webhook-status.json).
 export async function webhooks(env, force = false) {
   const site = (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
-  if (env.REGISTER_WEBHOOKS !== '1' && !force) return 'Webhooks: nur in der Produktion.';
-  const out = [];
+  const say = (fn) => Object.fromEntries(ADMIN_LANGS.map((l) => [l, fn(textOf(l))]));
+  if (env.REGISTER_WEBHOOKS !== '1' && !force) return say((x) => x.hooksProdOnly);
+  const st = { at: new Date().toISOString() };
+  const parts = [];
   if (paypalReady(env)) {
     const r = await ensureWebhook(env, `${site}/api/paypal/webhook`).catch((e) => ({ error: e.message }));
-    out.push(`PayPal: ${r.id ? 'aktiv' : `Fehler (${r.error})`}`);
+    st.paypal = r.id ? { ok: true } : { error: String(r.error).slice(0, 200) };
+    parts.push((x) => `PayPal: ${r.id ? x.registered : `${x.error} (${r.error})`}`);
   }
   if (printifyReady(env)) {
     const r = await shopId(env, await loadCatalog(env)).then((shop) => ensureWebhooks(env, shop, `${site}/api/printify/webhook`)).catch((e) => ({ error: e.message }));
-    out.push(`Printify: ${r.topics ? `${Object.keys(r.topics).length} aktiv` : `Fehler (${r.error})`}`);
+    st.printify = r.topics ? { ok: true, n: Object.keys(r.topics).length } : { error: String(r.error).slice(0, 200) };
+    parts.push((x) => `Printify: ${r.topics ? fill(x.nRegistered, { n: Object.keys(r.topics).length }) : `${x.error} (${r.error})`}`);
   }
-  return out.join(' · ') || 'Keine Zugangsdaten.';
+  await putJSON(env.DATA, 'config/webhook-status.json', st);
+  return say((x) => parts.map((p) => p(x)).join(' · ') || x.noCredsAll);
 }
 
+// Cron helper: are both webhooks registered?
+export async function webhooksMissing(env) {
+  const [pp, pf] = await Promise.all([getJSON(env.DATA, `config/paypal-webhook-${env.PAYPAL_MODE === 'sandbox' ? 'sandbox' : 'live'}.json`), getJSON(env.DATA, 'config/printify-webhooks.json')]);
+  return (paypalReady(env) && !pp?.id) || (printifyReady(env) && !Object.keys(pf?.topics || {}).length);
+}
