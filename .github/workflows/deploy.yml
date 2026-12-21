@@ -146,13 +146,20 @@ jobs:
       - name: R2 custom domain cdn.rubiy.de
         continue-on-error: true
         run: |
-          if [ -n "$ZONE" ]; then npx --yes wrangler@4 r2 bucket domain add rubiy-art --domain cdn.rubiy.de --zone-id "$ZONE" --force; else echo "zone not found, skipped"; fi
+          if [ -z "$ZONE" ]; then echo "zone not found, skipped"; exit 0; fi
+          if npx --yes wrangler@4 r2 bucket domain list rubiy-art 2>/dev/null | grep -q "cdn.rubiy.de"; then echo "cdn.rubiy.de already connected"; exit 0; fi
+          npx --yes wrangler@4 r2 bucket domain add rubiy-art --domain cdn.rubiy.de --zone-id "$ZONE" --force
       - name: Smoke test
         run: |
           sleep 20
           fail=0
-          for p in / /werke /nft /versand /zertifikat /konto /impressum /api/status /kb/de.json /sitemap.xml /rubiy.css /img/favicon.svg; do
-            c=$(curl -sS -o /dev/null -w '%{http_code}' "https://rubiy.de$p"); echo "$c $p"; [ "$c" = 200 ] || fail=1
+          for p in / /werke /nft /versand /zertifikat /konto /en/konto /bestellstatus /impressum /api/status /kb/de.json /sitemap.xml /rubiy.css /rubiy.js /konto.js /img/favicon.svg; do
+            for t in 1 2 3 4 5 6; do   # a new version can take a minute to reach every edge
+              c=$(curl -sS -o /dev/null -w '%{http_code}' "https://rubiy.de$p?smoke=$t"); [ "$c" = 200 ] && break; sleep 10
+            done
+            echo "$c $p"; [ "$c" = 200 ] || fail=1
           done
+          R=$(curl -sS https://rubiy.de/api/status); echo "$R" | jq -c .
+          [ "$(echo "$R" | jq -r '.rates // empty')" != "" ] || { echo "::warning::rates still empty"; }
           curl -sS https://rubiy.de/api/status | jq -c .
           exit $fail
