@@ -95,6 +95,18 @@ jobs:
           echo "d1 id: $ID"
           sed -i "s/^database_id = .*/database_id = \"$ID\"/" wrangler.toml
           grep -n database_id wrangler.toml
+      - name: Ensure workers.dev subdomain (required by Cloudflare for cron triggers)
+        run: |
+          API=https://api.cloudflare.com/client/v4
+          if [ "$CF_MODE" = token ]; then H=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json"); else H=(-H "X-Auth-Email: $CLOUDFLARE_EMAIL" -H "X-Auth-Key: $CLOUDFLARE_API_KEY" -H "Content-Type: application/json"); fi
+          CUR=$(curl -sS "${H[@]}" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')
+          if [ -n "$CUR" ]; then echo "workers.dev subdomain already set: $CUR"; exit 0; fi
+          for S in rubiy rubiy-de axto-rubiy axtodigital "rubiy-$RANDOM"; do
+            R=$(curl -sS "${H[@]}" -X PUT "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" --data "{\"subdomain\":\"$S\"}")
+            echo "try $S: $(echo "$R" | jq -c '{success, errors: [.errors[]? | {code, message}]}')"
+            if [ "$(echo "$R" | jq -r '.success')" = true ]; then echo "workers.dev subdomain created: $S"; exit 0; fi
+          done
+          echo "could not create a workers.dev subdomain"; exit 1
       - name: Deploy Worker, assets and cron
         run: npx --yes wrangler@4 deploy
       - name: Sync Worker secrets
