@@ -1,0 +1,73 @@
+name: Screens
+# Renders the Worker against the real (remote) R2 data with `wrangler dev --remote` and takes screenshots on a phone
+# (390 px) and a desktop (1440 px), so the design is checked before and after every change. Screenshots are committed
+# to the branch "screens" (no secrets in them; pages only).
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/busy-dirac-rzbiim]
+    paths: ["src/**", "public/**", ".github/workflows/screens.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: screens
+  cancel-in-progress: true
+jobs:
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+      CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund && npx --yes playwright@1 install --with-deps chromium >/dev/null
+      - name: Cloudflare auth (token if valid, else global key)
+        run: |
+          T=$(printf %s "$CF_TOKEN" | tr -d '[:space:]')
+          if [ -n "$T" ] && curl -sS -H "Authorization: Bearer $T" https://api.cloudflare.com/client/v4/user/tokens/verify | jq -e .success >/dev/null; then echo "CLOUDFLARE_API_TOKEN=$T" >> "$GITHUB_ENV"; echo "CLOUDFLARE_API_KEY=" >> "$GITHUB_ENV"; echo "CLOUDFLARE_EMAIL=" >> "$GITHUB_ENV"; echo token; else echo global; fi
+      - name: Start the Worker on real data
+        run: |
+          printf 'SIGNING_KEY=screens-only\n' > .dev.vars
+          (npx --yes wrangler@4 dev --remote --port 8787 > /tmp/dev.log 2>&1 &)
+          for i in $(seq 1 60); do curl -s -o /dev/null http://localhost:8787/ && break; sleep 2; done
+          curl -s -o /dev/null -w "home %{http_code}\n" http://localhost:8787/ || (tail -40 /tmp/dev.log; exit 1)
+      - name: Screenshots
+        run: |
+          cat > /tmp/shot.mjs <<'JS'
+          import { chromium } from 'playwright';
+          const base = 'http://localhost:8787';
+          const b = await chromium.launch();
+          const idx = await fetch(`${base}/api/status`).then((r) => r.json()).catch(() => ({}));
+          console.log('status', JSON.stringify(idx));
+          const html = await fetch(`${base}/werke`).then((r) => r.text());
+          const work = (html.match(/href="\/werk\/([a-z-]+-\d{2,3})"/) || [])[1];
+          const pages = [['home', '/'], ['werke', '/werke'], ['konto', '/konto'], ['zertifikat', '/zertifikat'], ['warenkorb', '/warenkorb'], ['nft', '/nft'], ...(work ? [['werk', `/werk/${work}`]] : [])];
+          for (const [w, h, tag, mobile] of [[390, 844, 'phone', true], [1440, 900, 'desktop', false]]) {
+            const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile, locale: 'de-DE' });
+            const p = await ctx.newPage();
+            for (const [name, path] of pages) {
+              await p.goto(base + path, { waitUntil: 'networkidle' });
+              await p.waitForTimeout(name === 'home' ? 1200 : 600);
+              await p.screenshot({ path: `shots/${tag}-${name}-top.png` });
+              if (name === 'home') { await p.waitForTimeout(5000); await p.screenshot({ path: `shots/${tag}-home-after-intro.png` }); }
+              await p.screenshot({ path: `shots/${tag}-${name}-full.png`, fullPage: true });
+            }
+            if (mobile) { await p.goto(base + '/'); await p.waitForTimeout(6000); await p.click('.burger').catch(() => {}); await p.waitForTimeout(600); await p.screenshot({ path: 'shots/phone-menu-open.png' }); }
+            await ctx.close();
+          }
+          await b.close();
+          JS
+          mkdir -p shots && cp /tmp/shot.mjs ./shot.mjs && node shot.mjs && rm shot.mjs && ls shots
+      - name: Publish to branch "screens"
+        run: |
+          git config user.name "rubiy-screens"; git config user.email "screens@users.noreply.github.com"
+          D=$(mktemp -d); cp shots/*.png "$D"/
+          git fetch -q origin screens 2>/dev/null && git checkout -q -B screens origin/screens || git checkout -q --orphan screens
+          git rm -rq . 2>/dev/null || true; rm -rf ./*
+          cp "$D"/*.png . && echo "${GITHUB_SHA}" > COMMIT && git add -A && git commit -qm "screens ${GITHUB_SHA::7}" && git push -q -f origin screens
