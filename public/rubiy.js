@@ -49,8 +49,10 @@ function chrome() {
   const burger = $('.burger');
   burger?.addEventListener('click', () => {
     const open = document.body.classList.toggle('menu-open');
+    document.body.classList.toggle('nav-open', open);
     burger.setAttribute('aria-expanded', String(open));
   });
+  $$('.nav a').forEach((a) => a.addEventListener('click', () => { document.body.classList.remove('menu-open', 'nav-open'); burger?.setAttribute('aria-expanded', 'false'); }));
   $$('.split').forEach((h) => { h.innerHTML = h.textContent.split(' ').map((w, i) => `<span style="--i:${i}">${esc(w)}</span>`).join(' '); });
   const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -8% 0px' }) : null;
   // Staggered reveal (rhythm taken from the old rubiy.de shelves: 0 / 90 / 180 ms in rows of three).
