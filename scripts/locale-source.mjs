@@ -27,7 +27,6 @@ function enBlock(fn, swaps) {
 }
 const pages = {
   about: enBlock('aboutPage', [["${n || 'a hundred'}", '{n}'], ['${pre(lang)}', '{p}'], ['${halls}', '{halls}']]),
-  nft: enBlock('nftPage', []),
   versand: enBlock('versandPage', [['${esc(cc)}', '{cc}']]),
 };
 const wi = content.indexOf('export function withdrawPage(');

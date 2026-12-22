@@ -2,7 +2,7 @@
 // in every page (id="i18n-chat"); the other languages come from src/locales/.
 export const CHAT = {
   de: { title: 'Rubiy Kundenservice', hello: 'Hallo! Ich bin der Rubiy-Assistent. Wobei darf ich helfen?', ph: 'Ihre Frage …', send: 'Senden', close: 'Schließen',
-    chips: [['track', 'Bestellung verfolgen'], ['advise', 'Welches Bild passt zu mir?'], ['versand', 'Versand & Lieferzeit'], ['widerruf', 'Rückgabe & Widerruf'], ['leinwand', 'Leinwand & Material'], ['zahlung', 'Zahlung'], ['nft', 'NFT-Edition'], ['kontakt', 'Kontakt']],
+    chips: [['track', 'Bestellung verfolgen'], ['advise', 'Welches Bild passt zu mir?'], ['versand', 'Versand & Lieferzeit'], ['widerruf', 'Rückgabe & Widerruf'], ['leinwand', 'Leinwand & Material'], ['zahlung', 'Zahlung'], ['nft', 'NFT-Werke'], ['kontakt', 'Kontakt']],
     askOrder: 'Wie lautet Ihre Bestellnummer? (z. B. RB-261221-ABC234)', askEmail: 'Und die E-Mail-Adresse Ihres PayPal-Kontos?', badOrder: 'Das sieht nicht wie eine Bestellnummer aus – sie beginnt mit „RB-“.',
     mine: 'Ihre Bestellungen auf diesem Gerät:', other: 'Andere Bestellung', open: 'Bestellung öffnen', eta: 'Voraussichtliche Zustellung', track: 'Sendung verfolgen', copy: 'Kopieren',
     noTrack: 'Sobald das Paket unterwegs ist, erscheinen hier Versanddienst und Sendungsnummer.', hint: 'Unsicher, welches Bild passt? Ich berate Sie gern.', more: 'Weitere Themen',
@@ -13,7 +13,7 @@ export const CHAT = {
     result: 'Meine Empfehlung: {line}. Diese Werke passen zu Ihnen:', again: 'Noch einmal beraten', nf: 'Keine Bestellung gefunden. Bitte Nummer und E-Mail prüfen.', err: 'Gerade keine Verbindung – bitte gleich noch einmal versuchen.',
     found: 'Dazu habe ich passende Werke gefunden:' },
   en: { title: 'Rubiy customer service', hello: 'Hello! I am the Rubiy assistant. How can I help?', ph: 'Your question …', send: 'Send', close: 'Close',
-    chips: [['track', 'Track my order'], ['advise', 'Which picture suits me?'], ['versand', 'Shipping & delivery'], ['widerruf', 'Returns & withdrawal'], ['leinwand', 'Canvas & material'], ['zahlung', 'Payment'], ['nft', 'NFT edition'], ['kontakt', 'Contact']],
+    chips: [['track', 'Track my order'], ['advise', 'Which picture suits me?'], ['versand', 'Shipping & delivery'], ['widerruf', 'Returns & withdrawal'], ['leinwand', 'Canvas & material'], ['zahlung', 'Payment'], ['nft', 'NFT works'], ['kontakt', 'Contact']],
     askOrder: 'What is your order number? (e.g. RB-261221-ABC234)', askEmail: 'And the e-mail address of your PayPal account?', badOrder: 'That does not look like an order number – it starts with “RB-”.',
     mine: 'Your orders on this device:', other: 'Another order', open: 'Open order', eta: 'Estimated delivery', track: 'Track parcel', copy: 'Copy',
     noTrack: 'As soon as the parcel is on its way, the carrier and tracking number appear here.', hint: 'Not sure which picture fits? I am happy to advise.', more: 'More topics',
@@ -24,7 +24,7 @@ export const CHAT = {
     result: 'My recommendation: {line}. These works suit you:', again: 'Advise me again', nf: 'No order found. Please check the number and e-mail.', err: 'No connection right now – please try again in a moment.',
     found: 'I found matching works:' },
   fr: { title: 'Service client Rubiy', hello: 'Bonjour ! Je suis l’assistant Rubiy. Comment puis-je vous aider ?', ph: 'Votre question …', send: 'Envoyer', close: 'Fermer',
-    chips: [['track', 'Suivre ma commande'], ['advise', 'Quelle œuvre me va ?'], ['versand', 'Livraison & délais'], ['widerruf', 'Retours & rétractation'], ['leinwand', 'Toile & matériaux'], ['zahlung', 'Paiement'], ['nft', 'Édition NFT'], ['kontakt', 'Contact']],
+    chips: [['track', 'Suivre ma commande'], ['advise', 'Quelle œuvre me va ?'], ['versand', 'Livraison & délais'], ['widerruf', 'Retours & rétractation'], ['leinwand', 'Toile & matériaux'], ['zahlung', 'Paiement'], ['nft', 'Œuvres NFT'], ['kontakt', 'Contact']],
     askOrder: 'Quel est votre numéro de commande ? (p. ex. RB-261221-ABC234)', askEmail: 'Et l’adresse e-mail de votre compte PayPal ?', badOrder: 'Cela ne ressemble pas à un numéro de commande – il commence par « RB- ».',
     mine: 'Vos commandes sur cet appareil :', other: 'Autre commande', open: 'Ouvrir la commande', eta: 'Livraison estimée', track: 'Suivre le colis', copy: 'Copier',
     noTrack: 'Dès que le colis est en route, le transporteur et le numéro de suivi apparaissent ici.', hint: 'Vous hésitez ? Je vous conseille volontiers.', more: 'Autres sujets',

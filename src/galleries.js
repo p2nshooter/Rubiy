@@ -1,6 +1,6 @@
 // The ten halls of Rubiy: 10 galleries × 10 curated briefs = the first 100 works.
 // Shared by the Worker (site, NFT metadata) and the studio engine (studio/paint.mjs).
-// Every gallery becomes one ERC-1155 contract on Base; every work in it is one token id (max 10,000 editions).
+// Every gallery becomes one ERC-1155 contract on Base; every work in it is one token id, a single NFT (1/1).
 // Brief = [orientation, subject]: P portrait 3:4, L landscape 4:3, S square. Subjects are original scenes — no real
 // persons, no brands, no copies of existing paintings.
 

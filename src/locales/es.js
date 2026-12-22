@@ -8,7 +8,7 @@ export default {
       "galleries": "Salas",
       "works": "Obras",
       "about": "Acerca de",
-      "nft": "Ediciones NFT",
+      "nft": "Obras NFT en venta",
       "cart": "Cesta"
     },
     "skip": "Omitir",
@@ -39,8 +39,8 @@ export default {
         "Nuestros socios de impresión elaboran su pieza por encargo; indicamos los materiales exactamente como los describe el fabricante."
       ],
       [
-        "Con una edición NFT",
-        "Cada reproducción que adquiera incluye una edición digital gratuita de la obra en Base, con un máximo de 10.000 por obra."
+        "También como NFT",
+        "Cada obra existe también como un NFT único (1/1) en Base: se vende por separado de la reproducción, con su propio precio, y se paga en ETH o USDC."
       ]
     ],
     "promiseTitle": "Precios claros.",
@@ -80,7 +80,6 @@ export default {
     "sofa": "Sofá",
     "sideboard": "Aparador",
     "bed": "Cama",
-    "nftIncluded": "Incluido: una edición NFT gratuita de esta obra en Base (la comisión de red corre a cargo de quien la obtenga).",
     "notOffered": "En este momento, esta obra no puede pedirse para este país.",
     "soon": "Estamos calculando los precios; le rogamos que vuelva a consultar en breve.",
     "cartTitle": "Cesta",
@@ -147,12 +146,6 @@ export default {
       "countryError": "Solo realizamos entregas dentro de la UE.",
       "loading": "Un momento…",
       "copied": "Copiado ✓",
-      "connect": "Conectar billetera",
-      "claim": "Obtener la edición",
-      "claimed": "Obtenida ✓",
-      "noWallet": "No se ha encontrado ninguna billetera. Instale, por ejemplo, Coinbase Wallet o MetaMask.",
-      "claimSent": "Transacción enviada; a la espera de confirmación…",
-      "claimFail": "No se ha podido obtener la edición",
       "notFound": "No se ha encontrado ningún pedido. Le rogamos que compruebe el número y el correo electrónico.",
       "error": "Se ha producido un error. Le rogamos que lo intente de nuevo.",
       "qty": "Cantidad",
@@ -164,15 +157,6 @@ export default {
     "email": "Correo electrónico",
     "find": "Buscar pedido",
     "notFound": "No se ha encontrado ningún pedido.",
-    "claimTitle": "Sus ediciones NFT",
-    "claimText": "Conecte su billetera (p. ej., Coinbase Wallet o MetaMask) y obtenga su edición en Base. La comisión de red corre de su cuenta (normalmente, unos céntimos).",
-    "connect": "Conectar billetera",
-    "claim": "Obtener la edición",
-    "claimed": "Obtenida ✓",
-    "claimWait": "Las ediciones se están preparando en Base. Su solicitud ha quedado registrada; le rogamos que vuelva a consultar en breve.",
-    "claimAfterPay": "En cuanto se reciba su pago, podrá obtener aquí sus ediciones.",
-    "noWallet": "No se ha encontrado ninguna billetera en este navegador. Instale, por ejemplo, Coinbase Wallet o MetaMask.",
-    "nftTitle": "Ediciones NFT",
     "aboutTitle": "Acerca de Rubiy",
     "footer": "Rubiy es una galería en línea y marchante de arte. Todas las obras son originales del estudio Rubiy.",
     "legal": {
@@ -254,7 +238,7 @@ export default {
         ],
         [
           "nft",
-          "Edición NFT"
+          "Obras NFT"
         ],
         [
           "kontakt",
@@ -415,8 +399,7 @@ export default {
     ]
   },
   "pages": {
-    "about": "<p class=\"lead\">Rubiy es una galería en línea y marchante de arte. Diez salas reúnen {n} obras: Maestros antiguos y arte moderno, paisajes y mundos oníricos, lo alegre y lo legendario. Cada obra cuenta su propia historia, que puede leer junto a la imagen.</p>\n<h2>Cómo nacen nuestras obras</h2><p>Las obras son originales del estudio Rubiy. Se crean de forma digital: concebimos el motivo, el estilo y la historia, generamos las imágenes con software de imagen generativa, las seleccionamos, las ampliamos para la impresión y escribimos la historia de cada obra. Parecen pinturas, pero no son piezas únicas pintadas a mano: son reproducciones de alta calidad de estos originales digitales.</p>\n<h2>Impresas por encargo</h2><p>Cada pieza se elabora únicamente cuando usted la encarga, a cargo de socios de impresión especializados, en su mayoría en Europa. Para cada producto indicamos el material exactamente como lo describe el fabricante y mostramos su texto original. Según el producto, los lienzos son de algodón o de un tejido de algodón y poliéster sobre un bastidor de madera: el material sobre el que trabajan los pintores.</p>\n<h2>Precios claros</h2><p>Verá por separado el precio de la obra y los gastos de envío. Cobramos el envío exactamente a la tarifa de la imprenta, sin recargo; el IVA y los posibles aranceles están incluidos. No se añade nada en la entrega.</p>\n<h2>También una edición digital</h2><p>Cada reproducción que adquiera incluye una edición NFT gratuita de la obra en Base. <a href=\"{p}/nft\">Más información sobre las ediciones</a>.</p><h2>Las salas</h2><ul class=\"hall-list\">{halls}</ul>",
-    "nft": "<p class=\"lead\">Cada reproducción que adquiera incluye una edición digital gratuita de la obra: un NFT en Base, la red Ethereum de Coinbase.</p>\n<h2>Cómo funciona</h2><ol><li>Usted adquiere una reproducción: un lienzo, un póster u otro producto.</li><li>La página de su pedido muestra una edición de la obra por cada pieza adquirida.</li><li>Usted conecta su billetera (p. ej., Coinbase Wallet o MetaMask) y obtiene la edición. La comisión de red en Base corre de su cuenta: normalmente, unos céntimos.</li></ol>\n<h2>Las reglas, fijadas en el contrato</h2><ul><li>Una dirección de contrato por sala: diez contratos (ERC-1155); cada obra es un token de su sala.</li><li>Un máximo de 10.000 ediciones por obra: el contrato no puede emitir más.</li><li>Cada edición corresponde a una reproducción pagada; cada derecho puede canjearse una sola vez.</li><li>En caso de reventa se aplica una comisión del creador del 10 % (ERC-2981). El porcentaje queda fijado de forma definitiva en el contrato; los mercados que admiten el estándar la abonan automáticamente.</li></ul>\n<p class=\"muted small\">La edición es un complemento gratuito de la reproducción, no una inversión. Permite la exhibición privada de la obra; no se transmite ningún otro derecho sobre la obra.</p>",
+    "about": "<p class=\"lead\">Rubiy es una galería en línea y marchante de arte. Diez salas reúnen {n} obras: Maestros antiguos y arte moderno, paisajes y mundos oníricos, lo alegre y lo legendario. Cada obra cuenta su propia historia, que puede leer junto a la imagen.</p>\n<h2>Cómo nacen nuestras obras</h2><p>Las obras son originales del estudio Rubiy. Se crean de forma digital: concebimos el motivo, el estilo y la historia, generamos las imágenes con software de imagen generativa, las seleccionamos, las ampliamos para la impresión y escribimos la historia de cada obra. Parecen pinturas, pero no son piezas únicas pintadas a mano: son reproducciones de alta calidad de estos originales digitales.</p>\n<h2>Impresas por encargo</h2><p>Cada pieza se elabora únicamente cuando usted la encarga, a cargo de socios de impresión especializados, en su mayoría en Europa. Para cada producto indicamos el material exactamente como lo describe el fabricante y mostramos su texto original. Según el producto, los lienzos son de algodón o de un tejido de algodón y poliéster sobre un bastidor de madera: el material sobre el que trabajan los pintores.</p>\n<h2>Precios claros</h2><p>Verá por separado el precio de la obra y los gastos de envío. Cobramos el envío exactamente a la tarifa de la imprenta, sin recargo; el IVA y los posibles aranceles están incluidos. No se añade nada en la entrega.</p>\n<h2>También como NFT</h2><p>Cada obra se vende también como un NFT único (1/1) en Base, por separado de la reproducción y con su propio precio. <a href=\"{p}/nft\">Ver las obras NFT</a>.</p><h2>Las salas</h2><ul class=\"hall-list\">{halls}</ul>",
     "versand": "<h2>Países de entrega</h2><p>Realizamos entregas en los 27 Estados miembros de la UE: {cc}.</p>\n<h2>Precios y gastos de envío</h2><p>Todos los precios son precios finales en euros, con IVA incluido. El precio de la obra y los gastos de envío se muestran por separado: en la página del producto, en la cesta y en PayPal. El envío lo paga el comprador: exactamente lo que la imprenta de Printify cobra por la entrega en su país, más el IVA y, para fabricantes de fuera de la UE, el gravamen de importación de la UE. Rubiy no añade nada a los gastos de envío. Así, los aranceles y tasas de importación quedan pagados; no hay nada más que pagar en la entrega. Los precios pueden variar según el país de destino, porque los impuestos y las tarifas de envío son distintos; los verá antes de hacer el pedido.</p>\n<h2>Transportistas</h2><p>Printify no envía por sí misma: cada pieza la fabrica la imprenta que la produce y se envía desde allí con su transportista, por ejemplo DHL, UPS, GLS o el correo nacional. Verá el transportista y el número de seguimiento en su pedido en cuanto el paquete esté en camino.</p>\n<h2>Pago</h2><p>Usted paga de forma segura con PayPal: con su cuenta de PayPal o con los medios de pago que PayPal le ofrezca (p. ej., domiciliación bancaria o tarjeta de crédito y de débito, también sin cuenta de PayPal). El cargo en su cuenta se efectúa al realizar el pedido.</p>\n<h2>Plazo de producción y de entrega</h2><p>Cada pieza se elabora de forma individual tras su pedido y se envía con seguimiento. El plazo de producción lo indica el fabricante; el plazo de envío lo estima para cada país nuestro servicio de impresión Printify. Ambos figuran también en la página del producto. Si un pedido contiene productos de distintos fabricantes, llegarán en paquetes separados.</p>"
   },
   "withdrawForm": {

@@ -1,6 +1,6 @@
 // "Mein Konto" – the customer portal. No password to forget: a customer signs in with one of their order numbers and
 // the e-mail used at PayPal; that proves the purchase and opens a signed, HttpOnly session for that e-mail (30 days).
-// The portal shows every order of that e-mail with its timeline, delivery estimate, parcels, NFT claim link, the
+// The portal shows every order of that e-mail with its timeline, delivery estimate, parcels, the
 // complaint form, and the saved shopping basket (kept in the browser and mirrored here so it follows the customer).
 // Complaints about print or delivery are handled with the print partner Printify: the complaint is recorded on the
 // order, appears in /admin/reklamationen and is forwarded to Printify's support from there.
@@ -13,6 +13,10 @@ import { esc, enc, hex, json, readJSON, sign, verify, money } from './util.js';
 import { summary } from './track.js';
 import { page, pre } from './pages.js';
 import { T as BASE } from './i18n.js';
+import { loadIndex } from './catalog.js';
+import { saleConfig } from './nft-config.js';
+import { portalSection } from './nft-pages.js';
+import { nt } from './nft-text.js';
 
 const COOKIE = 'rb_konto';
 const ID = /^RB-\d{6}-[A-Z0-9]{6}$/;
@@ -124,7 +128,7 @@ export async function complaint(request, env) {
 }
 
 // The account is a control panel like /admin (owner, 21 Dec 2026): menu on the left (overview, orders, basket, NFT
-// editions, back to the shop, sign out), one section at a time (public/konto.js), every storefront language.
+// works with the member's own NFTs, back to the shop, sign out), one section at a time (public/konto.js), every storefront language.
 function frame(lang, title, body, nav = [], who = '') {
   const tools = `<select data-cp-lang aria-label="${esc(BASE[lang].x?.language || 'Language')}">${LANGS.map((l) => `<option value="/sprache/${l}?zu=${encodeURIComponent('/konto')}" ${l === lang ? 'selected' : ''} lang="${META[l].html}">${esc(META[l].native)}</option>`).join('')}</select>`;
   return panel({ lang: META[lang].html, dir: dirOf(lang), title, brand: TX[lang].title, home: `${pre(lang) || ''}/konto`, who, nav, tools, body, scripts: '<script src="/konto.js?v=20261221p" defer></script>' });
@@ -141,7 +145,8 @@ export async function portal(request, env, lang) {
 <p class="small"><a href="${p || '/'}">← rubiy.de</a></p></section>`;
     return frame(lang, t.title, body);
   }
-  const doc = (await getJSON(env.DATA, key)) || { orders: [], cart: [] };
+  const [doc0, index, cfg] = await Promise.all([getJSON(env.DATA, key), loadIndex(env), saleConfig(env)]);
+  const doc = doc0 || { orders: [], cart: [] };
   const orders = (await Promise.all(doc.orders.slice(0, 100).map((id) => getJSON(env.DATA, `orders/${id}.json`)))).filter(Boolean);
   const total = orders.reduce((n, o) => n + (['refunded', 'cancelled'].includes(o.status) ? 0 : o.total), 0);
   const step = (s) => `<li class="${s.done ? 'done' : ''}"><i></i><b>${esc(BASE[lang].statuses[s.key])}</b><span>${s.at ? esc(new Date(s.at).toLocaleDateString(lang, { day: 'numeric', month: 'short' })) : ''}</span></li>`;
@@ -166,12 +171,13 @@ ${s.shipments.map((x) => `<p class="small">${esc((x.carrier || '').toUpperCase()
   const last = cards[0] || `<p class="muted">${esc(t.none)}</p>`;
   const body = `${sec('ringkasan', t.title, `<div class="kpis"><div><span>${esc(t.orders)}</span><b>${orders.length}</b></div><div class="hl"><span>${esc(t.spent)}</span><b>${esc(money(total, lang))}</b></div><div><span>${esc(t.basket)}</span><b>${(doc.cart || []).reduce((n, i) => n + (Number(i.qty) || 0), 0)}</b></div></div>${last}`)}
 ${sec('pesanan', t.orders, cards.join('') || `<div class="admin-card"><p class="muted">${esc(t.none)}</p></div>`)}
-${sec('keranjang', t.basket, `<div class="admin-card"><h2>${esc(t.basket)}</h2><div data-konto-basket data-signed-in="1">${basket}</div><p><a class="btn gold" href="${p}/warenkorb">${esc(t.toBasket)} →</a></p></div>`)}`;
+${sec('keranjang', t.basket, `<div class="admin-card"><h2>${esc(t.basket)}</h2><div data-konto-basket data-signed-in="1">${basket}</div><p><a class="btn gold" href="${p}/warenkorb">${esc(t.toBasket)} →</a></p></div>`)}
+${sec('nft', nt(lang).title, portalSection(env, lang, index, cfg))}`;
   const nav = [
     { href: '#ringkasan', label: t.title, icon: 'home', section: true },
     { href: '#pesanan', label: t.orders, icon: 'orders', section: true, badge: orders.length || '' },
     { href: '#keranjang', label: t.basket, icon: 'store', section: true },
-    { href: `${p}/nft`, label: BASE[lang].nav?.nft || 'NFT', icon: 'hex' },
+    { href: '#nft', label: nt(lang).title, icon: 'hex', section: true },
     { href: p || '/', label: 'rubiy.de ↗', icon: 'gem' },
     { href: '#abmelden', label: t.logout, icon: 'out' },
   ];

@@ -1,5 +1,5 @@
 // Rubiy – behaviour of the static pages: intro, menu, reveal, configurator with true-to-scale wall preview, cart and
-// PayPal checkout, order tracking, NFT claims, the withdrawal form and the chat (customer service + advisor).
+// PayPal checkout, order tracking, the withdrawal form and the chat (customer service + advisor).
 import { match, findWorks, orderNo } from '/match.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -348,7 +348,7 @@ async function cartPage() {
   render();
 }
 
-// ---------- order status lookup, withdrawal, NFT claims ----------
+// ---------- order status lookup, withdrawal ----------
 function forms() {
   const look = $('form[data-lookup]');
   look?.addEventListener('submit', async (e) => {
@@ -373,47 +373,12 @@ function forms() {
       $$('input, textarea, button.btn', wd).forEach((x) => { x.disabled = true; });
     });
   }
-  const claims = $('[data-claims]');
-  if (claims) {
-    const id = claims.dataset.order, k = claims.dataset.k;
+  const memo = $('[data-order-memo]');
+  if (memo) {
+    const id = memo.dataset.order, k = memo.dataset.k;
     if (id && k) store.set('rubiy-orders', [{ id, k, at: new Date().toISOString() }, ...store.get('rubiy-orders', []).filter((o) => o.id !== id)].slice(0, 10));
-    $$('[data-claim]', claims).forEach((b) => b.addEventListener('click', () => claim(b, id, k)));
   }
 }
-async function claim(btn, order, k) {
-  const eth = window.ethereum;
-  if (!eth) return toast(esc(UI.noWallet), 6000);
-  const box = btn.closest('.claim');
-  try {
-    btn.disabled = true;
-    btn.textContent = UI.loading;
-    const [to] = await eth.request({ method: 'eth_requestAccounts' });
-    const v = await post('/api/nft/voucher', { order, k, item: Number(box.dataset.item), unit: Number(box.dataset.unit), to });
-    if (!v.ok) throw new Error(v.error);
-    try { await eth.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: v.chainHex }] }); } catch (e) {
-      if (e.code !== 4902) throw e;
-      await eth.request({ method: 'wallet_addEthereumChain', params: [{ chainId: v.chainHex, chainName: v.chainName, rpcUrls: [v.rpc], nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 }, blockExplorerUrls: [v.explorer] }] });
-    }
-    const hash = await eth.request({ method: 'eth_sendTransaction', params: [{ from: to, to: v.contract, data: v.data }] });
-    btn.textContent = UI.claimSent;
-    for (let i = 0; i < 60; i += 1) {
-      await new Promise((r) => setTimeout(r, 3000));
-      const rc = await eth.request({ method: 'eth_getTransactionReceipt', params: [hash] }).catch(() => null);
-      if (rc) {
-        if (rc.status !== '0x1') throw new Error('reverted');
-        btn.textContent = UI.claimed;
-        toast(`<a href="${esc(v.explorer)}/tx/${esc(hash)}" target="_blank" rel="noopener">${esc(UI.claimed)} ↗</a>`, 8000);
-        return undefined;
-      }
-    }
-  } catch (e) {
-    btn.disabled = false;
-    btn.textContent = UI.claim;
-    toast(`${esc(UI.claimFail)}${e?.message ? ` (${esc(String(e.message).slice(0, 80))})` : ''}`, 6000);
-  }
-  return undefined;
-}
-
 // ---------- chat: customer service (tracking like a marketplace) + advisor ----------
 const C = JSON.parse($('#i18n-chat')?.textContent || '{}');
 

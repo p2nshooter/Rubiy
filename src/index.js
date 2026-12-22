@@ -9,6 +9,8 @@ import * as P from './pages.js';
 import * as C from './content.js';
 import * as O from './orders.js';
 import * as N from './nft.js';
+import * as NP from './nft-pages.js';
+import { saleConfig } from './nft-config.js';
 import { admin, webhooks, webhooksMissing } from './admin.js';
 import { refreshRates } from './rates.js';
 import { paypalReady } from './paypal.js';
@@ -78,14 +80,12 @@ function countryOf(request, url) {
   return EU.includes(c) ? c : 'DE';
 }
 
-async function deployedMap(env) {
-  const st = await N.nftState(env);
-  return Object.fromEntries(GALLERIES.map((g) => [g.slug, Boolean(st?.contracts?.[g.slug]?.address)]));
-}
-
 async function routePage(request, env, url, lang, rest) {
   const notFound = () => privateRes(env, P.notFound(env, lang), 404);
-  if (rest === '/') return pageRes(env, P.home(env, lang, await loadIndex(env)));
+  if (rest === '/') {
+    const [index, cfg] = await Promise.all([loadIndex(env), saleConfig(env)]);
+    return pageRes(env, P.home(env, lang, index, { stock: NP.stockBlock(lang, index?.works || [], new Set(), { halls: false }), nft: NP.homeSection(env, lang, index, cfg) }));
+  }
   if (rest === '/werke') return pageRes(env, P.worksPage(env, lang, await loadIndex(env)));
   let m = rest.match(/^\/galerie\/([a-z-]+)$/);
   if (m) {
@@ -105,6 +105,7 @@ async function routePage(request, env, url, lang, rest) {
     // The page script needs every product that suits the work (with its Printify blueprint) and takes the prices of the
     // visitor's country from /p/<country>.json – the same formula as checkout, so a country change needs no reload.
     const ctx = {
+      nftNote: NP.workNote(lang, work, await saleConfig(env)),
       country, offers: priced, boot: rates ? staticOffers(work, catalog, lang) : [], paypal: paypalReady(env), catalogReady: Boolean(catalog && rates),
       lowPrice: all.length ? Math.min(...all) : null, highPrice: all.length ? Math.max(...all) : null,
     };
@@ -122,14 +123,23 @@ async function routePage(request, env, url, lang, rest) {
       o = await O.view(env, m[1], k);
     }
     const paid = O.PAID.includes(o.status);
-    const ctx = { summary: summary(o), k, justPaid: url.searchParams.has('paypal') || url.searchParams.has('neu'), rights: N.rights(o), deployed: await deployedMap(env), claimed: paid ? await N.claimedMap(env, o).catch(() => ({})) : {} };
+    const ctx = { summary: summary(o), k, justPaid: url.searchParams.has('paypal') || url.searchParams.has('neu') };
     return privateRes(env, P.orderPage(env, lang, o, ctx));
   }
   if (rest === '/bestellstatus') return privateRes(env, P.lookupPage(env, lang));
   if (rest === '/konto') return privateRes(env, await M.portal(request, env, lang));
   if (rest === '/zertifikat') return pageRes(env, C.certificatePage(env, lang, await C.loadImpressum(env)));
   if (rest === '/ueber') return pageRes(env, C.aboutPage(env, lang, await loadIndex(env)));
-  if (rest === '/nft') return pageRes(env, C.nftPage(env, lang, await N.nftState(env), N.chainOf(env)));
+  if (rest === '/nft') {
+    const [index, cfg] = await Promise.all([loadIndex(env), saleConfig(env)]);
+    return pageRes(env, NP.listPage(env, lang, index, cfg, url));
+  }
+  m = rest.match(/^\/nft\/([a-z-]+-\d{2,3})$/);
+  if (m) {
+    const [work, cfg, st] = await Promise.all([loadWork(env, m[1]), saleConfig(env), N.nftState(env)]);
+    if (!work) return notFound();
+    return pageRes(env, NP.detailPage(env, lang, work, cfg, { contract: st?.contracts?.[work.gallery]?.address || '', chainId: N.chainOf(env) }));
+  }
   if (rest === '/versand') return pageRes(env, C.versandPage(env, lang, await loadCatalog(env)));
   if (rest === '/impressum') return pageRes(env, C.impressumPage(env, lang, await C.loadImpressum(env)));
   if (rest === '/agb') return pageRes(env, C.agbPage(env, lang, await C.loadImpressum(env)));
@@ -159,7 +169,6 @@ async function routeApi(request, env, url, path) {
       if (path === '/api/checkout/capture') return await O.captureRoute(request, env);
       if (path === '/api/paypal/webhook') return await O.paypalWebhook(request, env);
       if (path === '/api/printify/webhook') return await O.printifyWebhook(request, env);
-      if (path === '/api/nft/voucher') return await N.voucher(request, env);
       if (path === '/api/bestellung/suche') return await O.lookup(request, env);
       if (path === '/api/widerruf') return await O.withdraw(request, env, await C.loadImpressum(env));
       if (path === '/api/track') return await O.track(request, env);
@@ -204,7 +213,7 @@ export async function knowledge(env, lang) {
 async function sitemap(env) {
   const site = P.siteOf(env);
   const index = await loadIndex(env);
-  const paths = ['/', '/werke', '/nft', '/ueber', '/versand', '/zertifikat', '/impressum', '/agb', '/widerruf', '/datenschutz', ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).map((w) => `/werk/${w.id}`)];
+  const paths = ['/', '/werke', '/nft', '/ueber', '/versand', '/zertifikat', '/impressum', '/agb', '/widerruf', '/datenschutz', ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).flatMap((w) => [`/werk/${w.id}`, `/nft/${w.id}`])];
   const loc = (l, p) => `${site}${P.pre(l)}${p === '/' && l !== 'de' ? '' : p}`;
   const urls = paths.map((p) => `<url><loc>${esc(loc('de', p))}</loc>${LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${META[l].html}" href="${esc(loc(l, p))}"/>`).join('')}<xhtml:link rel="alternate" hreflang="x-default" href="${esc(loc('de', p))}"/></url>`).join('');
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
@@ -300,7 +309,8 @@ async function cron(event, env) {
   // until both webhooks are registered, try again every hour (first quarter of each hour)
   if (slot % 4 === 0 && env.REGISTER_WEBHOOKS === '1' && (await webhooksMissing(env))) await webhooks(env).catch((e) => console.log(`webhooks: ${e.message}`));
   await O.sync(env);
-  if (env.NFT_DEPLOYER_KEY && env.NFT_SIGNER_KEY) await N.deployStep(env).catch(() => null);
+  // The NFT contracts are not deployed from here until the 1/1 sale contract replaces the old edition contract
+  // (owner, 22 Dec 2026: no free NFT any more).
   return 'ok';
 }
 
