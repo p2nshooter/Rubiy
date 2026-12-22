@@ -311,11 +311,11 @@ async function cron(event, env) {
   if (slot === 21) return webhooks(env); // 05:15 UTC
   if (slot === 22) return backup(env); // 05:30 UTC
   // until both webhooks are registered, try again every hour (first quarter of each hour)
+  // NFTs (owner, 22 Dec 2026: 1/1 lazy mint on Base, gas paid by the buyer): the plan for the ten sale contracts goes first
+  // (GitHub Actions creates them from it once the owner wallet is saved), then who bought which work is read from the chain.
+  await N.planStep(env).catch((e) => console.log(`nft plan: ${e.message}`));
   if (slot % 4 === 0 && env.REGISTER_WEBHOOKS === '1' && (await webhooksMissing(env))) await webhooks(env).catch((e) => console.log(`webhooks: ${e.message}`));
-  await O.sync(env);
-  // NFTs (owner, 22 Dec 2026: 1/1 lazy mint on Base, gas paid by the buyer): the ten sale contracts are created as soon as
-  // the owner wallet is saved and the gas wallet holds enough ETH; then who bought which work is read from the chain.
-  await N.deployStep(env).catch((e) => console.log(`nft deploy: ${e.message}`));
+  await O.sync(env).catch((e) => console.log(`orders: ${e.message}`));
   await S.syncOwners(env).catch((e) => console.log(`nft owners: ${e.message}`));
   return 'ok';
 }
