@@ -46,7 +46,7 @@ const T = {
     contracts: 'Verträge', underway: '{n} unterwegs', ownerWallet: 'Eigentümer-Wallet', enterBelow: 'fehlt – unten eintragen',
     gasWallet: 'Gas-Wallet', gasWhat: 'bezahlt nur das Anlegen der 10 Verträge', keysMissing: 'Schlüssel fehlen',
     needPer: 'je Vertrag ca. {e} ETH auf Base, für alle {n} ca. {t} ETH',
-    autoDeploy: 'Sobald die Eigentümer-Wallet gespeichert ist und genug ETH auf der Gas-Wallet liegt, legt der Worker die Verträge selbst an (alle 15 Minuten geprüft).',
+    autoDeploy: 'Sobald die Eigentümer-Wallet gespeichert ist und genug ETH auf der Gas-Wallet liegt, legt ein GitHub-Actions-Job die Verträge selbst an, einen nach dem anderen, und prüft jeden auf der Chain (stündlich und nach jedem Deploy).',
     latest: 'Letzte Bestellungen', thNo: 'Nr.', thDate: 'Datum', thCountry: 'Land', thStatus: 'Status', thTotal: 'Summe', thItems: 'Artikel',
     withdrawal: 'Widerruf', noOrders: 'Noch keine Bestellungen.', withdrawals: 'Widerrufe', part: 'Teil', whole: 'gesamte Bestellung',
     sendReceipt: 'Eingangsbestätigung per E-Mail senden', refundNote: 'Erstattung nach der Rücksendung im PayPal-Konto', none: 'Keine.',
@@ -80,7 +80,7 @@ const T = {
     exTitle: 'So rechnet der Shop (Lieferung nach Deutschland, je eine mittlere Ausführung)', exLine: 'Produkt', exCost: 'Produktion (Printify)', exItem: 'Werkpreis', exShip: 'Versand', exTotal: 'Kunde zahlt', exProfit: 'Ihr Gewinn',
     exNote: 'Gewinn = Kundenpreis − Printify (Produktion + Versand + MwSt. + Einfuhrabgabe) − PayPal-Gebühr. Printify-Preise in USD, umgerechnet zum EZB-Kurs mit 4 % Puffer.',
     todo: 'Zu erledigen', allGood: 'Alles bereit.', ownerChange: 'Kann geändert werden, bis der erste Vertrag angelegt ist.',
-    deployerHow: 'Gas-Wallet fehlt: Den privaten Schlüssel der Deployer-Wallet als Secret RUBIY_NFT_DEPLOYER_KEY im GitHub-Repository Rubiy hinterlegen (Settings → Secrets and variables → Actions). Der nächste Deploy überträgt ihn in den Worker; danach legt der Worker die Verträge an, sobald die Wallet genug ETH auf Base hat.',
+    deployerHow: 'Gas-Wallet fehlt: Den privaten Schlüssel der Deployer-Wallet als Secret RUBIY_NFT_DEPLOYER_KEY im GitHub-Repository Rubiy hinterlegen (Settings → Secrets and variables → Actions). Danach legt der GitHub-Actions-Job die Verträge an, sobald die Wallet genug ETH auf Base hat.',
   },
   en: {
     admin: 'Admin', overview: 'Overview', sales: 'Sales', complaints: 'Complaints', logout: 'Sign out', language: 'Language', show: 'Show', hide: 'Hide',
@@ -115,7 +115,7 @@ const T = {
     contracts: 'Contracts', underway: '{n} in progress', ownerWallet: 'Owner wallet', enterBelow: 'missing – enter it below',
     gasWallet: 'Gas wallet', gasWhat: 'pays only for creating the 10 contracts', keysMissing: 'keys missing',
     needPer: 'about {e} ETH per contract on Base, about {t} ETH for all {n}',
-    autoDeploy: 'Once the owner wallet is saved and the gas wallet holds enough ETH, the Worker creates the contracts itself (checked every 15 minutes).',
+    autoDeploy: 'Once the owner wallet is saved and the gas wallet holds enough ETH, a GitHub Actions job creates the contracts itself, one after another, and checks each on chain (hourly and after every deploy).',
     latest: 'Latest orders', thNo: 'No.', thDate: 'Date', thCountry: 'Country', thStatus: 'Status', thTotal: 'Total', thItems: 'Items',
     withdrawal: 'Withdrawal', noOrders: 'No orders yet.', withdrawals: 'Withdrawals', part: 'Part', whole: 'whole order',
     sendReceipt: 'Send the acknowledgement by e-mail', refundNote: 'Refund in the PayPal account after the return', none: 'None.',
@@ -149,7 +149,7 @@ const T = {
     exTitle: 'How the shop calculates (delivery to Germany, one mid-range variant each)', exLine: 'Product', exCost: 'Production (Printify)', exItem: 'Product price', exShip: 'Shipping', exTotal: 'Customer pays', exProfit: 'Your profit',
     exNote: 'Profit = customer price − Printify (production + shipping + VAT + import charge) − PayPal fee. Printify prices are in USD, converted at the ECB rate with a 4 % buffer.',
     todo: 'To do', allGood: 'Everything is ready.', ownerChange: 'Can be changed until the first contract is created.',
-    deployerHow: 'Gas wallet missing: add the deployer wallet’s private key as the secret RUBIY_NFT_DEPLOYER_KEY in the GitHub repository Rubiy (Settings → Secrets and variables → Actions). The next deploy hands it to the Worker; then the Worker creates the contracts as soon as the wallet holds enough ETH on Base.',
+    deployerHow: 'Gas wallet missing: add the deployer wallet’s private key as the secret RUBIY_NFT_DEPLOYER_KEY in the GitHub repository Rubiy (Settings → Secrets and variables → Actions). Then the GitHub Actions job creates the contracts as soon as the wallet holds enough ETH on Base.',
   },
   id: {
     admin: 'Admin', overview: 'Ringkasan', sales: 'Penjualan', complaints: 'Keluhan', logout: 'Keluar', language: 'Bahasa', show: 'Tampilkan', hide: 'Sembunyikan',
@@ -184,7 +184,7 @@ const T = {
     contracts: 'Kontrak', underway: '{n} sedang diproses', ownerWallet: 'Dompet pemilik', enterBelow: 'belum ada – isi di bawah',
     gasWallet: 'Dompet gas', gasWhat: 'hanya membayar pembuatan 10 kontrak', keysMissing: 'kunci belum ada',
     needPer: 'sekitar {e} ETH per kontrak di Base, sekitar {t} ETH untuk semua {n}',
-    autoDeploy: 'Setelah dompet pemilik disimpan dan dompet gas berisi cukup ETH, Worker membuat kontraknya sendiri (diperiksa setiap 15 menit).',
+    autoDeploy: 'Setelah dompet pemilik disimpan dan dompet gas berisi cukup ETH, job GitHub Actions membuat kontraknya sendiri satu per satu dan memeriksa tiap kontrak di jaringan (setiap jam dan setelah setiap deploy).',
     latest: 'Pesanan terbaru', thNo: 'No.', thDate: 'Tanggal', thCountry: 'Negara', thStatus: 'Status', thTotal: 'Total', thItems: 'Barang',
     withdrawal: 'Pembatalan', noOrders: 'Belum ada pesanan.', withdrawals: 'Pembatalan pesanan', part: 'Sebagian', whole: 'seluruh pesanan',
     sendReceipt: 'Kirim tanda terima lewat email', refundNote: 'Dana dikembalikan lewat akun PayPal setelah barang diterima kembali', none: 'Tidak ada.',
@@ -218,7 +218,7 @@ const T = {
     exTitle: 'Cara toko menghitung (kirim ke Jerman, satu varian menengah per produk)', exLine: 'Produk', exCost: 'Produksi (Printify)', exItem: 'Harga karya', exShip: 'Ongkir', exTotal: 'Dibayar pembeli', exProfit: 'Untung Anda',
     exNote: 'Untung = harga pembeli − Printify (produksi + ongkir + PPN + bea masuk) − biaya PayPal. Harga Printify dalam USD, dikonversi dengan kurs ECB plus cadangan 4 %.',
     todo: 'Perlu tindakan', allGood: 'Semua siap.', ownerChange: 'Bisa diubah sampai kontrak pertama dibuat.',
-    deployerHow: 'Dompet gas belum ada: simpan kunci privat dompet deployer sebagai secret RUBIY_NFT_DEPLOYER_KEY di repo GitHub Rubiy (Settings → Secrets and variables → Actions). Deploy berikutnya memasukkannya ke Worker; setelah itu Worker membuat kontrak begitu dompet punya cukup ETH di jaringan Base.',
+    deployerHow: 'Dompet gas belum ada: simpan kunci privat dompet deployer sebagai secret RUBIY_NFT_DEPLOYER_KEY di repo GitHub Rubiy (Settings → Secrets and variables → Actions). Setelah itu job GitHub Actions membuat kontrak begitu dompet punya cukup ETH di jaringan Base.',
   },
 };
 

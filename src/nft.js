@@ -2,17 +2,17 @@
 // work in its gallery, every work exists once (1/1), 10 % royalty (ERC-2981) to the owner, fixed in the contract.
 // Sold on its own by lazy mint (src/nft-sale.js), separately from the print; there is no free NFT (owner, 22 Dec 2026).
 //
-// Keys live only as Worker secrets, created by the deploy workflow (nobody types them anywhere):
-//   NFT_SIGNER_KEY   signs sale vouchers (price, buyer wallet, 20 minutes)
-//   NFT_DEPLOYER_KEY a gas wallet that deploys the 10 contracts – it does so by itself once it holds enough ETH on Base
+// Keys live only as secrets (nobody types them anywhere):
+//   NFT_SIGNER_KEY   Worker secret, made by the deploy workflow: signs sale vouchers (price, buyer wallet, 20 minutes)
+//   NFT_DEPLOYER_KEY the gas wallet (GitHub secret RUBIY_NFT_DEPLOYER_KEY) that pays for creating the 10 contracts; the job
+//                    scripts/nft-deploy.mjs does that from GitHub Actions once the wallet holds enough ETH on Base
 // NFT_OWNER (the owner's wallet: contract owner + royalty receiver) is a Worker secret or saved by the owner on /admin;
 // without it nothing deploys.
 import { getJSON, putJSON } from './store.js';
 import { workTitle, workStory } from './worktext.js';
 import { GALLERIES, gallery } from './galleries.js';
-import { GALLERY_BYTECODE } from './nft-artifact.js';
-import { abi, addressOf, bytes, call, checksum, concat, createAddress, isAddress, keccak, rpc, signTx, toHex, CHAINS } from './eth.js';
-import { log } from './util.js';
+import { CODE, creationData, fees, l1Fee } from './nft-code.js';
+import { addressOf, call, checksum, isAddress, rpc, CHAINS } from './eth.js';
 import { loadIndex, loadWork } from './catalog.js';
 
 export const chainOf = (env) => Number(env.NFT_CHAIN_ID || 8453);
@@ -28,33 +28,10 @@ export async function ownerOf(env) {
   return isAddress(o) ? checksum(o) : null;
 }
 
-const ORACLE = '0x420000000000000000000000000000000000000F'; // OP-stack GasPriceOracle on Base
+// The constructor values of one gallery contract.
+const galleryArgs = (env, g) => ({ slug: g.slug, name: `Rubiy · ${g.name.de}`, symbol: g.symbol, uri: `${site(env)}/nft/${g.slug}/`, contractURI: `${site(env)}/nft/${g.slug}/contract.json` });
+const deployData = (env, g, owner) => creationData(galleryArgs(env, g), { signer: addressOf(env.NFT_SIGNER_KEY), owner, usdc: CHAINS[chainOf(env)].usdc });
 
-async function fees(chain) {
-  const block = await rpc(chain, 'eth_getBlockByNumber', ['latest', false]);
-  const baseFee = BigInt(block.baseFeePerGas || 0);
-  const tip = BigInt(await rpc(chain, 'eth_maxPriorityFeePerGas').catch(() => '0xf4240'));
-  const prio = tip > 1_000_000n ? tip : 1_000_000n; // at least 0.001 gwei
-  return { maxPriorityFeePerGas: prio, maxFeePerGas: baseFee * 2n + prio };
-}
-
-async function l1Fee(chain, size) {
-  try {
-    return BigInt(await rpc(chain, 'eth_call', [{ to: ORACLE, data: call('getL1FeeUpperBound(uint256)', ['uint256'], [size]) }, 'latest']));
-  } catch {
-    return 300_000_000_000_000n; // 0.0003 ETH ceiling when the oracle does not answer
-  }
-}
-
-function deployData(env, g, owner) {
-  const signer = addressOf(env.NFT_SIGNER_KEY);
-  const args = abi(['string', 'string', 'string', 'string', 'address', 'address', 'address'], [
-    `Rubiy · ${g.name.de}`, g.symbol, `${site(env)}/nft/${g.slug}/`, `${site(env)}/nft/${g.slug}/contract.json`, signer, owner, CHAINS[chainOf(env)].usdc,
-  ]);
-  return toHex(concat(bytes(GALLERY_BYTECODE), args));
-}
-
-// One cron step: confirm pending deployments, then deploy the next gallery contracts while the gas wallet can pay.
 // Read-only cost estimate for creating the contracts, shown in /admin BEFORE the owner saves the owner wallet. Nothing is
 // signed or sent: eth_estimateGas with the gas wallet as a stand-in owner, the current fees and the gas wallet's balance.
 export async function estimate(env) {
@@ -73,50 +50,22 @@ export async function estimate(env) {
   return doc;
 }
 
-// The contract version (hash of its creation code): a deployment sent with other code – such as the old edition
-// contract – is never recorded as a sale contract.
-const CODE = toHex(keccak(bytes(GALLERY_BYTECODE))).slice(0, 18);
-
-// All ten in one run when the gas wallet can pay for them (owner, 22 Dec 2026: „Langsung bikin aja smart contract“).
-export async function deployStep(env, max = GALLERIES.length) {
-  const chain = chainOf(env);
+// Creating the contracts (owner, 22 Dec 2026: „Langsung bikin aja smart contract, tarik biaya gas nya“) runs in GitHub
+// Actions (scripts/nft-deploy.mjs), because signing a deployment costs more CPU than the Worker's free 10 ms. The Worker
+// only writes what to create – owner wallet, voucher signer, names – to config/nft-plan-<chain>.json; the job sends the
+// contracts, checks them on chain and records them in config/nft-<chain>.json, the file every page reads.
+const PLAN = (env) => `config/nft-plan-${chainOf(env)}.json`;
+export async function planStep(env) {
   if (!env.NFT_DEPLOYER_KEY || !env.NFT_SIGNER_KEY) return { state: 'keys-missing' };
   const owner = await ownerOf(env);
   if (!owner) return { state: 'owner-missing' };
-  const me = addressOf(env.NFT_DEPLOYER_KEY);
-  const st = (await nftState(env)) || { chain, deployer: me, contracts: {}, pending: {} };
-  st.deployer = me;
-  for (const [slug, p] of Object.entries(st.pending || {})) {
-    if (p.code !== CODE) { await log(env, 'nft-deploy-ignored', { slug, tx: p.tx }); delete st.pending[slug]; continue; }
-    const rc = await rpc(chain, 'eth_getTransactionReceipt', [p.tx]).catch(() => null);
-    if (rc?.status === '0x1') { st.contracts[slug] = { address: checksum(rc.contractAddress), tx: p.tx, block: Number(rc.blockNumber), code: CODE, at: new Date().toISOString() }; delete st.pending[slug]; }
-    else if (rc?.status === '0x0' || Date.now() - Date.parse(p.at) > 3600_000) { await log(env, 'nft-deploy-dropped', { slug, tx: p.tx }); delete st.pending[slug]; }
-  }
-  const todo = GALLERIES.filter((g) => !st.contracts[g.slug] && !st.pending[g.slug]);
-  let sent = 0;
-  if (todo.length && !Object.keys(st.pending).length) {
-    let nonce = BigInt(await rpc(chain, 'eth_getTransactionCount', [me, 'pending']));
-    let balance = BigInt(await rpc(chain, 'eth_getBalance', [me, 'latest']));
-    const f = await fees(chain);
-    for (const g of todo.slice(0, max)) {
-      const data = deployData(env, g, owner);
-      const gas = (BigInt(await rpc(chain, 'eth_estimateGas', [{ from: me, data }])) * 12n) / 10n;
-      const need = gas * f.maxFeePerGas + (await l1Fee(chain, (data.length - 2) / 2 + 120));
-      st.need = { wei: need.toString(), eth: Number(need) / 1e18, perContract: true, at: new Date().toISOString() };
-      if (balance < need) break;
-      const raw = signTx({ chainId: chain, nonce, gas, data, ...f }, env.NFT_DEPLOYER_KEY);
-      const tx = await rpc(chain, 'eth_sendRawTransaction', [raw]);
-      st.pending[g.slug] = { tx, nonce: Number(nonce), address: createAddress(me, nonce), code: CODE, at: new Date().toISOString() };
-      await log(env, 'nft-deploy-sent', { slug: g.slug, tx });
-      nonce += 1n;
-      balance -= need;
-      sent += 1;
-    }
-  }
-  st.updated = new Date().toISOString();
-  st.left = GALLERIES.filter((g) => !st.contracts[g.slug]).length;
-  await putJSON(env.DATA, KEY(env), st);
-  return { state: st.left ? (sent || Object.keys(st.pending).length ? 'deploying' : 'waiting-gas') : 'ready', left: st.left, sent };
+  const [st, have] = await Promise.all([nftState(env), getJSON(env.DATA, PLAN(env))]);
+  if (Object.keys(st?.contracts || {}).length >= GALLERIES.length) return { state: 'ready' };
+  // The signer address costs a key derivation (several ms of CPU): done once a day, or when the owner wallet changes.
+  if (have?.code === CODE && have.owner === owner && Date.now() - Date.parse(have.at) < 86400_000) return { state: 'planned' };
+  const plan = { chain: chainOf(env), code: CODE, owner, signer: addressOf(env.NFT_SIGNER_KEY), usdc: CHAINS[chainOf(env)].usdc, galleries: GALLERIES.map((g) => galleryArgs(env, g)), at: new Date().toISOString() };
+  await putJSON(env.DATA, PLAN(env), plan);
+  return { state: 'planned' };
 }
 
 // Token metadata (ERC-1155 uri) and collection metadata (contractURI).
@@ -180,7 +129,7 @@ export async function deployState(env) {
   const contracts = Object.keys(st?.contracts || {}).length, pending = Object.keys(st?.pending || {}).length;
   const keys = Boolean(env.NFT_DEPLOYER_KEY && env.NFT_SIGNER_KEY), owner = Boolean(await ownerOf(env));
   const state = contracts >= GALLERIES.length ? 'ready' : !keys ? 'keys-missing' : !owner ? 'owner-missing' : pending ? 'deploying' : st?.need ? 'waiting-gas' : 'starting';
-  return { chain: chainOf(env), contracts, pending, state };
+  return { chain: chainOf(env), contracts, left: Math.max(0, GALLERIES.length - contracts), pending, state };
 }
 
 export async function status(env) {

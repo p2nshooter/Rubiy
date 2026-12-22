@@ -1,0 +1,41 @@
+name: NFT contracts
+# Creates the ten gallery sale contracts on Base from the plan the Worker writes (scripts/nft-deploy.mjs).
+# Owner, 22 Dec 2026: „Langsung bikin aja smart contract, tarik biaya gas nya“. Signing a deployment needs more CPU than
+# the Worker's free 10 ms, so it runs here. The log shows gallery names and counts only: no wallet, address, hash or amount.
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Deploy Rubiy']
+    types: [completed]
+  schedule:
+    - cron: '23 * * * *'
+
+concurrency:
+  group: nft-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Create the contracts that are still missing
+        run: node scripts/nft-deploy.mjs
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+          CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          NFT_DEPLOYER_KEY: ${{ secrets.RUBIY_NFT_DEPLOYER_KEY }}
+          # Right after a deploy the Worker writes the plan within 15 minutes; the hourly run only looks.
+          WAIT_PLAN: ${{ github.event_name == 'schedule' && '0' || '1200' }}

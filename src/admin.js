@@ -6,7 +6,7 @@ import qrcode from 'qrcode-generator';
 import { getJSON, putJSON } from './store.js';
 import { esc, json, html, sign, verify, b64url, same, log } from './util.js';
 import { loadIndex, loadCatalog, loadRates } from './catalog.js';
-import { status as nftStatus, nftState, chainOf, estimate, deployStep } from './nft.js';
+import { status as nftStatus, nftState, chainOf, estimate, planStep, deployState } from './nft.js';
 import { CHAINS, isAddress, checksum } from './eth.js';
 import { sync } from './orders.js';
 import { refreshRates } from './rates.js';
@@ -377,7 +377,7 @@ export async function admin(request, env, path) {
       if (job === 'sync') { await sync(env); all((x) => x.synced); }
       if (job === 'rates') { const r = await refreshRates(env); all((x) => (r ? fill(x.ratesOk, { usd: r.usd, date: r.date }) : x.ratesFail)); }
       if (job === 'webhooks') { const r = await webhooks(env, true); all((x, l) => r[l]); }
-      if (job === 'nft') { const r = await deployStep(env); all((x) => `${fill(x.nftRun, { state: r.state })}${r.left !== undefined ? ` ${fill(x.nftLeft, { n: r.left })}` : ''}`); }
+      if (job === 'nft') { await planStep(env); const r = await deployState(env); all((x) => `${fill(x.nftRun, { state: r.state })} ${fill(x.nftLeft, { n: r.left })}`); }
     } catch (e) { all((x) => `${x.error}: ${e.message}`); }
     await putJSON(env.DATA, NOTICE, { ...out, at: new Date().toISOString() });
     return back('run');
