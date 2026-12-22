@@ -18,6 +18,10 @@ import { complaintsAdmin } from './member.js';
 import { ADMIN_LANGS, ADMIN_NAMES, adminLang, textOf, statusOf, eurOf, numOf, intlOf, fill } from './admin-text.js';
 import { panel } from './panel.js';
 import { LINES, GROUPS } from './lines.js';
+import { printFile, printSize, DOWNLOAD_LONG, PRINT_LONG } from './print.js';
+import { soldSet } from './nft-sale.js';
+import { GALLERIES, gallery } from './galleries.js';
+import { workTitle } from './worktext.js';
 import { quote, settings, multOf, MULT_MIN, MULT_MAX } from './pricing.js';
 
 const KEY_FILE = 'private/admin-key.txt';
@@ -70,6 +74,33 @@ function shell(lang, title, body, here = '/admin', bare = false) {
 }
 
 const bare = (lang, title, body) => shell(lang, title, body, '/admin', true);
+
+// Print files for the owner (22 Dec 2026: „pastikan di portal admin bisa download karya NFT untuk di cetak, saat download
+// otomatis di Resize biar filenya jadi sangat besar dan tajam“): the stored original stays small, src/print.js enlarges
+// it while it is downloaded.
+const titleOf = (w, lang) => (w ? workTitle(w, lang) || w.title?.[lang] || w.title?.en || w.title?.de || (typeof w.title === 'string' ? w.title : '') || w.id : '');
+const galleryName = (g, lang) => g.name[lang] || g.name.en;
+const dlLinks = (t, id) => `<a class="btn gold" href="/admin/cetak/${esc(id)}.jpg" download>${esc(t.printBig)}</a> <a class="small" href="/admin/cetak/${esc(id)}-ringan.jpg" download>${esc(t.printLight)}</a>`;
+function printCard(t, lang, index, sold) {
+  const byId = new Map((index?.works || []).map((w) => [w.id, w]));
+  const ids = [...sold].sort();
+  const count = (slug) => (index?.works || []).filter((w) => w.gallery === slug).length;
+  return `<div class="admin-card"><h2>${esc(t.printTitle)}</h2><p class="small muted">${esc(t.printNote)}</p>
+<h3>${esc(t.printSold)}</h3>${ids.length ? `<div class="table-wrap"><table class="admin-table"><tbody>${ids.map((id) => `<tr><td><code>${esc(id)}</code></td><td>${esc(titleOf(byId.get(id), lang))}</td><td>${dlLinks(t, id)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${esc(t.printNoSold)}</p>`}
+<h3>${esc(t.printGalleries)}</h3><p>${GALLERIES.map((g) => `<a class="btn ghost" href="/admin/cetak/${g.slug}">${esc(galleryName(g, lang))} · ${count(g.slug)}</a>`).join(' ')}</p></div>`;
+}
+async function printPage(env, lang, slug) {
+  const t = textOf(lang);
+  const [index, sold] = await Promise.all([loadIndex(env), soldSet(env).catch(() => new Set())]);
+  const works = (index?.works || []).filter((w) => w.gallery === slug).sort((a, b) => a.id.localeCompare(b.id));
+  const cdn = (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
+  const rows = works.map((w) => {
+    const [pw, ph] = printSize(w.mw || w.w, w.mh || w.h, DOWNLOAD_LONG);
+    return `<tr><td><img src="${cdn}/t/${esc(w.id)}.webp" alt="" width="56" height="56" loading="lazy"></td><td><b>${esc(titleOf(w, lang))}</b><br><code class="small">${esc(w.id)}</code>${sold.has(w.id) ? ` · <b>${esc(t.printSoldBadge)}</b>` : ''}</td><td class="small">${pw} × ${ph} px</td><td>${dlLinks(t, w.id)}</td></tr>`;
+  }).join('');
+  return `<p><a href="/admin#nft">← NFT</a></p><div class="admin-card"><h2>${esc(t.printTitle)} · ${esc(galleryName(gallery(slug), lang))}</h2><p class="small muted">${esc(t.printNote)} ${esc(t.printWait)}</p>
+${works.length ? `<div class="table-wrap"><table class="admin-table"><tbody>${rows}</tbody></table></div>` : `<p class="muted">${esc(t.printNone)}</p>`}</div>`;
+}
 const eye = (t) => `<button type="button" class="eye" data-eye aria-pressed="false" data-show="${esc(t.show)}" data-hide="${esc(t.hide)}">${esc(t.show)}</button>`;
 
 function loginPage(env, lang, msg = '') {
@@ -161,9 +192,10 @@ async function dashboard(env, lang, msg = '', warn = false) {
   const t = textOf(lang);
   const ST = statusOf(lang);
   const eur = eurOf(lang);
-  const [index, catalog, rates, nft, usage, orders, imp, ownerCfg, est] = await Promise.all([
+  const [index, catalog, rates, nft, usage, orders, imp, ownerCfg, est, sold] = await Promise.all([
     loadIndex(env), loadCatalog(env), loadRates(env), nftStatus(env), getJSON(env.DATA, 'stats/usage.json'), recentOrders(env),
     getJSON(env.DATA, 'config/impressum.json'), getJSON(env.DATA, 'config/nft-owner.json'), estimate(env).catch(() => null),
+    soldSet(env).catch(() => new Set()),
   ]);
   const wd = (await env.DATA.list({ prefix: 'withdrawals/', limit: 1000 })).objects.slice(-15).reverse();
   const withdrawals = (await Promise.all(wd.map((o) => getJSON(env.DATA, o.key)))).filter(Boolean);
@@ -250,7 +282,7 @@ ${gas}<p class="small muted">${esc(t.autoDeploy)}</p>${nft.gasWallet ? '' : `<p 
 <form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="nft-owner"><h2>${esc(t.ownerTitle)}</h2>
 <p class="small muted">${esc(t.ownerNote)}</p>${deployed ? '' : `<p class="small">${esc(t.ownerGas)}</p>`}
 <label class="field"><span>${esc(t.address)}</span><input name="address" value="${esc(ownerNow)}" pattern="0x[0-9a-fA-F]{40}" placeholder="0x…" autocomplete="off" spellcheck="false" required ${deployed ? 'readonly' : ''}></label>
-${deployed ? `<p class="small">${esc(t.alreadySet)}</p>` : `<p class="small muted">${esc(t.ownerChange)}</p><button class="btn gold">${esc(t.save)}</button>`}</form></div>`)}
+${deployed ? `<p class="small">${esc(t.alreadySet)}</p>` : `<p class="small muted">${esc(t.ownerChange)}</p><button class="btn gold">${esc(t.save)}</button>`}</form></div>${printCard(t, lang, index, sold)}`)}
 ${sec('pemakaian', t.freeTier, `<div class="admin-card"><h2>${esc(t.freeTier)}</h2>${usageHtml}</div>`)}
 ${sec('widerruf', t.withdrawals, `<div class="admin-card"><h2>${esc(t.withdrawals)}</h2>${withdrawals.map((w) => `<p><b>${esc(w.order)}</b> · ${esc(w.name)} · ${esc(w.email)} · ${esc(stamp(w.at, lang))} · ${w.scope === 'part' ? `${esc(t.part)}: ${esc(w.note)}` : esc(t.whole)}${w.matched ? '' : ` · ${warnS(t.orderNotFound)}`}
 <br><a href="mailto:${esc(w.email)}?subject=${encodeURIComponent(`Eingangsbestätigung Ihres Widerrufs – ${w.order}`)}&body=${encodeURIComponent(w.receipt || '')}">${esc(t.sendReceipt)}</a> · ${esc(t.refundNote)}</p>`).join('') || `<p class="muted">${esc(t.none)}</p>`}</div>`)}
@@ -397,6 +429,16 @@ export async function admin(request, env, path) {
     const body = await orderDetail(env, m[1], lang);
     return html(shell(lang, m[1], body || `<p class="warn">${esc(t.orderNotFound)}</p>`, path), body ? 200 : 404, H);
   }
+  const pm = path.match(/^\/admin\/cetak\/([a-z-]+-\d{2,4})(-ringan)?\.jpg$/);
+  if (pm) {
+    const res = await printFile(env, pm[1], { long: pm[2] ? PRINT_LONG : DOWNLOAD_LONG });
+    if (!res) return html(shell(lang, t.error, `<p class="warn">${esc(t.printMissing)}</p>`, path), 404, H);
+    res.headers.set('content-disposition', `attachment; filename="rubiy-${pm[1]}-cetak${pm[2] ? '-ringan' : ''}.jpg"`);
+    for (const [k, v] of Object.entries(H)) res.headers.set(k, v);
+    return res;
+  }
+  const gm = path.match(/^\/admin\/cetak\/([a-z-]+)$/);
+  if (gm && gallery(gm[1])) return html(shell(lang, t.printTitle, await printPage(env, lang, gm[1]), path), 200, H);
   const q = url.searchParams.get('m');
   return html(await dashboard(env, lang, await notice(env, lang, q)), 200, H);
 }

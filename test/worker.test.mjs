@@ -7,7 +7,7 @@ import { totp } from '../src/auth.js';
 
 class R2 {
   constructor() { this.m = new Map(); this.n = 0; }
-  async get(k) { const v = this.m.get(k); return v ? { etag: v.etag, uploaded: v.at, json: async () => JSON.parse(v.body), text: async () => v.body, arrayBuffer: async () => new TextEncoder().encode(v.body).buffer } : null; }
+  async get(k) { const v = this.m.get(k); return v ? { etag: v.etag, uploaded: v.at, body: new Response(v.body).body, json: async () => JSON.parse(v.body), text: async () => v.body, arrayBuffer: async () => new TextEncoder().encode(v.body).buffer } : null; }
   async put(k, body, o = {}) {
     const cur = this.m.get(k);
     if (o.onlyIf?.etagDoesNotMatch === '*' && cur) return null;
@@ -78,6 +78,18 @@ test('owner sign-in: password, then TOTP enrolment, then code; wrong password co
   assert.match(dash, /Pesanan terbaru/); assert.match(dash, /class="table-wrap"/);
   assert.doesNotMatch(dash, /Bestellungen|Eigentümer|Wartung|Galerie<|Kurse|Verträge|registriert/, 'dashboard has no German left');
   assert.equal((await req('/admin/sprache/de?zu=https%3A%2F%2Fevil.example', { headers: { cookie } })).headers.get('location'), '/admin');
+  // print files for the owner: only with a session, as an attachment (no Images binding here: the small original)
+  await env.DATA.put('master/moderne-07.jpg', 'small original');
+  r = await req('/admin/cetak/moderne-07.jpg', { headers: { cookie } });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-disposition'), /attachment; filename="rubiy-moderne-07-cetak\.jpg"/);
+  assert.equal(r.headers.get('x-print'), 'original');
+  assert.equal(await r.text(), 'small original');
+  assert.notEqual((await req('/admin/cetak/moderne-07.jpg')).headers.get('content-type'), 'image/jpeg', 'no file without a session');
+  assert.match(dash, /Unduh karya untuk cetak[\s\S]*href="\/admin\/cetak\/moderne"/, 'the NFT section links every gallery');
+  const hall = await (await req('/admin/cetak/moderne', { headers: { cookie: `${cookie}; rb_admin_lang=en` } })).text();
+  assert.match(hall, /Print files of the works/);
+  assert.equal((await req('/admin/cetak/moderne-99.jpg', { headers: { cookie } })).status, 404);
   r = await form('/admin/login', { email: 'owner@example.com', password: 'correct horse' });
   html = await r.text();
   assert.match(html, /Bestätigungscode/);
