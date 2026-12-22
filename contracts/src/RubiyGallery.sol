@@ -14,11 +14,11 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 /// @notice Every artwork exists exactly once (1/1). Lazy mint: nothing is minted in advance; the buyer's own transaction
 ///         pays the price signed by rubiy.de, in ETH or USDC on Base, straight to the owner, and mints the work to the
 ///         buyer (the buyer pays the gas). There is no free mint. A work that exists can never be minted again. Resale
-///         royalty: 10 % (ERC-2981), fixed forever.
+///         royalty: 2.5 % (ERC-2981), fixed forever.
 contract RubiyGallery is ERC1155, ERC2981, Ownable, EIP712 {
     using SafeERC20 for IERC20;
     uint256 public constant MAX_SUPPLY = 1;
-    uint96 public constant ROYALTY_BPS = 1_000;
+    uint96 public constant ROYALTY_BPS = 250;
     bytes32 public constant SALE_TYPEHASH = keccak256("Sale(address to,uint256 id,address currency,uint256 price,uint256 deadline)");
     /// @notice The only token accepted besides ETH (currency address 0): USDC on this chain.
     address public immutable usdc;
@@ -98,7 +98,7 @@ contract RubiyGallery is ERC1155, ERC2981, Ownable, EIP712 {
         emit SignerChanged(signer_);
     }
 
-    /// @notice Changes who receives the royalty. The rate stays 10 %.
+    /// @notice Changes who receives the royalty. The rate stays 2.5 %.
     function setRoyaltyReceiver(address receiver) external onlyOwner {
         if (receiver == address(0)) revert ZeroAddress();
         _setDefaultRoyalty(receiver, ROYALTY_BPS);

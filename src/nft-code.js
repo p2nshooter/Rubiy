@@ -7,6 +7,11 @@ import { abi, bytes, call, concat, keccak, rpc, toHex } from './eth.js';
 // contract – is never recorded as a sale contract.
 export const CODE = toHex(keccak(bytes(GALLERY_BYTECODE))).slice(0, 18);
 
+// A recorded contract stays in use while it runs this code, or – when it is an older version – once a work has been
+// sold on it (`keep`: a sold token can never move to another contract). An older contract without a sale is replaced
+// by the deploy job (owner, 22 Dec 2026: „Royalty ubah jadi 2,5% aja“ – the royalty is fixed in the contract).
+export const inUse = (c) => Boolean(c?.address && (c.code === CODE || c.keep));
+
 // Constructor of contracts/src/RubiyGallery.sol: name, symbol, token uri base, contractURI, voucher signer, owner (also the
 // royalty receiver), USDC token.
 export function creationData(g, { signer, owner, usdc }) {

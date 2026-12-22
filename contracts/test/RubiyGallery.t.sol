@@ -150,15 +150,15 @@ contract RubiyGalleryTest is Test {
         assertEq(g.totalSupply(11), 1);
     }
 
-    function test_royaltyIsTenPercentToOwnerAndRateCannotChange() public {
+    function test_royaltyIsTwoAndAHalfPercentToOwnerAndRateCannotChange() public {
         (address r, uint256 amount) = g.royaltyInfo(5, 1 ether);
         assertEq(r, owner);
-        assertEq(amount, 0.1 ether);
+        assertEq(amount, 0.025 ether);
         vm.prank(owner);
         g.setRoyaltyReceiver(address(0x5555));
         (r, amount) = g.royaltyInfo(5, 1 ether);
         assertEq(r, address(0x5555));
-        assertEq(amount, 0.1 ether);
+        assertEq(amount, 0.025 ether);
     }
 
     function test_onlyOwnerAdmin() public {

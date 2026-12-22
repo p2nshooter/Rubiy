@@ -11,6 +11,7 @@ import worker from '../src/index.js';
 import { usd, listPrice, saleConfig } from '../src/nft-config.js';
 import { addressOf, keccak, recoverAddress, saleDigest, toHex } from '../src/eth.js';
 import { remember } from '../src/store.js';
+import { CODE } from '../src/nft-code.js';
 
 class R2 {
   constructor() { this.m = new Map(); this.n = 0; }
@@ -112,7 +113,7 @@ await env.DATA.put('catalog/current.json', JSON.stringify({
 await env.DATA.put('works/moderne-90.json', JSON.stringify({ id: 'moderne-90', gallery: 'moderne', token: 90, w: 1600, h: 1600, mw: 6400, mh: 6400, orient: 'S', title: { de: 'Probe', en: 'Test', fr: 'Essai' }, story: { de: 'Text.', en: 'Text.', fr: 'Texte.' } }));
 await env.DATA.put('master/moderne-90.jpg', new TextEncoder().encode('PRINT-MASTER-BYTES'));
 await env.DATA.put('nft/moderne-90.webp', new TextEncoder().encode('CLEAN-NFT-PICTURE'));
-await env.DATA.put('config/nft-8453.json', JSON.stringify({ contracts: { moderne: { address: CONTRACT } } }));
+await env.DATA.put('config/nft-8453.json', JSON.stringify({ contracts: { moderne: { address: CONTRACT, code: CODE } } }));
 
 const cart = [{ work: 'moderne-90', line: 'tasse', variant: 62327, qty: 2 }];
 
@@ -269,6 +270,14 @@ test('NFT purchase: the Worker signs the price for one wallet in ETH or USDC, th
     assert.equal(signerOf(v), addressOf(env.NFT_SIGNER_KEY));
 
     assert.equal((await post('/api/nft/quote', { work: 'moderne-90', currency: 'eth', to: buyer })).status, 410, 'already minted on the chain: sold');
+    // An older contract version that is being replaced (royalty 2.5 %, 22 Dec 2026) signs no voucher.
+    await env.DATA.put('config/nft-8453.json', JSON.stringify({ contracts: { moderne: { address: CONTRACT, code: '0x0ld' } } }));
+    const old = await post('/api/nft/quote', { work: 'moderne-07', currency: 'eth', to: buyer });
+    assert.equal(old.status, 503);
+    assert.equal((await old.json()).error, 'UPDATING');
+    await env.DATA.put('config/nft-8453.json', JSON.stringify({ contracts: { moderne: { address: CONTRACT, code: '0x0ld', keep: true } } }));
+    assert.equal((await post('/api/nft/quote', { work: 'moderne-07', currency: 'eth', to: buyer })).status, 200, 'an older contract with a sale stays in use');
+    await env.DATA.put('config/nft-8453.json', JSON.stringify({ contracts: { moderne: { address: CONTRACT, code: CODE } } }));
     assert.equal((await post('/api/nft/quote', { work: 'moderne-07', currency: 'eth', to: 'nope' })).status, 400);
     assert.equal((await post('/api/nft/quote', { work: 'nichts-01', currency: 'eth', to: buyer })).status, 404);
     assert.equal((await req('/api/nft/quote', { method: 'POST', body: '{}', headers: { origin: 'https://evil.example' } })).status, 403);

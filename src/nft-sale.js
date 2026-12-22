@@ -10,7 +10,7 @@
 import { cached, createJSON, getJSON, putJSON, remember, update } from './store.js';
 import { CANVAS_MIN, SALE_KEY, defaultPrice, listPrice, saleConfig, tokenOf, workOf } from './nft-config.js';
 import { CHAINS, call, checksum, isAddress, keccak, rpc, saleDigest, signDigest, toHex } from './eth.js';
-import { chainOf, nftState } from './nft.js';
+import { chainOf, nftState, saleContract } from './nft.js';
 import { json, readJSON, log } from './util.js';
 import { loadCatalog, loadRates, loadWork, offers } from './catalog.js';
 
@@ -147,8 +147,10 @@ export async function quote(request, env) {
     step = 'state';
     if ((await soldSet(env)).has(id)) return json({ error: 'SOLD' }, 410);
     if (!env.NFT_SIGNER_KEY) return json({ error: 'NOT_DEPLOYED' }, 409);
-    const contract = (await nftState(env))?.contracts?.[tk.slug]?.address;
-    if (!contract) return json({ error: 'NOT_DEPLOYED' }, 409);
+    const st = await nftState(env);
+    const contract = saleContract(st, tk.slug);
+    // An older contract that is being replaced (new royalty, 22 Dec 2026) signs nothing more: its vouchers run out first.
+    if (!contract) return st?.contracts?.[tk.slug]?.address ? json({ error: 'UPDATING' }, 503, { 'retry-after': '600' }) : json({ error: 'NOT_DEPLOYED' }, 409);
     const chain = chainOf(env);
     step = 'supply';
     const supply = await rpc(chain, 'eth_call', [{ to: contract, data: call('totalSupply(uint256)', ['uint256'], [tk.n]) }, 'latest']);

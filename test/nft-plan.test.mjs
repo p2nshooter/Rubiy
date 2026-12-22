@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
-import { planStep, deployState } from '../src/nft.js';
+import { planStep, deployState, saleContract, status } from '../src/nft.js';
 import { CODE, creationData } from '../src/nft-code.js';
 import { GALLERY_BYTECODE } from '../src/nft-artifact.js';
 import { GALLERIES } from '../src/galleries.js';
@@ -64,12 +64,30 @@ test('the state the deploy job records is reported to admin and /api/status', as
   const env = make({ NFT_OWNER: OWNER });
   await putState(env, { contracts: {}, pending: {}, need: { eth: 0.00003 } });
   assert.deepEqual(await deployState(env), { chain: 8453, contracts: 0, left: 10, pending: 0, state: 'waiting-gas' });
-  await putState(env, { contracts: { 'alte-meister': { address: OWNER, block: 1 } }, pending: { impressionen: { tx: '0x1' } } });
+  await putState(env, { contracts: { 'alte-meister': { address: OWNER, block: 1, code: CODE } }, pending: { impressionen: { tx: '0x1' } } });
   assert.equal((await deployState(env)).state, 'deploying');
   assert.equal((await deployState(env)).left, 9);
-  await putState(env, { contracts: Object.fromEntries(GALLERIES.map((g) => [g.slug, { address: OWNER, block: 1 }])), pending: {} });
+  await putState(env, { contracts: Object.fromEntries(GALLERIES.map((g) => [g.slug, { address: OWNER, block: 1, code: CODE }])), pending: {} });
   assert.equal((await deployState(env)).state, 'ready');
   assert.equal((await planStep(env)).state, 'ready');
+});
+
+test('a new contract version (royalty 2.5 %) replaces older contracts that sold nothing; a sold one stays', async () => {
+  const env = make({ NFT_OWNER: OWNER });
+  const older = Object.fromEntries(GALLERIES.map((g) => [g.slug, { address: OWNER, block: 1, code: '0x0ld' }]));
+  older.moderne.keep = true; // a work was sold on it: kept for good
+  await putState(env, { contracts: older, pending: {} });
+  const d = await deployState(env);
+  assert.equal(d.state, 'renewing');
+  assert.equal(d.contracts, 1);
+  assert.equal(d.left, 9);
+  const st = JSON.parse(env.DATA.m.get('config/nft-8453.json'));
+  assert.equal(saleContract(st, 'abstraktion'), null, 'no voucher for an older contract');
+  assert.equal(saleContract(st, 'moderne'), OWNER);
+  assert.equal((await planStep(env)).state, 'planned');
+  assert.equal((await plan(env)).code, CODE, 'the job is told the new version');
+  const s = await status(env);
+  assert.equal(Object.values(s.contracts).filter(Boolean).length, 1);
 });
 
 test('the cron writes the plan before anything else and survives a failing order sync', async () => {

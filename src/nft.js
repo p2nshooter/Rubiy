@@ -1,5 +1,5 @@
 // Rubiy NFTs on Base: one ERC-1155 contract per gallery (contracts/src/RubiyGallery.sol), token id = the number of the
-// work in its gallery, every work exists once (1/1), 10 % royalty (ERC-2981) to the owner, fixed in the contract.
+// work in its gallery, every work exists once (1/1), 2.5 % royalty (ERC-2981) to the owner, fixed in the contract (owner, 22 Dec 2026: „Royalty ubah jadi 2,5% aja“).
 // Sold on its own by lazy mint (src/nft-sale.js), separately from the print; there is no free NFT (owner, 22 Dec 2026).
 //
 // Keys live only as secrets (nobody types them anywhere):
@@ -11,7 +11,7 @@
 import { getJSON, putJSON } from './store.js';
 import { workTitle, workStory } from './worktext.js';
 import { GALLERIES, gallery } from './galleries.js';
-import { CODE, creationData, fees, l1Fee } from './nft-code.js';
+import { CODE, creationData, fees, inUse, l1Fee } from './nft-code.js';
 import { addressOf, call, checksum, isAddress, rpc, CHAINS } from './eth.js';
 import { loadIndex, loadWork } from './catalog.js';
 
@@ -20,6 +20,9 @@ const site = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 const cdn = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 const KEY = (env) => `config/nft-${chainOf(env)}.json`;
 export const nftState = (env) => getJSON(env.DATA, KEY(env));
+// The contract that sells a gallery's works: only one in use (see inUse) – never an older one that is being replaced.
+export const saleContract = (st, slug) => (inUse(st?.contracts?.[slug]) ? st.contracts[slug].address : null);
+export { inUse };
 
 // The owner's wallet: what the owner saved on /admin (R2 config/nft-owner.json) – it can be changed there until the
 // first contract exists – otherwise the Worker secret NFT_OWNER.
@@ -60,7 +63,7 @@ export async function planStep(env) {
   const owner = await ownerOf(env);
   if (!owner) return { state: 'owner-missing' };
   const [st, have] = await Promise.all([nftState(env), getJSON(env.DATA, PLAN(env))]);
-  if (Object.keys(st?.contracts || {}).length >= GALLERIES.length) return { state: 'ready' };
+  if (GALLERIES.every((g) => inUse(st?.contracts?.[g.slug]))) return { state: 'ready' };
   // The signer address costs a key derivation (several ms of CPU): done once a day, or when the owner wallet changes.
   if (have?.code === CODE && have.owner === owner && Date.now() - Date.parse(have.at) < 86400_000) return { state: 'planned' };
   const plan = { chain: chainOf(env), code: CODE, owner, signer: addressOf(env.NFT_SIGNER_KEY), usdc: CHAINS[chainOf(env)].usdc, galleries: GALLERIES.map((g) => galleryArgs(env, g)), at: new Date().toISOString() };
@@ -77,7 +80,7 @@ export async function metadata(env, slug, file) {
     return {
       name: `Rubiy · ${g.name.de}`, symbol: g.symbol,
       description: `${g.line.de}\n\n${g.line.en}\n\nHalle ${g.hall} der Online-Galerie rubiy.de: jedes Werk ist ein einzelnes NFT (1/1), getrennt vom Druck verkauft. Hall ${g.hall} of the online gallery rubiy.de: every work is a single NFT (1/1), sold separately from the print.`,
-      image: `${site(env)}/nft/${slug}/cover.svg`, external_link: `${site(env)}/galerie/${slug}`, seller_fee_basis_points: 1000,
+      image: `${site(env)}/nft/${slug}/cover.svg`, external_link: `${site(env)}/galerie/${slug}`, seller_fee_basis_points: 250,
     };
   }
   const n = Number(String(file).replace(/\.json$/, ''));
@@ -126,9 +129,11 @@ export async function nftImage(env, slug, n) {
 // The state of the contracts without any address or balance (public /api/status).
 export async function deployState(env) {
   const st = await nftState(env);
-  const contracts = Object.keys(st?.contracts || {}).length, pending = Object.keys(st?.pending || {}).length;
+  const all = st?.contracts || {};
+  const contracts = GALLERIES.filter((g) => inUse(all[g.slug])).length, pending = Object.keys(st?.pending || {}).length;
+  const older = GALLERIES.filter((g) => all[g.slug]?.address && !inUse(all[g.slug])).length;
   const keys = Boolean(env.NFT_DEPLOYER_KEY && env.NFT_SIGNER_KEY), owner = Boolean(await ownerOf(env));
-  const state = contracts >= GALLERIES.length ? 'ready' : !keys ? 'keys-missing' : !owner ? 'owner-missing' : pending ? 'deploying' : st?.need ? 'waiting-gas' : 'starting';
+  const state = contracts >= GALLERIES.length ? 'ready' : !keys ? 'keys-missing' : !owner ? 'owner-missing' : pending ? 'deploying' : older ? 'renewing' : st?.need ? 'waiting-gas' : 'starting';
   return { chain: chainOf(env), contracts, left: Math.max(0, GALLERIES.length - contracts), pending, state };
 }
 
@@ -138,7 +143,7 @@ export async function status(env) {
   return {
     chain: CHAINS[chainOf(env)].name, owner: await ownerOf(env), keys: Boolean(env.NFT_DEPLOYER_KEY && env.NFT_SIGNER_KEY),
     gasWallet: st?.deployer || (env.NFT_DEPLOYER_KEY ? addressOf(env.NFT_DEPLOYER_KEY) : null), need: st?.need || null,
-    contracts: Object.fromEntries(GALLERIES.map((g) => [g.slug, st?.contracts?.[g.slug]?.address || null])),
+    contracts: Object.fromEntries(GALLERIES.map((g) => [g.slug, saleContract(st, g.slug)])),
     pending: Object.keys(st?.pending || {}), works: index?.works?.length || 0,
   };
 }

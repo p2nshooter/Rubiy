@@ -110,7 +110,7 @@ export function detailPage(env, lang, w, cfg, { sold = false, contract = '', cha
 <h2 class="display small">${esc(x.benefitsTitle)}</h2>${benefits(lang, price, cfg.canvasMin)}
 ${traits}
 <h2 class="display small">${esc(x.chainTitle)}</h2><table class="nft-chain">${row(x.chain, esc(chain.name))}${row(x.standard, 'ERC-1155')}${row(x.supply, '1 (1/1)')}${row(x.token, String(tok?.n ?? ''))}
-${row(x.contract, contract ? `<a href="${chain.explorer}/address/${esc(contract)}" target="_blank" rel="noopener"><code>${esc(contract.slice(0, 6))}…${esc(contract.slice(-4))}</code></a>` : '—')}${row(x.royalty, '10 %')}</table>
+${row(x.contract, contract ? `<a href="${chain.explorer}/address/${esc(contract)}" target="_blank" rel="noopener"><code>${esc(contract.slice(0, 6))}…${esc(contract.slice(-4))}</code></a>` : '—')}${row(x.royalty, ['de', 'fr', 'id', 'es', 'pt'].includes(lang) ? '2,5 %' : '2.5 %')}</table>
 ${story ? `<h2 class="display small">${esc(x.about)}</h2><p class="story">${esc(story)}</p>` : ''}</div></section>`;
   return page(env, lang, {
     path: `/nft/${w.id}`, title: `${title} – NFT 1/1 · Rubiy`, scripts: live && !sold ? `<script type="module" src="/nft.js?v=${VERSION}"></script>` : '', description: `${fill(x.workSale, { price: usd(lang, price) })} ${x.benefits[0]}`, body, active: 'nft', bodyClass: 'nft-page',

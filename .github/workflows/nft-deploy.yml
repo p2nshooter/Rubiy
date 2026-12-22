@@ -21,7 +21,7 @@ jobs:
   contracts:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60 # waits for the plan (≤ 20 min) and, on a new contract version, for old vouchers (≤ 21 min)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
