@@ -109,8 +109,10 @@ body.cp-bare { --text: #efe6d6; --muted: #a99c86; --line: rgba(200, 164, 93, .26
 .warn { color: var(--warnc); font-weight: 600; } .ok { color: var(--okc); font-weight: 600; } .okay { color: var(--okc); } .bad { color: var(--warnc); }
 .admin-msg { padding: 12px 16px; border-radius: 8px; background: #e9f6ee; border: 1px solid #bde2cb; color: #155f36; margin: 0 0 18px; font-weight: 500; }
 .admin-msg.warn { background: #fdf0e7; border-color: #f0cbb0; color: #8a3b10; }
-.kv { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 8px 16px; margin: 0 0 10px; }
+.kv { display: grid; grid-template-columns: fit-content(42%) minmax(0, 1fr); gap: 8px 16px; margin: 0 0 10px; }
 .kv dt { color: var(--muted); font-size: .88rem; } .kv dd { margin: 0; min-width: 0; }
+/* Phones: each label above its value, so long values (wallet addresses) use the full width (owner, 22 Dec 2026). */
+@media (max-width: 640px) { .kv { grid-template-columns: minmax(0, 1fr); gap: 2px 0; } .kv dt:not(:first-child) { margin-top: 10px; } .kv dd code { display: inline-block; max-width: 100%; font-size: .78rem; text-wrap: balance; } }
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; min-width: 0; }
 .field > span { font-size: .82rem; font-weight: 600; color: #384052; }
 .field input, .field select, .field textarea, .admin-filter input, .admin-filter select { font: inherit; padding: 10px 12px; border: 1px solid #cdd3de; border-radius: 8px; background: #fff; color: var(--text); width: 100%; min-width: 0; }
