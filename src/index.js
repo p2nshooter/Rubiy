@@ -133,13 +133,13 @@ async function routePage(request, env, url, lang, rest) {
   if (rest === '/ueber') return pageRes(env, C.aboutPage(env, lang, await loadIndex(env)));
   if (rest === '/nft') {
     const [index, cfg, sold, st] = await Promise.all([loadIndex(env), saleConfig(env), S.soldSet(env), N.nftState(env)]);
-    return pageRes(env, NP.listPage(env, lang, index, cfg, url, { sold, live: Boolean(env.NFT_SIGNER_KEY && Object.keys(st?.contracts || {}).length) }));
+    return pageRes(env, NP.listPage(env, lang, index, cfg, url, { sold, live: Boolean(env.NFT_SIGNER_KEY && Object.keys(st?.contracts || {}).some((s) => N.saleContract(st, s))) }));
   }
   m = rest.match(/^\/nft\/([a-z-]+-\d{2,3})$/);
   if (m) {
     const [work, cfg, st, sold] = await Promise.all([loadWork(env, m[1]), saleConfig(env), N.nftState(env), S.soldSet(env)]);
     if (!work) return notFound();
-    const contract = st?.contracts?.[work.gallery]?.address || '';
+    const contract = N.saleContract(st, work.gallery) || '';
     return pageRes(env, NP.detailPage(env, lang, work, cfg, { contract, chainId: N.chainOf(env), sold: sold.has(work.id), live: Boolean(contract && env.NFT_SIGNER_KEY) }));
   }
   if (rest === '/versand') return pageRes(env, C.versandPage(env, lang, await loadCatalog(env)));

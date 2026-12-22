@@ -7,7 +7,7 @@
 // the file the Worker reads. The repository is public: the log names galleries and counts only, never a wallet, a
 // contract address, a transaction hash or an amount.
 import { r2GetJSON, r2PutJSON, ready } from '../studio/cf.mjs';
-import { CODE, creationData, fees, l1Fee } from '../src/nft-code.js';
+import { CODE, creationData, fees, inUse, l1Fee } from '../src/nft-code.js';
 import { addressOf, bytes, call, checksum, createAddress, isAddress, keccak, rpc, signTx, toHex, CHAINS } from '../src/eth.js';
 
 const BUCKET = process.env.R2_DATA_BUCKET || 'rubiy-data';
@@ -33,7 +33,7 @@ async function read(method, params) {
   throw last;
 }
 const hasCode = async (address) => { const c = await read('eth_getCode', [address, 'latest']).catch(() => '0x'); return Boolean(c && c !== '0x'); };
-const left = () => plan.galleries.filter((g) => !st.contracts[g.slug]).length;
+const left = () => plan.galleries.filter((g) => !inUse(st.contracts[g.slug])).length;
 const done = () => `${plan.galleries.length - left()}/${plan.galleries.length}`;
 async function save() {
   st.updated = new Date().toISOString();
@@ -103,6 +103,43 @@ async function receipt(tx, seconds) {
   return null;
 }
 
+// A new contract version (owner, 22 Dec 2026: „Royalty ubah jadi 2,5% aja“ – the royalty is fixed in the contract)
+// replaces a gallery's older contract only while no work of that gallery has been sold on it; a sold token can never
+// move, so such a contract is kept for good. The Worker of the new version signs no voucher for an older contract and
+// writes this plan; a voucher runs 20 minutes, so an older contract is retired only 21 minutes after the plan. Retired
+// contracts stay listed in the state file (`retired`), the new one is created by the loop below.
+const VOUCHER_MS = 21 * 60_000;
+async function renew() {
+  const old = plan.galleries.filter((g) => st.contracts[g.slug] && !inUse(st.contracts[g.slug]));
+  if (!old.length) return;
+  const wait = Date.parse(plan.at) + VOUCHER_MS - Date.now();
+  if (wait > 0) {
+    say(`${old.length} older contract(s) are replaced once their last vouchers have run out (about ${Math.ceil(wait / 60_000)} min) …`);
+    await sleep(wait);
+  }
+  const index = await r2GetJSON(BUCKET, 'index.json');
+  if (!Array.isArray(index?.works)) throw new Error('The list of works cannot be read – no older contract is replaced.');
+  for (const g of old) {
+    const c = st.contracts[g.slug];
+    const ids = index.works.map((w) => String(w?.id || '').match(/^([a-z-]+)-(\d{2,3})$/)).filter((m) => m && m[1] === g.slug).map((m) => Number(m[2]));
+    let sold = false;
+    for (const n of ids) {
+      const r = await read('eth_call', [{ to: c.address, data: call('totalSupply(uint256)', ['uint256'], [n]) }, 'latest']);
+      if (!/^0x[0-9a-f]*$/i.test(r || '')) throw new Error(`${g.slug}: the older contract gave no clear answer – it is not replaced.`);
+      if (r !== '0x' && BigInt(r) > 0n) { sold = true; break; }
+    }
+    if (sold) {
+      st.contracts[g.slug] = { ...c, keep: true };
+      say(`${g.slug}: a work is already sold on its contract – that contract stays.`);
+      continue;
+    }
+    st.retired = { ...(st.retired || {}), [g.slug]: [...(st.retired?.[g.slug] || []), { ...c, retired: new Date().toISOString() }] };
+    delete st.contracts[g.slug];
+    say(`${g.slug}: older contract retired (${ids.length} works checked, none sold).`);
+  }
+  await save();
+}
+
 async function main() {
   if (!ready()) return say('The Cloudflare secrets are missing – nothing to do.');
   key = String(process.env.NFT_DEPLOYER_KEY || '').trim();
@@ -130,6 +167,7 @@ async function main() {
 
   for (const [slug, p] of Object.entries(st.pending)) await settle(slug, p);
   if (Object.keys(st.pending).length) { await save(); return say(`${Object.keys(st.pending).length} contract(s) still on the way – checked again next run.`); }
+  await renew();
 
   let spent = 0n;
   for (const g of plan.galleries.filter((x) => !st.contracts[x.slug])) {
