@@ -77,7 +77,8 @@ export async function estimate(env) {
 // contract – is never recorded as a sale contract.
 const CODE = toHex(keccak(bytes(GALLERY_BYTECODE))).slice(0, 18);
 
-export async function deployStep(env, max = 3) {
+// All ten in one run when the gas wallet can pay for them (owner, 22 Dec 2026: „Langsung bikin aja smart contract“).
+export async function deployStep(env, max = GALLERIES.length) {
   const chain = chainOf(env);
   if (!env.NFT_DEPLOYER_KEY || !env.NFT_SIGNER_KEY) return { state: 'keys-missing' };
   const owner = await ownerOf(env);
@@ -171,6 +172,15 @@ export async function nftImage(env, slug, n) {
     if (o) return new Response(o.body, { headers: { 'content-type': 'image/webp', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff' } });
   }
   return new Response(null, { status: 302, headers: { location: `${cdn(env)}/w/${id}.webp`, 'cache-control': 'public, max-age=300' } });
+}
+
+// The state of the contracts without any address or balance (public /api/status).
+export async function deployState(env) {
+  const st = await nftState(env);
+  const contracts = Object.keys(st?.contracts || {}).length, pending = Object.keys(st?.pending || {}).length;
+  const keys = Boolean(env.NFT_DEPLOYER_KEY && env.NFT_SIGNER_KEY), owner = Boolean(await ownerOf(env));
+  const state = contracts >= GALLERIES.length ? 'ready' : !keys ? 'keys-missing' : !owner ? 'owner-missing' : pending ? 'deploying' : st?.need ? 'waiting-gas' : 'starting';
+  return { chain: chainOf(env), contracts, pending, state };
 }
 
 export async function status(env) {

@@ -189,11 +189,11 @@ async function routeApi(request, env, url, path) {
   if (m && method === 'GET') return O.master(env, m[1], url);
   if (path === '/api/pay-config' && method === 'GET') return json({ clientId: paypalReady(env) ? env.PAYPAL_CLIENT_ID : '', currency: 'EUR' }, 200, { 'cache-control': 'public, max-age=300' });
   if (path === '/api/status' && method === 'GET') {
-    const [index, catalog, rates, st] = await Promise.all([loadIndex(env), loadCatalog(env), loadRates(env), N.nftState(env)]);
+    const [index, catalog, rates, nft] = await Promise.all([loadIndex(env), loadCatalog(env), loadRates(env), N.deployState(env)]);
     return json({
       ok: true, works: index?.works?.length || 0, catalog: catalog?.built || null, rates: rates?.date || null,
       payments: paypalReady(env) ? env.PAYPAL_MODE || 'live' : false, fulfilment: Boolean(env.PRINTIFY_API_KEY),
-      nft: { chain: N.chainOf(env), contracts: Object.keys(st?.contracts || {}).length },
+      nft,
     });
   }
   return json({ error: 'NOT_FOUND' }, 404);
