@@ -93,6 +93,24 @@ test('a form post with Origin: null from the same site (Sec-Fetch-Site) is accep
   assert.equal((await post({ origin: 'https://evil.example' })).status, 403);
 });
 
+test('a password manager that also fills the folded emergency-key field does not block the password sign-in', async () => {
+  const page = await (await req('/admin')).text();
+  assert.match(page, /name="key" type="password" autocomplete="new-password"/, 'browsers are told not to put the saved password there');
+  assert.doesNotMatch(page, /name="(email|password)"[^>]*required/, 'the key alone can be sent');
+  let r = await form('/admin/login', { email: 'owner@example.com', password: 'correct horse', key: 'correct horse' });
+  assert.equal(r.status, 200);
+  assert.match(await r.text(), /name="t" value="/, 'on to the code step');
+  r = await form('/admin/login', { email: 'owner@example.com', password: 'wrong', key: 'wrong' });
+  assert.equal(r.status, 401);
+  assert.match(await r.text(), /E-Mail oder Passwort falsch/);
+  r = await form('/admin/login', { key: 'not the key' });
+  assert.equal(r.status, 401);
+  assert.match(await r.text(), /Anmeldung fehlgeschlagen/);
+  const k = await (await env.DATA.get('private/admin-key.txt')).text();
+  r = await form('/admin/login', { email: 'owner@example.com', password: 'wrong', key: k });
+  assert.equal(r.status, 303, 'the right key still opens the admin');
+});
+
 test('customer portal: sign in with order number + e-mail, see orders, file one complaint', async () => {
   const id = 'RB-261221-ABC234';
   const order = { id, lang: 'de', country: 'DE', status: 'in_production', created: new Date().toISOString(), total: 89.9, items: [{ work: 'alte-meister-01', name: 'Werk – Leinwand', detail: '40 × 50 cm', qty: 1, unit: 89.9, image: 'https://cdn.rubiy.de/t/x.webp' }], history: [{ at: new Date().toISOString(), status: 'paid' }], payer: { email: 'kunde@example.com', name: 'Kunde' }, paypal: { fee: '3.31' }, printify: { cost: { items: 3000, shipping: 700, tax: 0 } } };

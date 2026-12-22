@@ -76,11 +76,11 @@ function loginPage(env, lang, msg = '') {
   const t = textOf(lang);
   const pw = A.passwordReady(env);
   return bare(lang, t.signIn, `<form method="post" action="/admin/login" class="admin-card narrow"><h1>${esc(t.signIn)}</h1>
-${pw ? `<label class="field"><span>${esc(t.email)}</span><input name="email" type="email" required autocomplete="username"></label>
-<label class="field pw"><span>${esc(t.password)}</span><span class="pw-row"><input name="password" type="password" required autocomplete="current-password">${eye(t)}</span></label>` : `<p class="small muted">${esc(t.pwMissing)}</p>`}
+${pw ? `<label class="field"><span>${esc(t.email)}</span><input name="email" type="email" autocomplete="username"></label>
+<label class="field pw"><span>${esc(t.password)}</span><span class="pw-row"><input name="password" type="password" autocomplete="current-password">${eye(t)}</span></label>` : `<p class="small muted">${esc(t.pwMissing)}</p>`}
 <details ${pw ? '' : 'open'}><summary class="small">${esc(t.withKey)}</summary>
 <p class="small muted">${esc(t.keyWhere)} R2 → <b>rubiy-data</b> → <code>${KEY_FILE}</code>.</p>
-<label class="field pw"><span>${esc(t.key)}</span><span class="pw-row"><input name="key" type="password" autocomplete="off">${eye(t)}</span></label></details>
+<label class="field pw"><span>${esc(t.key)}</span><span class="pw-row"><input name="key" type="password" autocomplete="new-password" data-lpignore="true" data-1p-ignore>${eye(t)}</span></label></details>
 <button class="btn gold">${esc(t.next)}</button>${msg ? `<p class="warn">${esc(msg)}</p>` : ''}</form>`);
 }
 
@@ -288,16 +288,20 @@ export async function admin(request, env, path) {
     if (await A.locked(env, request)) return html(loginPage(env, lang, t.locked), 429, H);
     const form = await request.formData();
     const key = String(form.get('key') || '').trim();
-    if (key) {
-      if (!same(key, await adminKey(env))) {
-        await A.failed(env, request);
-        await log(env, 'admin-login-failed', { via: 'key' });
-        return html(loginPage(env, lang, t.failed), 401, H);
-      }
+    const password = String(form.get('password') || '');
+    // A phone's password manager may also fill the folded emergency-key field (it is a password field too, 22 Dec 2026:
+    // the owner saw „Gagal masuk.“): a key that matches opens the admin, otherwise e-mail and password decide.
+    if (key && same(key, await adminKey(env))) {
       await A.cleared(env, request);
       return startSession(env);
     }
-    if (!(await A.checkPassword(env, form.get('email'), form.get('password')))) {
+    if (!password) {
+      if (!key) return html(loginPage(env, lang, t.wrongPw), 401, H);
+      await A.failed(env, request);
+      await log(env, 'admin-login-failed', { via: 'key' });
+      return html(loginPage(env, lang, t.failed), 401, H);
+    }
+    if (!(await A.checkPassword(env, form.get('email'), password))) {
       await A.failed(env, request);
       await log(env, 'admin-login-failed', { via: 'password' });
       return html(loginPage(env, lang, t.wrongPw), 401, H);
