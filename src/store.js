@@ -35,6 +35,8 @@ export async function update(bucket, key, fn, tries = 5) {
 
 // Small per-isolate cache for documents that change rarely (index, catalog, rates).
 const memo = new Map();
+// After this isolate wrote a cached document, its readers see the new version at once.
+export const remember = (key, v) => memo.set(key, { t: Date.now(), v });
 export async function cached(bucket, key, ttlMs = 60_000) {
   const hit = memo.get(key);
   if (hit && Date.now() - hit.t < ttlMs) return hit.v;

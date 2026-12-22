@@ -10,6 +10,7 @@ import * as C from './content.js';
 import * as O from './orders.js';
 import * as N from './nft.js';
 import * as NP from './nft-pages.js';
+import * as S from './nft-sale.js';
 import { saleConfig } from './nft-config.js';
 import { admin, webhooks, webhooksMissing } from './admin.js';
 import { refreshRates } from './rates.js';
@@ -83,8 +84,8 @@ function countryOf(request, url) {
 async function routePage(request, env, url, lang, rest) {
   const notFound = () => privateRes(env, P.notFound(env, lang), 404);
   if (rest === '/') {
-    const [index, cfg] = await Promise.all([loadIndex(env), saleConfig(env)]);
-    return pageRes(env, P.home(env, lang, index, { stock: NP.stockBlock(lang, index?.works || [], new Set(), { halls: false }), nft: NP.homeSection(env, lang, index, cfg) }));
+    const [index, cfg, sold] = await Promise.all([loadIndex(env), saleConfig(env), S.soldSet(env)]);
+    return pageRes(env, P.home(env, lang, index, { stock: NP.stockBlock(lang, index?.works || [], sold, { halls: false }), nft: NP.homeSection(env, lang, index, cfg, sold) }));
   }
   if (rest === '/werke') return pageRes(env, P.worksPage(env, lang, await loadIndex(env)));
   let m = rest.match(/^\/galerie\/([a-z-]+)$/);
@@ -105,7 +106,7 @@ async function routePage(request, env, url, lang, rest) {
     // The page script needs every product that suits the work (with its Printify blueprint) and takes the prices of the
     // visitor's country from /p/<country>.json – the same formula as checkout, so a country change needs no reload.
     const ctx = {
-      nftNote: NP.workNote(lang, work, await saleConfig(env)),
+      nftNote: NP.workNote(lang, work, await saleConfig(env), (await S.soldSet(env)).has(work.id)),
       country, offers: priced, boot: rates ? staticOffers(work, catalog, lang) : [], paypal: paypalReady(env), catalogReady: Boolean(catalog && rates),
       lowPrice: all.length ? Math.min(...all) : null, highPrice: all.length ? Math.max(...all) : null,
     };
@@ -131,14 +132,15 @@ async function routePage(request, env, url, lang, rest) {
   if (rest === '/zertifikat') return pageRes(env, C.certificatePage(env, lang, await C.loadImpressum(env)));
   if (rest === '/ueber') return pageRes(env, C.aboutPage(env, lang, await loadIndex(env)));
   if (rest === '/nft') {
-    const [index, cfg] = await Promise.all([loadIndex(env), saleConfig(env)]);
-    return pageRes(env, NP.listPage(env, lang, index, cfg, url));
+    const [index, cfg, sold, st] = await Promise.all([loadIndex(env), saleConfig(env), S.soldSet(env), N.nftState(env)]);
+    return pageRes(env, NP.listPage(env, lang, index, cfg, url, { sold, live: Boolean(env.NFT_SIGNER_KEY && Object.keys(st?.contracts || {}).length) }));
   }
   m = rest.match(/^\/nft\/([a-z-]+-\d{2,3})$/);
   if (m) {
-    const [work, cfg, st] = await Promise.all([loadWork(env, m[1]), saleConfig(env), N.nftState(env)]);
+    const [work, cfg, st, sold] = await Promise.all([loadWork(env, m[1]), saleConfig(env), N.nftState(env), S.soldSet(env)]);
     if (!work) return notFound();
-    return pageRes(env, NP.detailPage(env, lang, work, cfg, { contract: st?.contracts?.[work.gallery]?.address || '', chainId: N.chainOf(env) }));
+    const contract = st?.contracts?.[work.gallery]?.address || '';
+    return pageRes(env, NP.detailPage(env, lang, work, cfg, { contract, chainId: N.chainOf(env), sold: sold.has(work.id), live: Boolean(contract && env.NFT_SIGNER_KEY) }));
   }
   if (rest === '/versand') return pageRes(env, C.versandPage(env, lang, await loadCatalog(env)));
   if (rest === '/impressum') return pageRes(env, C.impressumPage(env, lang, await C.loadImpressum(env)));
@@ -173,6 +175,8 @@ async function routeApi(request, env, url, path) {
       if (path === '/api/widerruf') return await O.withdraw(request, env, await C.loadImpressum(env));
       if (path === '/api/track') return await O.track(request, env);
       if (path === '/api/chat') return await chat(request, env);
+      if (path === '/api/nft/quote') return await S.quote(request, env);
+      if (path === '/api/nft/confirm') return await S.confirm(request, env);
       if (path === '/api/konto/login') return await M.login(request, env);
       if (path === '/api/konto/logout') return M.logout();
       if (path === '/api/konto/warenkorb') return await M.cart(request, env);
@@ -185,11 +189,11 @@ async function routeApi(request, env, url, path) {
   if (m && method === 'GET') return O.master(env, m[1], url);
   if (path === '/api/pay-config' && method === 'GET') return json({ clientId: paypalReady(env) ? env.PAYPAL_CLIENT_ID : '', currency: 'EUR' }, 200, { 'cache-control': 'public, max-age=300' });
   if (path === '/api/status' && method === 'GET') {
-    const [index, catalog, rates, st] = await Promise.all([loadIndex(env), loadCatalog(env), loadRates(env), N.nftState(env)]);
+    const [index, catalog, rates, nft] = await Promise.all([loadIndex(env), loadCatalog(env), loadRates(env), N.deployState(env)]);
     return json({
       ok: true, works: index?.works?.length || 0, catalog: catalog?.built || null, rates: rates?.date || null,
       payments: paypalReady(env) ? env.PAYPAL_MODE || 'live' : false, fulfilment: Boolean(env.PRINTIFY_API_KEY),
-      nft: { chain: N.chainOf(env), contracts: Object.keys(st?.contracts || {}).length },
+      nft,
     });
   }
   return json({ error: 'NOT_FOUND' }, 404);
@@ -309,8 +313,10 @@ async function cron(event, env) {
   // until both webhooks are registered, try again every hour (first quarter of each hour)
   if (slot % 4 === 0 && env.REGISTER_WEBHOOKS === '1' && (await webhooksMissing(env))) await webhooks(env).catch((e) => console.log(`webhooks: ${e.message}`));
   await O.sync(env);
-  // The NFT contracts are not deployed from here until the 1/1 sale contract replaces the old edition contract
-  // (owner, 22 Dec 2026: no free NFT any more).
+  // NFTs (owner, 22 Dec 2026: 1/1 lazy mint on Base, gas paid by the buyer): the ten sale contracts are created as soon as
+  // the owner wallet is saved and the gas wallet holds enough ETH; then who bought which work is read from the chain.
+  await N.deployStep(env).catch((e) => console.log(`nft deploy: ${e.message}`));
+  await S.syncOwners(env).catch((e) => console.log(`nft owners: ${e.message}`));
   return 'ok';
 }
 

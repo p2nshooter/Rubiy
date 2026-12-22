@@ -8,7 +8,7 @@ import { esc } from './util.js';
 import { T } from './i18n.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { CHAINS } from './eth.js';
-import { page, img, pre, cdnOf, siteOf, workTitle, workStory } from './pages.js';
+import { page, img, pre, cdnOf, siteOf, workTitle, workStory, VERSION } from './pages.js';
 import { nt, fill } from './nft-text.js';
 import { listPrice, traitsOf, tokenOf, usd, num } from './nft-config.js';
 
@@ -93,11 +93,19 @@ export function detailPage(env, lang, w, cfg, { sold = false, contract = '', cha
   const buy = sold
     ? `<p class="nft-sold">◆ ${esc(x.workSold)}</p>`
     : `<p class="nft-soon">◆ ${esc(x.soon)}</p><p class="nft-pay"><button class="btn gold" type="button" disabled>${esc(x.payEth)}</button><button class="btn ghost" type="button" disabled>${esc(x.payUsdc)}</button></p><p class="muted small">${esc(x.payNote)}</p>`;
+  // Live: the visitor's wallet buys here (public/nft.js). Without a wallet in this browser: links that open this page in
+  // the browser of a wallet app.
+  const here = `${siteOf(env)}${p}/nft/${w.id}`;
+  const shop = `<form class="nft-buy-form" data-nft-buy data-work="${esc(w.id)}" data-chain="0x${Number(chainId).toString(16)}" data-chain-name="${esc(chain.name)}" data-rpc="${esc(chain.rpc[0])}" data-explorer="${esc(chain.explorer)}" data-opensea="${esc(chain.opensea || '')}" data-t="${esc(JSON.stringify({ ...x.st, consentNeed: x.consentNeed, mine: x.myNfts }))}" data-konto="${p}/konto">
+<label class="nft-consent"><input type="checkbox" name="consent"> <span>${esc(x.consent)}</span></label>
+<p class="nft-pay"><button class="btn gold" type="submit" name="pay" value="eth">${esc(x.payEth)}</button><button class="btn ghost" type="submit" name="pay" value="usdc">${esc(x.payUsdc)}</button></p>
+<p class="muted small">${esc(x.payNote)}</p><p class="nft-status" role="status" aria-live="polite" hidden></p>
+<div class="nft-nowallet" hidden><p>${esc(x.noWallet)}</p><p class="nft-pay"><a class="btn ghost" href="https://metamask.app.link/dapp/${esc(here.replace(/^https?:\/\//, ''))}">${esc(x.openMM)}</a><a class="btn ghost" href="https://go.cb-w.com/dapp?cb_url=${encodeURIComponent(here)}">${esc(x.openCB)}</a></p></div></form>`;
   const body = `<nav class="crumbs"><a href="${p}/nft">← ${esc(x.viewAll)}</a> · <a href="${p}/galerie/${w.gallery}">${esc(t.hall)} ${g?.hall || ''} · ${esc(g?.name[lang] || '')}</a></nav>
 <section class="nft-detail" style="--hall:${g?.color || '#c8a45d'}"><div class="nft-art"><a class="frame gilded" href="${p}/werk/${w.id}">${img(env, w, 'w', '', true, lang)}</a></div>
 <div class="nft-info"><p class="kicker">NFT 1/1 · ${esc(chain.name)}</p><h1 class="display">${esc(title)}</h1>
 <p class="nft-price big">${usd(lang, price)}</p>${!sold && price >= cfg.canvasMin ? `<p class="nft-tag gift inline">${esc(x.badge)}</p>` : ''}
-<div class="nft-buy"><h2 class="eyebrow">${esc(x.buyTitle)}</h2>${live && !sold ? '' : buy}</div>
+<div class="nft-buy"><h2 class="eyebrow">${esc(x.buyTitle)}</h2>${live && !sold ? shop : buy}</div>
 <p><a class="btn ghost" href="${p}/werk/${w.id}">${esc(x.printLink)} →</a></p>
 <h2 class="display small">${esc(x.benefitsTitle)}</h2>${benefits(lang, price, cfg.canvasMin)}
 ${traits}
@@ -105,7 +113,7 @@ ${traits}
 ${row(x.contract, contract ? `<a href="${chain.explorer}/address/${esc(contract)}" target="_blank" rel="noopener"><code>${esc(contract.slice(0, 6))}…${esc(contract.slice(-4))}</code></a>` : '—')}${row(x.royalty, '10 %')}</table>
 ${story ? `<h2 class="display small">${esc(x.about)}</h2><p class="story">${esc(story)}</p>` : ''}</div></section>`;
   return page(env, lang, {
-    path: `/nft/${w.id}`, title: `${title} – NFT 1/1 · Rubiy`, description: `${fill(x.workSale, { price: usd(lang, price) })} ${x.benefits[0]}`, body, active: 'nft', bodyClass: 'nft-page',
+    path: `/nft/${w.id}`, title: `${title} – NFT 1/1 · Rubiy`, scripts: live && !sold ? `<script type="module" src="/nft.js?v=${VERSION}"></script>` : '', description: `${fill(x.workSale, { price: usd(lang, price) })} ${x.benefits[0]}`, body, active: 'nft', bodyClass: 'nft-page',
     image: `${cdnOf(env)}/og/${w.id}.jpg`,
     jsonld: {
       '@context': 'https://schema.org', '@type': 'Product', name: `${title} – NFT 1/1`, sku: `nft-${w.id}`, image: `${cdnOf(env)}/og/${w.id}.jpg`, brand: { '@type': 'Brand', name: 'Rubiy' },

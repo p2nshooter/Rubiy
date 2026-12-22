@@ -1,5 +1,5 @@
-// Minimal Ethereum toolkit for the Worker: keccak, ABI encoding, EIP-712 claim vouchers, EIP-1559 transactions and
-// JSON-RPC on Base. secp256k1 signing via @noble/curves (audited, pure JS).
+// Minimal Ethereum toolkit for the Worker: keccak, ABI encoding, EIP-712 sale vouchers, wallet signatures
+// (personal_sign), EIP-1559 transactions and JSON-RPC on Base. secp256k1 signing via @noble/curves (audited, pure JS).
 import { secp256k1 } from '@noble/curves/secp256k1';
 import { keccak_256 } from '@noble/hashes/sha3';
 
@@ -67,14 +67,34 @@ export function addressOf(privHex) {
   return checksum(toHex(keccak(pub.slice(1)).slice(12)));
 }
 
-// ---------- EIP-712 claim voucher (must match contracts/src/RubiyGallery.sol) ----------
+// ---------- EIP-712 sale voucher (must match contracts/src/RubiyGallery.sol) ----------
+// Lazy mint (RubiyGallery.buy): the buyer pays `price` of `currency` (0 = ETH, else USDC) and receives `id`.
 const DOMAIN_TYPE = keccak('EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)');
-const CLAIM_TYPE = keccak('Claim(address to,uint256 id,bytes32 order,uint256 deadline)');
+const SALE_TYPE = keccak('Sale(address to,uint256 id,address currency,uint256 price,uint256 deadline)');
+const pad = (a) => concat(new Uint8Array(12), bytes(a));
 
-export function claimDigest({ chainId, contract, to, id, order, deadline }) {
-  const domain = keccak(concat(DOMAIN_TYPE, keccak('Rubiy Gallery'), keccak('1'), word(chainId), concat(new Uint8Array(12), bytes(contract))));
-  const struct = keccak(concat(CLAIM_TYPE, concat(new Uint8Array(12), bytes(to)), word(id), bytes(order), word(deadline)));
+export function saleDigest({ chainId, contract, to, id, currency, price, deadline }) {
+  const domain = keccak(concat(DOMAIN_TYPE, keccak('Rubiy Gallery'), keccak('1'), word(chainId), pad(contract)));
+  const struct = keccak(concat(SALE_TYPE, pad(to), word(id), pad(currency), word(price), word(deadline)));
   return keccak(concat(new Uint8Array([0x19, 0x01]), domain, struct));
+}
+
+// personal_sign (EIP-191): the hash a wallet signs for a text message, and the address that signed it.
+export function personalHash(message) {
+  const m = te.encode(message);
+  return keccak(concat(te.encode(`\x19Ethereum Signed Message:\n${m.length}`), m));
+}
+export function recoverAddress(hash, sigHex) {
+  try {
+    const s = bytes(sigHex);
+    if (s.length !== 65) return null;
+    const v = s[64] >= 27 ? s[64] - 27 : s[64];
+    if (v > 1) return null;
+    const pub = secp256k1.Signature.fromCompact(s.slice(0, 64)).addRecoveryBit(v).recoverPublicKey(hash).toRawBytes(false);
+    return checksum(toHex(keccak(pub.slice(1)).slice(12)));
+  } catch {
+    return null;
+  }
 }
 
 export function signDigest(digest, privHex) {
@@ -118,8 +138,9 @@ export function createAddress(sender, nonce) {
 
 // ---------- JSON-RPC ----------
 export const CHAINS = {
-  8453: { name: 'Base', rpc: ['https://mainnet.base.org', 'https://base-rpc.publicnode.com', 'https://base.llamarpc.com'], explorer: 'https://basescan.org' },
-  84532: { name: 'Base Sepolia', rpc: ['https://sepolia.base.org', 'https://base-sepolia-rpc.publicnode.com'], explorer: 'https://sepolia.basescan.org' },
+  // usdc: Circle's USDC; feed: Chainlink ETH / USD (8 decimals). Both read on-chain before use (22 Dec 2026).
+  8453: { name: 'Base', rpc: ['https://mainnet.base.org', 'https://base-rpc.publicnode.com', 'https://base.llamarpc.com'], explorer: 'https://basescan.org', usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', feed: '0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70', opensea: 'https://opensea.io/assets/base' },
+  84532: { name: 'Base Sepolia', rpc: ['https://sepolia.base.org', 'https://base-sepolia-rpc.publicnode.com'], explorer: 'https://sepolia.basescan.org', usdc: '0x036CbD53842c5426634e7929541eC2318f3dCF7e', feed: '0x4aDC67696bA383F43DD60A9e78F2C97Fbbfc7cb1', opensea: 'https://testnets.opensea.io/assets/base_sepolia' },
 };
 
 export async function rpc(chainId, method, params = []) {
