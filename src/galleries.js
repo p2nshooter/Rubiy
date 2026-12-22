@@ -7,7 +7,7 @@
 import { EXTRA } from './langs.js';
 import { LOC } from './locales/index.js';
 
-export const SIZES = { P: [960, 1280], L: [1280, 960], S: [1024, 1024] };
+export const SIZES = { P: [768, 1024], L: [1024, 768], S: [1024, 1024] }; // four 512² tiles each (Workers AI bills per tile)
 
 export const GALLERIES = [
   {

@@ -62,12 +62,15 @@ export async function aiImage(model, prompt, width, height, seed) {
   return Buffer.from(j.result.image, 'base64');
 }
 
+// A chat model's answer and the token counts Workers AI bills ({ prompt_tokens, completion_tokens }, or null). Older
+// models answer in result.response, newer ones (Gemma 4, GLM, …) in the OpenAI shape result.choices[0].message.content.
 export async function aiText(model, messages, opts = {}) {
   const r = await call(`/accounts/${ACC}/ai/run/${model}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages, max_tokens: 2200, temperature: 0.8, ...opts }), timeout: 180_000 }, 2);
   const j = await r?.json?.().catch(() => ({}));
-  const out = j?.result?.response;
-  if (out === undefined || out === null) throw Object.assign(new Error(`text: ${JSON.stringify(j?.errors ?? j ?? {}).slice(0, 240)}`), { status: r?.status });
-  return typeof out === 'string' ? out : JSON.stringify(out);
+  const res = j?.result;
+  const out = res?.response ?? res?.choices?.[0]?.message?.content;
+  if (out === undefined || out === null || out === '') throw Object.assign(new Error(`text: ${JSON.stringify(j?.errors ?? j ?? {}).slice(0, 240)}`), { status: r?.status });
+  return { text: typeof out === 'string' ? out : JSON.stringify(out), usage: res?.usage || null };
 }
 
 // The account's REAL Workers AI usage today (UTC), in neurons. Never an estimate (owner's rule).
@@ -77,4 +80,21 @@ export async function neuronsToday() {
   const j = await r?.json?.().catch(() => ({}));
   if (!j?.data) throw new Error(`usage query failed: ${JSON.stringify(j?.errors ?? {}).slice(0, 200)}`);
   return (j.data.viewer.accounts[0]?.aiInferenceAdaptiveGroups ?? []).reduce((n, x) => n + Number(x.sum?.totalNeurons ?? 0), 0);
+}
+
+// Bytes stored in R2 on the whole account (every bucket: the free 10 GB are per account), from the newest storage
+// reading of each bucket in the last two days (GraphQL r2StorageAdaptiveGroups).
+export async function storageBytes() {
+  const q = 'query($a:String!,$s:Time!){viewer{accounts(filter:{accountTag:$a}){r2StorageAdaptiveGroups(limit:10000,filter:{datetime_geq:$s},orderBy:[datetime_DESC]){max{payloadSize metadataSize} dimensions{bucketName datetime}}}}}';
+  const r = await call('/graphql', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: q, variables: { a: ACC, s: new Date(Date.now() - 2 * 86400_000).toISOString() } }) });
+  const j = await r?.json?.().catch(() => ({}));
+  if (!j?.data) throw new Error(`storage query failed: ${JSON.stringify(j?.errors ?? {}).slice(0, 200)}`);
+  const seen = new Set();
+  let bytes = 0;
+  for (const g of j.data.viewer.accounts[0]?.r2StorageAdaptiveGroups ?? []) {
+    if (seen.has(g.dimensions.bucketName)) continue; // rows come newest first: the first row of a bucket is its latest
+    seen.add(g.dimensions.bucketName);
+    bytes += Number(g.max?.payloadSize ?? 0) + Number(g.max?.metadataSize ?? 0);
+  }
+  return bytes;
 }

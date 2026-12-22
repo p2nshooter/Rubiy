@@ -13,6 +13,7 @@ import * as NP from './nft-pages.js';
 import * as S from './nft-sale.js';
 import { saleConfig } from './nft-config.js';
 import { admin, webhooks, webhooksMissing } from './admin.js';
+import { printCheck } from './print.js';
 import { refreshRates } from './rates.js';
 import { paypalReady } from './paypal.js';
 import { getJSON } from './store.js';
@@ -190,11 +191,11 @@ async function routeApi(request, env, url, path) {
   if (m && method === 'GET') return O.master(env, m[1], url);
   if (path === '/api/pay-config' && method === 'GET') return json({ clientId: paypalReady(env) ? env.PAYPAL_CLIENT_ID : '', currency: 'EUR' }, 200, { 'cache-control': 'public, max-age=300' });
   if (path === '/api/status' && method === 'GET') {
-    const [index, catalog, rates, nft] = await Promise.all([loadIndex(env), loadCatalog(env), loadRates(env), N.deployState(env)]);
+    const [index, catalog, rates, nft, pc] = await Promise.all([loadIndex(env), loadCatalog(env), loadRates(env), N.deployState(env), getJSON(env.DATA, 'stats/print-check.json').catch(() => null)]);
     return json({
       ok: true, works: index?.works?.length || 0, catalog: catalog?.built || null, rates: rates?.date || null,
       payments: paypalReady(env) ? env.PAYPAL_MODE || 'live' : false, fulfilment: Boolean(env.PRINTIFY_API_KEY),
-      nft,
+      nft, print: pc ? { mode: pc.mode, date: pc.date } : null,
     });
   }
   return json({ error: 'NOT_FOUND' }, 404);
@@ -318,6 +319,7 @@ async function cron(event, env) {
   if (slot % 4 === 0 && env.REGISTER_WEBHOOKS === '1' && (await webhooksMissing(env))) await webhooks(env).catch((e) => console.log(`webhooks: ${e.message}`));
   await O.sync(env).catch((e) => console.log(`orders: ${e.message}`));
   await S.syncOwners(env).catch((e) => console.log(`nft owners: ${e.message}`));
+  await printCheck(env, d).catch((e) => console.log(`print check: ${e.message}`)); // once a day: does enlarging work?
   return 'ok';
 }
 

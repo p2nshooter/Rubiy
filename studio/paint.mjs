@@ -1,39 +1,46 @@
 // Rubiy studio: paints the collection with the FREE Workers AI allocation of the account and writes every work to R2.
 //
-// Owner's rules: free services only; Workers AI only inside the free 10,000 neurons per day; the account's REAL usage
-// is read (GraphQL) before every work and the run stops below BATAS_NEURON (default 9,000). Works already made are
-// skipped, so the job simply continues the next day.
+// Owner's rules: free services only; Workers AI only inside the free 10,000 neurons per day (reset 00:00 UTC). The
+// studio counts what it spends from the token counts and image tiles Workers AI bills, in studio/day-<date>.json (R2),
+// shared by every run of the day, and also reads the account's usage (GraphQL, which lags by hours). It stops at the
+// higher of the two before BATAS_NEURON (default 8,700; the rest stays for the site's chat). A 4006 answer ("daily free
+// allocation used up") ends the day for every later run. Several runs a day continue until DAILY works are made.
 //
-// Per work: title + story in DE/EN/FR (text model) → the same title and story written in the site's other eight
-// languages (id, ar, hi, ja, zh, ko, es, pt) from the English text → painting (FLUX.2 [klein] 4B, Apache-2.0) → 4×
-// upscale on the runner's CPU (Real-ESRGAN, studio/upscale.py) → print master + web derivatives.
-// After the 100 curated briefs the engine invents one new subject per hall and round (key "<slug>+<n>"), up to MAX_WORKS.
+// Per work (about 170 neurons): title + story in DE/EN/FR and the English scene (Gemma 4 26B A4B, thinking off) → the
+// same title and story written natively in the site's eight other languages (id, ar, hi, ja, zh, ko, es, pt; same model)
+// → painting 768×1024 / 1024×768 / 1024×1024 (FLUX.2 [klein] 4B, four 512² tiles) → stored as a small original; print
+// files are enlarged by the Worker only when they are fetched (src/print.js, Cloudflare Images) + web derivatives.
+// After the 100 curated briefs the engine invents one new subject per hall and round (key "<slug>+<n>").
 // Works that still lack one of the eight languages are completed first, before anything new is painted.
+// Storage: R2's free 10 GB are per account – no new work once the account stores STORAGE_CAP_GB (default 9).
 //   rubiy-art  (public, cdn.rubiy.de): w/<id>.webp 1600 px · t/<id>.webp 640 px · og/<id>.jpg 1200×630 – all with the
 //                                      centred RUBIY.DE watermark (studio/derive.mjs)
-//   rubiy-data (private):              works/<id>.json · master/<id>.jpg · master-sq/<id>.jpg · raw/<id>.png · index.json ·
-//                                      nft/<id>.webp (1600 px, no watermark: shown only once the work's NFT is claimed)
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+//   rubiy-data (private):              works/<id>.json · master/<id>.jpg · master-sq/<id>.jpg · index.json ·
+//                                      nft/<id>.webp (1600 px, no watermark: shown only once the work's NFT is claimed) ·
+//                                      studio/day-<date>.json (the day's count)
+import { mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { GALLERIES, SIZES, briefKey } from '../src/galleries.js';
-import { ready, neuronsToday, aiImage, aiText, r2Put, r2PutJSON, r2GetJSON, ensureBucket } from './cf.mjs';
+import { ready, neuronsToday, storageBytes, aiImage, aiText, r2Put, r2PutJSON, r2GetJSON, ensureBucket } from './cf.mjs';
 import { derivedImages } from './derive.mjs';
 
-const BATAS = Math.min(Number(process.env.BATAS_NEURON || 9000), 9500);
-const PER_WORK = 700; // ceiling for one work (image + three-language story + eight more languages) – keeps a safe margin
-const PER_LANGS = 320; // ceiling for completing the eight extra languages of one existing work
+const BATAS = Math.min(Number(process.env.BATAS_NEURON || 8700), 9500);
+const DAILY = Number(process.env.DAILY || 50); // works per UTC day, over every run of the day
+const LIMIT = Number(process.env.LIMIT || DAILY); // works per run
+const CAP = Number(process.env.STORAGE_CAP_GB || 9) * 1e9;
+const PER_WORK = 260; // ceiling for one work (≈ 104 image + ≈ 70 text), with room for one retry
+const PER_LANGS = 110; // ceiling for completing the eight extra languages of one existing work
+const WORK_BYTES = 2e6; // room kept for one work's files before painting it (small original + web copies ≈ 1.5 MB)
 const EXTRA = ['id', 'ar', 'hi', 'ja', 'zh', 'ko', 'es', 'pt'];
 const LANG_NAMES = { id: 'Indonesian (Bahasa Indonesia)', ar: 'Modern Standard Arabic', hi: 'Hindi (Devanagari)', ja: 'Japanese', zh: 'Simplified Chinese', ko: 'Korean', es: 'Spanish', pt: 'European Portuguese' };
 const CJK = new Set(['ja', 'zh', 'ko']);
-const MAX_WORKS = Number(process.env.MAX_WORKS || 200); // storage cap: R2 free tier is 10 GB
-const LIMIT = Number(process.env.LIMIT || 1000); // works per run
 const IMAGE = '@cf/black-forest-labs/flux-2-klein-4b';
-const TEXT = process.env.TEXT_MODEL || '@cf/mistralai/mistral-small-3.1-24b-instruct';
-const TEXT_FALLBACK = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
-const WEIGHTS = process.env.ESRGAN_WEIGHTS || 'weights/realesr-general-x4v3.pth';
+const TEXT = process.env.TEXT_MODEL || '@cf/google/gemma-4-26b-a4b-it';
+// Workers AI prices in neurons (Cloudflare's pricing page, 22 Dec 2026), used to count what each call costs.
+const RATE = { '@cf/google/gemma-4-26b-a4b-it': [9091, 27273] }; // per million input / output tokens
+const TILE = 26.05; // FLUX.2 [klein] 4B, per 512×512 output tile
 const TMP = process.env.RUNNER_TEMP ? join(process.env.RUNNER_TEMP, 'rubiy') : '/tmp/rubiy-studio';
 mkdirSync(TMP, { recursive: true });
 
@@ -44,6 +51,40 @@ function parseJSON(t) {
   const s = t.indexOf('{'), e = t.lastIndexOf('}');
   if (s < 0 || e <= s) throw new Error('no JSON in answer');
   return JSON.parse(t.slice(s, e + 1));
+}
+
+// ---------- the day's count (one studio run at a time: the workflow's concurrency group) ----------
+const today = () => new Date().toISOString().slice(0, 10);
+let day;
+async function loadDay() {
+  const d = today();
+  day = (await r2GetJSON('rubiy-data', `studio/day-${d}.json`)) || { date: d, neurons: 0, works: 0, runs: 0 };
+}
+const saveDay = () => r2PutJSON('rubiy-data', `studio/day-${day.date}.json`, { ...day, updated: new Date().toISOString() });
+const spend = (n) => { day.neurons = Math.round((day.neurons + n) * 100) / 100; };
+const QUOTA = /4006|daily free allocation|used up your daily/i;
+const tiles = (w, h) => Math.ceil(w / 512) * Math.ceil(h / 512);
+
+// A text call, counted from the tokens Workers AI reports; without counts, the most the call could have cost.
+let jsonMode = true;
+async function text(messages, { maxTokens, temperature }) {
+  const opts = { max_tokens: maxTokens, temperature, chat_template_kwargs: { enable_thinking: false }, ...(jsonMode ? { response_format: { type: 'json_object' } } : {}) };
+  let out;
+  try {
+    out = await aiText(TEXT, messages, opts);
+  } catch (e) {
+    if (!jsonMode || QUOTA.test(e.message) || !/response_format|json/i.test(e.message)) throw e;
+    jsonMode = false; // the model refused JSON mode: ask without it (the prompt asks for JSON anyway)
+    delete opts.response_format;
+    out = await aiText(TEXT, messages, opts);
+  }
+  const [rin, rout] = RATE[TEXT] || [31876, 50488];
+  const u = out.usage;
+  const n = Number.isFinite(Number(u?.prompt_tokens)) && Number.isFinite(Number(u?.completion_tokens))
+    ? (Number(u.prompt_tokens) * rin + Number(u.completion_tokens) * rout) / 1e6
+    : (4000 * rin + maxTokens * rout) / 1e6;
+  spend(n);
+  return out.text;
 }
 
 const SYSTEM = `You are the curator and storyteller of Rubiy, an online art gallery in Germany. For a new painting you write
@@ -60,24 +101,25 @@ Visual style: ${g.style}
 
 Return ONLY a JSON object with these keys:
 "title": {"de","en","fr"} – 2 to 6 words, poetic, no quotation marks, unique (not just the subject),
-"story": {"de","en","fr"} – 110 to 150 words each, present tense, 2 short paragraphs separated by "\\n\\n",
-"scene": a rich English visual description (60–90 words) of exactly what the painting shows: composition, light, colours,
+"story": {"de","en","fr"} – 80 to 110 words each, present tense, 2 short paragraphs separated by "\\n\\n",
+"scene": a rich English visual description (50–80 words) of exactly what the painting shows: composition, light, colours,
          textures, details that tell the story. No text, letters, signatures or frames in the picture.`;
 }
 
 async function story(g, subject, orient) {
   const messages = [{ role: 'system', content: SYSTEM }, { role: 'user', content: ask(g, subject, orient) }];
   let last;
-  for (const [model, extra] of [[TEXT, {}], [TEXT, { temperature: 0.6 }], [TEXT_FALLBACK, { response_format: { type: 'json_object' } }]]) {
+  for (const temperature of [0.8, 0.6]) {
     try {
-      const j = parseJSON(await aiText(model, messages, extra));
+      const j = parseJSON(await text(messages, { maxTokens: 1500, temperature }));
       for (const k of ['de', 'en', 'fr']) {
-        if (!j.title?.[k] || !j.story?.[k] || j.story[k].split(/\s+/).length < 60) throw new Error(`incomplete ${k}`);
+        if (!j.title?.[k] || !j.story?.[k] || j.story[k].split(/\s+/).length < 55) throw new Error(`incomplete ${k}`);
         j.title[k] = j.title[k].replace(/^["'„“«\s]+|["'“”»\s]+$/g, '');
       }
       if (!j.scene || j.scene.length < 80) throw new Error('scene missing');
-      return { ...j, textModel: model };
+      return { ...j, textModel: TEXT };
     } catch (e) {
+      if (QUOTA.test(e.message)) throw e;
       last = e;
     }
   }
@@ -93,19 +135,22 @@ async function languages(enTitle, enStory) {
     { role: 'user', content: `English title: ${enTitle}\nEnglish story:\n${enStory}\n\nWrite the title and the story in these languages: ${list}.\nReturn ONLY a JSON object: {"title": {${EXTRA.map((l) => `"${l}"`).join(',')}}, "story": {${EXTRA.map((l) => `"${l}"`).join(',')}}}` },
   ];
   let last;
-  for (const [model, extra] of [[TEXT, { max_tokens: 6000, temperature: 0.5 }], [TEXT_FALLBACK, { max_tokens: 6000, temperature: 0.4, response_format: { type: 'json_object' } }]]) {
+  for (const temperature of [0.5, 0.35]) {
     try {
-      const j = parseJSON(await aiText(model, messages, extra));
+      const j = parseJSON(await text(messages, { maxTokens: 4000, temperature }));
       for (const l of EXTRA) {
         const t = String(j.title?.[l] || '').replace(/^["'„“«「『\s]+|["'“”»」』\s]+$/g, '');
         const st = String(j.story?.[l] || '').trim();
-        const long = CJK.has(l) ? st.replace(/\s/g, '').length >= 120 : st.split(/\s+/).length >= 50;
+        const long = CJK.has(l) ? st.replace(/\s/g, '').length >= 80 : st.split(/\s+/).length >= 40;
         if (!t || !long) throw new Error(`incomplete ${l}`);
         if (['ar', 'hi', 'ja', 'zh', 'ko'].includes(l) && (st.match(/[A-Za-z]/g) || []).length > st.length * 0.2) throw new Error(`${l} looks untranslated`);
         j.title[l] = t; j.story[l] = st;
       }
-      return { title: j.title, story: j.story, model };
-    } catch (e) { last = e; }
+      return { title: j.title, story: j.story, model: TEXT };
+    } catch (e) {
+      if (QUOTA.test(e.message)) throw e;
+      last = e;
+    }
   }
   throw last;
 }
@@ -118,7 +163,7 @@ async function invent(g, taken, n) {
     { role: 'system', content: 'You invent subjects for original paintings in a gallery. No real persons, no famous artists, no brands, no copies of existing paintings, no text in the picture.' },
     { role: 'user', content: `Gallery hall: "${g.name.en}" – ${g.line.en}\nStyle: ${g.style}\nSubjects already in this hall:\n- ${taken.join('\n- ')}\n\nInvent ONE new subject for a ${shape} painting that fits this hall and differs clearly from every subject above (place, time of day, figures, mood). Return ONLY JSON: {"subject": "one sentence, 12 to 28 words, in English"}` },
   ];
-  const j = parseJSON(await aiText(TEXT, messages, { max_tokens: 200, temperature: 0.95 }));
+  const j = parseJSON(await text(messages, { maxTokens: 220, temperature: 0.95 }));
   const subject = String(j.subject || '').trim();
   if (subject.split(/\s+/).length < 8) throw new Error('no subject');
   return { orient, subject };
@@ -127,16 +172,15 @@ async function invent(g, taken, n) {
 async function paint(g, subject, orient, scene, seed) {
   const [w, h] = SIZES[orient];
   const prompt = `${g.style}. ${scene} Subject: ${subject}. Museum-quality fine art painting, the whole canvas filled edge to edge with paint, visible brushwork and canvas texture, masterful composition, harmonious colour, no text, no letters, no signature, no watermark, no frame, no border.`;
+  let png;
   try {
-    return { png: await aiImage(IMAGE, prompt, w, h, seed), prompt };
+    png = await aiImage(IMAGE, prompt, w, h, seed);
   } catch (e) {
-    if (e.status === 400 && /seed/i.test(e.message)) return { png: await aiImage(IMAGE, prompt, w, h), prompt };
-    throw e;
+    if (!(e.status === 400 && /seed/i.test(e.message))) throw e;
+    png = await aiImage(IMAGE, prompt, w, h);
   }
-}
-
-function upscale(src, dst) {
-  execFileSync('python3', ['studio/upscale.py', '--weights', WEIGHTS, '--arch', 'compact', '--tile', '512', src, dst], { stdio: 'inherit' });
+  spend(tiles(w, h) * TILE);
+  return { png, prompt };
 }
 
 async function palette(buf) {
@@ -147,30 +191,46 @@ async function palette(buf) {
 }
 
 async function derive(id, rawPng) {
-  const raw = join(TMP, `${id}.png`), up = join(TMP, `${id}-x4.jpg`);
-  writeFileSync(raw, rawPng);
-  upscale(raw, up);
-  const master = readFileSync(up);
-  const meta = await sharp(master).metadata();
+  // The stored original stays small (owner, 22 Dec 2026: „saat download otomatis di Resize ... klo file aslinya kecil
+  // aja“): the Worker enlarges a print file only when Printify or the owner fetches it (src/print.js).
+  const meta = await sharp(rawPng).metadata();
+  const master = await sharp(rawPng).jpeg({ quality: 95, chromaSubsampling: '4:4:4', mozjpeg: true }).toBuffer();
   const side = Math.min(meta.width, meta.height);
-  const sq = await sharp(master).extract({ left: Math.floor((meta.width - side) / 2), top: Math.floor((meta.height - side) / 2), width: side, height: side }).jpeg({ quality: 92, chromaSubsampling: '4:4:4' }).toBuffer();
-  const { nft, web, thumb, og } = await derivedImages(master);
-  const lqip = `data:image/webp;base64,${(await sharp(master).resize(24, 24, { fit: 'inside' }).webp({ quality: 40 }).toBuffer()).toString('base64')}`;
-  const web1600 = await sharp(web).metadata();
-  return { master, sq, nft, web, thumb, og, lqip, mw: meta.width, mh: meta.height, w: web1600.width, h: web1600.height, colors: await palette(master) };
+  const sq = await sharp(rawPng).extract({ left: Math.floor((meta.width - side) / 2), top: Math.floor((meta.height - side) / 2), width: side, height: side }).jpeg({ quality: 95, chromaSubsampling: '4:4:4', mozjpeg: true }).toBuffer();
+  const { nft, web, thumb, og } = await derivedImages(rawPng);
+  const lqip = `data:image/webp;base64,${(await sharp(rawPng).resize(24, 24, { fit: 'inside' }).webp({ quality: 40 }).toBuffer()).toString('base64')}`;
+  const webMeta = await sharp(web).metadata();
+  return { master, sq, nft, web, thumb, og, lqip, mw: meta.width, mh: meta.height, w: webMeta.width, h: webMeta.height, colors: await palette(rawPng) };
 }
 
 async function main() {
   if (!ready()) { console.log('Cloudflare secrets missing — nothing painted'); return; }
-  if (!existsSync(WEIGHTS)) throw new Error(`upscaler weights missing: ${WEIGHTS}`);
   for (const b of ['rubiy-art', 'rubiy-data']) console.log(`bucket ${b}: ${await ensureBucket(b)}`);
+  await loadDay();
+  day.runs += 1;
   const index = (await r2GetJSON('rubiy-data', 'index.json')) || { works: [] };
   const have = new Set(index.works.map((w) => w.key));
-  const start = await neuronsToday();
-  console.log(`REAL neurons used today before start: ${start} · stop line: ${BATAS}`);
+  const graph = await neuronsToday().catch(() => null);
+  let stored = await storageBytes().catch((e) => { console.log(e.message); return null; });
+  console.log(`today ${day.date}: ${day.works} of ${DAILY} works made · counted ${day.neurons} neurons · account usage (GraphQL, lags) ${graph === null ? '?' : Math.round(graph)} · stop line ${BATAS}`);
+  console.log(`R2 on the account: ${stored === null ? '?' : `${(stored / 1e9).toFixed(2)} GB`} of the ${CAP / 1e9} GB cap · works in index: ${index.works.length}`);
+  const done = async (why) => { console.log(why); await saveDay(); };
+  if (day.exhausted) return done('the free daily allocation is used up today — the studio continues after 00:00 UTC');
+  if (day.works >= DAILY) return done(`today's ${DAILY} works are made — the studio continues tomorrow`);
+
   const budget = async (need, what) => {
-    const used = await neuronsToday();
-    if (used + need > BATAS) { console.log(`stop before ${what}: real usage ${used} + ${need} would pass ${BATAS} — continues tomorrow`); return false; }
+    if (today() !== day.date) { await saveDay(); await loadDay(); console.log(`new UTC day ${day.date}`); }
+    if (day.exhausted) { console.log(`stop before ${what}: the free daily allocation is used up`); return false; }
+    const g = await neuronsToday().catch(() => 0);
+    const used = Math.max(day.neurons, g);
+    if (used + need > BATAS) { console.log(`stop before ${what}: ${Math.round(used)} neurons used today + ${need} would pass ${BATAS} — continues after 00:00 UTC`); return false; }
+    return true;
+  };
+  const quota = async (e) => {
+    if (!QUOTA.test(e.message)) return false;
+    day.exhausted = new Date().toISOString();
+    await saveDay();
+    console.log('the free daily allocation is used up — every later run today stops at once');
     return true;
   };
   const saveIndex = async () => { index.updated = new Date().toISOString(); await r2PutJSON('rubiy-data', 'index.json', index); };
@@ -192,41 +252,44 @@ async function main() {
       w.title = { ...x.title, ...w.title };
       delete w.langs;
       await saveIndex();
+      await saveDay();
       completed += 1;
       console.log(`✓ languages ${w.id}`);
     } catch (e) {
       console.log(`✗ languages ${w.id}: ${e.message}`);
-      if (/limit|quota|exceeded|4006|daily/i.test(e.message)) return;
+      if (await quota(e)) return;
     }
   }
   if (completed) console.log(`completed languages for ${completed} work(s)`);
 
   // 2. New works: curated briefs first (10 halls × 10, one per hall per round so every hall grows evenly), then one
-  //    invented subject per hall per round.
+  //    invented subject per hall per round (up to 999 per hall: the token id of the hall's NFT contract).
   const todo = [];
   for (let n = 1; n <= 10; n += 1) for (const g of GALLERIES) {
     const key = briefKey(g.slug, n);
     if (!have.has(key)) todo.push({ g, n, key, orient: g.briefs[n - 1][0], subject: g.briefs[n - 1][1] });
   }
+  const want = Math.min(LIMIT, DAILY - day.works);
   const per = Object.fromEntries(GALLERIES.map((g) => [g.slug, index.works.filter((w) => w.gallery === g.slug).length]));
-  const room = MAX_WORKS - index.works.length;
-  for (let round = 0; todo.length < room; round += 1) {
+  for (let round = 0; todo.length < want + 20; round += 1) {
     const before = todo.length;
     for (const g of GALLERIES) {
       const n = Math.max(10, per[g.slug]) + 1 + round;
-      if (n > 99 || todo.length >= room) continue;
+      if (n > 999) continue;
       const key = `${g.slug}+${n}`;
       if (!have.has(key)) todo.push({ g, n, key, invent: true });
     }
     if (todo.length === before) break;
   }
-  console.log(`works in index: ${index.works.length} · to paint (storage cap ${MAX_WORKS}): ${todo.length}`);
+  console.log(`to paint in this run: up to ${want}`);
 
   let made = 0;
   for (const t of todo) {
-    if (made >= LIMIT || index.works.length >= MAX_WORKS) break;
+    if (made >= want) break;
+    if (stored !== null && stored + WORK_BYTES > CAP) { console.log(`stop: R2 holds ${(stored / 1e9).toFixed(2)} GB, the cap is ${CAP / 1e9} GB (free tier 10 GB per account)`); break; }
     if (!(await budget(PER_WORK, 'the next work'))) break;
     const id = `${t.g.slug}-${pad(t.n)}`;
+    const before = day.neurons;
     try {
       if (t.invent) {
         const taken = [...t.g.briefs.map((b) => b[1]), ...index.works.filter((w) => w.gallery === t.g.slug && w.subject).map((w) => w.subject)];
@@ -234,7 +297,7 @@ async function main() {
       }
       const s = await story(t.g, t.subject, t.orient);
       let x = null;
-      try { x = await languages(s.title.en, s.story.en); } catch (e) { console.log(`  languages for ${id} later: ${e.message}`); }
+      try { x = await languages(s.title.en, s.story.en); } catch (e) { if (QUOTA.test(e.message)) throw e; console.log(`  languages for ${id} later: ${e.message}`); }
       const seed = seedOf(t.key);
       const { png, prompt } = await paint(t.g, t.subject, t.orient, s.scene, seed);
       const d = await derive(id, png);
@@ -243,30 +306,37 @@ async function main() {
         id, key: t.key, gallery: t.g.slug, token: t.n, orient: t.orient, subject: t.subject,
         title, story: { ...(x?.story || {}), ...s.story }, scene: s.scene, prompt, seed,
         w: d.w, h: d.h, mw: d.mw, mh: d.mh, colors: d.colors, lqip: d.lqip,
-        models: { image: IMAGE, text: s.textModel, languages: x?.model || null, upscale: 'Real-ESRGAN realesr-general-x4v3' },
+        models: { image: IMAGE, text: s.textModel, languages: x?.model || null, upscale: 'on fetch (Cloudflare Images)' },
         created: new Date().toISOString(),
       };
-      await r2Put('rubiy-data', `raw/${id}.png`, png, 'image/png');
-      await r2Put('rubiy-data', `master/${id}.jpg`, d.master, 'image/jpeg');
-      await r2Put('rubiy-data', `master-sq/${id}.jpg`, d.sq, 'image/jpeg');
-      await r2Put('rubiy-data', `nft/${id}.webp`, d.nft, 'image/webp');
+      const files = [
+        ['rubiy-data', `master/${id}.jpg`, d.master, 'image/jpeg'],
+        ['rubiy-data', `master-sq/${id}.jpg`, d.sq, 'image/jpeg'],
+        ['rubiy-data', `nft/${id}.webp`, d.nft, 'image/webp'],
+        ['rubiy-art', `w/${id}.webp`, d.web, 'image/webp'],
+        ['rubiy-art', `t/${id}.webp`, d.thumb, 'image/webp'],
+        ['rubiy-art', `og/${id}.jpg`, d.og, 'image/jpeg'],
+      ];
       const cache = { 'cache-control': 'public, max-age=31536000, immutable' };
-      await r2Put('rubiy-art', `w/${id}.webp`, d.web, 'image/webp', cache);
-      await r2Put('rubiy-art', `t/${id}.webp`, d.thumb, 'image/webp', cache);
-      await r2Put('rubiy-art', `og/${id}.jpg`, d.og, 'image/jpeg', cache);
+      for (const [bucket, key, body, type] of files) await r2Put(bucket, key, body, type, bucket === 'rubiy-art' ? cache : {});
       await r2PutJSON('rubiy-data', `works/${id}.json`, doc);
+      const bytes = files.reduce((n, f) => n + f[2].length, 0);
+      if (stored !== null) stored += bytes;
       index.works = index.works.filter((w) => w.id !== id);
       index.works.push({ id, key: t.key, gallery: t.g.slug, token: t.n, orient: t.orient, subject: t.subject, title, w: d.w, h: d.h, mw: d.mw, mh: d.mh, colors: d.colors, lqip: d.lqip, created: doc.created, ...(x ? {} : { langs: 3 }) });
       await saveIndex();
       made += 1;
-      console.log(`✓ ${id} · ${s.title.de} · ${d.mw}×${d.mh} · ${x ? 11 : 3} languages`);
+      day.works += 1;
+      await saveDay();
+      console.log(`✓ ${id} · ${s.title.de} · ${d.mw}×${d.mh} · ${x ? 11 : 3} languages · ${Math.round(day.neurons - before)} neurons · ${(bytes / 1e6).toFixed(1)} MB`);
     } catch (e) {
       console.log(`✗ ${id}: ${e.message}`);
-      if (/limit|quota|exceeded|4006|daily/i.test(e.message)) break;
+      await saveDay();
+      if (await quota(e)) break;
     }
   }
   const end = await neuronsToday().catch(() => null);
-  console.log(`made ${made} work(s) · REAL neurons today: ${end} (this run ≈ ${end === null ? '?' : end - start})`);
+  console.log(`made ${made} work(s) in this run · today ${day.works} of ${DAILY} · counted ${day.neurons} neurons today · account usage (GraphQL, lags) ${end === null ? '?' : Math.round(end)}`);
 }
 
 main().catch((e) => { console.error(e.message); process.exit(1); });

@@ -12,6 +12,7 @@ import { EU } from './pricing.js';
 import { summary } from './track.js';
 import * as paypal from './paypal.js';
 import * as printify from './printify.js';
+import { printFile } from './print.js';
 
 const MAX_ITEMS = 10, MAX_QTY = 5;
 const OPEN = (id) => `open/${id}`;
@@ -155,11 +156,12 @@ const masterUrl = async (env, work, sq) => {
 
 // GET /api/master/<id>[-sq].jpg?e=&s= — the print file for Printify (signed, expiring link to the private bucket)
 export async function master(env, name, url) {
-  const m = name.match(/^([a-z-]+-\d{2,3})(-sq)?\.jpg$/);
+  const m = name.match(/^([a-z-]+-\d{2,4})(-sq)?\.jpg$/);
   if (!m || !(await verify(env, 'master', `${m[1]}${m[2] || ''}`, url.searchParams.get('s'), url.searchParams.get('e')))) return new Response('forbidden', { status: 403 });
-  const o = await env.DATA.get(`${m[2] ? 'master-sq' : 'master'}/${m[1]}.jpg`);
-  if (!o) return new Response('not found', { status: 404 });
-  return new Response(o.body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=3600' } });
+  const res = await printFile(env, m[1], { square: Boolean(m[2]) });
+  if (!res) return new Response('not found', { status: 404 });
+  res.headers.set('cache-control', 'private, max-age=3600');
+  return res;
 }
 
 // Paid → Printify order (inline print files with exact placement) → send to production.

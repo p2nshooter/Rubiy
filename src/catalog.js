@@ -5,6 +5,7 @@ import { T } from './i18n.js';
 import { LOC } from './locales/index.js';
 import { quote, settings, EU } from './pricing.js';
 import { cached } from './store.js';
+import { printSize } from './print.js';
 import { refreshRates } from './rates.js';
 
 export const loadCatalog = (env) => cached(env.DATA, 'catalog/current.json', 10 * 60_000);
@@ -75,7 +76,7 @@ export function bpFor(l, work) {
 export function offers(env, work, catalog, rates, country, lang = 'de') {
   if (!catalog || !rates || !EU.includes(country)) return [];
   const s = settings(env, rates?.pricing);
-  const art = { w: work.w, h: work.h, mw: work.mw, mh: work.mh, orient: work.orient };
+  const art = artOf(work);
   const out = [];
   for (const l of LINES) {
     const bp = bpFor(l, work);
@@ -102,9 +103,12 @@ export function offers(env, work, catalog, rates, country, lang = 'de') {
 }
 
 // Static site: the products that suit a work, without prices (prices come per country from priceTable).
+// The print file Printify receives is enlarged when it is fetched (src/print.js): the 100-dpi rule counts that size.
+const artOf = (work) => { const [mw, mh] = printSize(work.mw || work.w, work.mh || work.h); return { w: work.w, h: work.h, mw, mh, orient: work.orient }; };
+
 export function staticOffers(work, catalog, lang = 'de') {
   if (!catalog) return [];
-  const art = { w: work.w, h: work.h, mw: work.mw, mh: work.mh, orient: work.orient };
+  const art = artOf(work);
   const out = [];
   for (const l of LINES) {
     const bp = bpFor(l, work);
