@@ -8,6 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
+import { usd } from '../src/nft-config.js';
 
 class R2 {
   constructor() { this.m = new Map(); this.n = 0; }
@@ -186,4 +187,33 @@ test('NFT picture: watermarked until an edition is claimed, then clean — never
   assert.equal(open.headers.get('content-type'), 'image/webp');
   assert.equal(await open.text(), 'CLEAN-NFT-PICTURE');
   assert.equal((await req('/nft/nichts/img/1.webp')).status, 404);
+});
+
+test('NFT works are sold, never given away: offer with price and benefits on the work page, list and detail pages, live totals', async () => {
+  await env.DATA.put('index.json', JSON.stringify({ works: [{ id: 'moderne-90', gallery: 'moderne', w: 1600, h: 1600 }, { id: 'abstraktion-01', gallery: 'abstraktion', w: 1600, h: 1200 }] }));
+  await env.DATA.put('works/abstraktion-01.json', JSON.stringify({ id: 'abstraktion-01', gallery: 'abstraktion', w: 1600, h: 1200, orient: 'L', title: { de: 'Gold', en: 'Gold', fr: 'Or' }, story: { de: 'Text.', en: 'Text.', fr: 'Texte.' } }));
+  const OLD = /kostenlose (NFT|digitale Edition)|free (NFT|digital) edition|édition (NFT|numérique) gratuite|edisi NFT|cuma-cuma|Edition abholen|Collect edition|Ambil edisi|NFT gratuita|edição NFT|10[.,\u202f ]000 (je|per|par|por) /i;
+  for (const l of ['', '/en', '/fr', '/id', '/es', '/pt', '/ar', '/hi', '/ja', '/zh', '/ko']) {
+    for (const path of ['/werk/abstraktion-01', '/nft', '/nft/abstraktion-01', '/ueber', '', '/agb', '/datenschutz']) {
+      const r = await req(`${l}${path}` || '/');
+      if (r.status === 404 && ['/agb', '/datenschutz'].includes(path)) continue;
+      assert.equal(r.status, 200, `${l}${path}`);
+      assert.doesNotMatch(await r.text(), OLD, `${l}${path}`);
+    }
+  }
+  const work = await (await req('/id/werk/abstraktion-01')).text();
+  assert.ok(work.includes('Karya ini juga dijual sebagai NFT 1/1 di Base: ') && work.includes(usd('id', 15000)), 'the work page offers the NFT with its price');
+  assert.match(work, /Keuntungan memiliki NFT-nya/);
+  assert.match(work, /href="\/id\/nft\/abstraktion-01"/);
+  const list = await (await req('/id/nft')).text();
+  assert.match(list, /Jual Karya Digital NFT/);
+  assert.match(list, /<dt>Total karya<\/dt><dd>2<\/dd>/);
+  assert.match(list, /<dt>Total NFT<\/dt><dd>2<\/dd>/);
+  assert.ok(list.includes(usd('id', 15000)) && list.includes('href="/id/nft/moderne-90"'));
+  const detail = await (await req('/id/nft/abstraktion-01')).text();
+  assert.match(detail, /ERC-1155/);
+  assert.match(detail, /"price":"15000","priceCurrency":"USD"/);
+  assert.equal((await req('/nft/moderne-99')).status, 404);
+  assert.match(await (await req('/werke')).text(), /2 Werke · 2 NFT/);
+  assert.match(await (await req('/')).text(), /<dt>Werke insgesamt<\/dt><dd>2<\/dd>/);
 });

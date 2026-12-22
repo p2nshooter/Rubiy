@@ -7,7 +7,7 @@
       "galleries": "Halls",
       "works": "Works",
       "about": "About",
-      "nft": "NFT editions",
+      "nft": "NFT works for sale",
       "cart": "Cart"
     },
     "skip": "Skip",
@@ -38,8 +38,8 @@
         "Our print partners make your piece to order – we name the materials exactly as the maker states them."
       ],
       [
-        "With an NFT edition",
-        "Every print you buy comes with a free digital edition of the work on Base – at most 10,000 per work."
+        "Also as an NFT",
+        "Every work also exists as a single NFT (1/1) on Base – sold separately from the print, at its own price, paid in ETH or USDC."
       ]
     ],
     "promiseTitle": "Clear prices.",
@@ -79,7 +79,6 @@
     "sofa": "Sofa",
     "sideboard": "Sideboard",
     "bed": "Bed",
-    "nftIncluded": "Included: a free NFT edition of this work on Base (whoever collects it pays the network fee).",
     "notOffered": "This work cannot be ordered to this country at the moment.",
     "soon": "Prices are being calculated – please check back shortly.",
     "cartTitle": "Cart",
@@ -119,6 +118,13 @@
     "chatOpen": "Open customer service chat",
     "chatFab": "Questions?",
     "ui": {
+      "itemPrice": "Work {p}",
+      "shipTo": "Shipping to {c} {p}",
+      "shipToShort": "Shipping to {c}",
+      "products": "Works",
+      "shipping": "shipping",
+      "byPrintify": "Printify’s estimate",
+      "shipWho": "The buyer pays shipping – at the Printify print shop’s own rate, with no mark-up. The print shop ships with its carrier (e.g. DHL, UPS, GLS or the national post); the tracking number appears with your order.",
       "from": "from",
       "added": "In your cart ✓",
       "toCart": "Go to cart",
@@ -139,39 +145,17 @@
       "countryError": "We deliver within the EU only.",
       "loading": "One moment …",
       "copied": "Copied ✓",
-      "connect": "Connect wallet",
-      "claim": "Collect edition",
-      "claimed": "Collected ✓",
-      "noWallet": "No wallet found. Install Coinbase Wallet or MetaMask, for example.",
-      "claimSent": "Transaction sent – waiting for confirmation …",
-      "claimFail": "Collecting failed",
       "notFound": "No order found. Please check the number and e-mail.",
       "error": "Something went wrong. Please try again.",
       "qty": "Quantity",
       "size": "Size",
-      "perPiece": "each",
-      "itemPrice": "Work {p}",
-      "shipTo": "Shipping to {c} {p}",
-      "shipToShort": "Shipping to {c}",
-      "products": "Works",
-      "shipping": "shipping",
-      "byPrintify": "Printify’s estimate",
-      "shipWho": "The buyer pays shipping – at the Printify print shop’s own rate, with no mark-up. The print shop ships with its carrier (e.g. DHL, UPS, GLS or the national post); the tracking number appears with your order."
+      "perPiece": "each"
     },
     "lookupTitle": "Order status",
     "lookupText": "Enter your order number and the e-mail address of your PayPal account.",
     "email": "E-mail address",
     "find": "Find order",
     "notFound": "No order found.",
-    "claimTitle": "Your NFT editions",
-    "claimText": "Connect your wallet (e.g. Coinbase Wallet or MetaMask) and collect your edition on Base. You pay the network fee yourself (usually a few cents).",
-    "connect": "Connect wallet",
-    "claim": "Collect edition",
-    "claimed": "Collected ✓",
-    "claimWait": "The editions are being set up on Base. Your claim is saved – please check back soon.",
-    "claimAfterPay": "Once your payment is in, you can collect your editions here.",
-    "noWallet": "No wallet found in this browser. Install Coinbase Wallet or MetaMask, for example.",
-    "nftTitle": "NFT editions",
     "aboutTitle": "About Rubiy",
     "footer": "Rubiy is an online gallery and art dealer. All works are originals of the Rubiy studio.",
     "legal": {
@@ -253,7 +237,7 @@
         ],
         [
           "nft",
-          "NFT edition"
+          "NFT works"
         ],
         [
           "kontakt",
@@ -414,8 +398,7 @@
     ]
   },
   "pages": {
-    "about": "<p class=\"lead\">Rubiy is an online gallery and art dealer. Ten halls hold {n} works – Old Masters and Modernism, landscapes and dream worlds, the cheerful and the legendary. Every work tells a story of its own, which you can read next to the picture.</p>\n<h2>How our works are made</h2><p>The works are originals of the Rubiy studio. They are made digitally: we design subject, style and story, create the pictures with generative imaging software, select them, enlarge them for print and write each work’s story. They look like paintings – but they are not hand-painted one-offs; they are high-quality prints of these digital originals.</p>\n<h2>Printed to order</h2><p>Every piece is made only when you order it – by specialised print partners, mostly in Europe. For every product we name the material exactly as the maker describes it and show the maker’s original text. Depending on the product, the canvases are cotton or a cotton-polyester fabric on a wooden stretcher – the material painters work on.</p>\n<h2>Clear prices</h2><p>You see the price of the work and the shipping cost separately. We charge shipping at exactly the print shop’s rate, with no mark-up; VAT and any customs duty are included. Nothing is added at your door.</p>\n<h2>A digital edition as well</h2><p>Every print you buy comes with a free NFT edition of the work on Base. <a href=\"{p}/nft\">More about the editions</a>.</p><h2>The halls</h2><ul class=\"hall-list\">{halls}</ul>",
-    "nft": "<p class=\"lead\">Every print you buy comes with a free digital edition of the work – an NFT on Base, Coinbase’s Ethereum network.</p>\n<h2>How it works</h2><ol><li>You buy a print – canvas, poster or another product.</li><li>Your order page shows one edition of the work for every piece you bought.</li><li>You connect your wallet (e.g. Coinbase Wallet or MetaMask) and collect the edition. You pay the network fee on Base yourself – usually a few cents.</li></ol>\n<h2>The rules – fixed in the contract</h2><ul><li>One contract address per hall: ten contracts (ERC-1155), each work is a token of its hall.</li><li>At most 10,000 editions per work – the contract cannot issue more.</li><li>Every edition belongs to a paid print; each right can be redeemed once.</li><li>A 10% creator fee applies on resale (ERC-2981). The rate is fixed for good in the contract; marketplaces that support the standard pay it automatically.</li></ul>\n<p class=\"muted small\">The edition is a free extra with the print, not an investment. It allows private display of the work; no further rights in the work are transferred.</p>",
+    "about": "<p class=\"lead\">Rubiy is an online gallery and art dealer. Ten halls hold {n} works – Old Masters and Modernism, landscapes and dream worlds, the cheerful and the legendary. Every work tells a story of its own, which you can read next to the picture.</p>\n<h2>How our works are made</h2><p>The works are originals of the Rubiy studio. They are made digitally: we design subject, style and story, create the pictures with generative imaging software, select them, enlarge them for print and write each work’s story. They look like paintings – but they are not hand-painted one-offs; they are high-quality prints of these digital originals.</p>\n<h2>Printed to order</h2><p>Every piece is made only when you order it – by specialised print partners, mostly in Europe. For every product we name the material exactly as the maker describes it and show the maker’s original text. Depending on the product, the canvases are cotton or a cotton-polyester fabric on a wooden stretcher – the material painters work on.</p>\n<h2>Clear prices</h2><p>You see the price of the work and the shipping cost separately. We charge shipping at exactly the print shop’s rate, with no mark-up; VAT and any customs duty are included. Nothing is added at your door.</p>\n<h2>Also as an NFT</h2><p>Every work is also sold as a single NFT (1/1) on Base – separately from the print, at its own price. <a href=\"{p}/nft\">See the NFT works</a>.</p><h2>The halls</h2><ul class=\"hall-list\">{halls}</ul>",
     "versand": "<h2>Delivery countries</h2><p>We deliver to all 27 EU member states: {cc}.</p>\n<h2>Prices and shipping costs</h2><p>All prices are final prices in euros including VAT. The price of the work and the shipping cost are shown separately – on the product page, in the cart and at PayPal. The buyer pays the shipping: exactly what the Printify print shop charges for delivery to your country, plus VAT and – for makers outside the EU – the EU import charge. Rubiy adds nothing to the shipping. Customs and import charges are thus paid; nothing is added on delivery. Prices can differ by destination country because taxes and shipping rates differ; you see them before you order.</p>\n<h2>Carriers</h2><p>Printify does not ship itself: every piece is made by the print shop that produces it and sent from there with that shop’s carrier – for example DHL, UPS, GLS or the national post. You see the carrier and the tracking number with your order as soon as the parcel is on its way.</p>\n<h2>Payment</h2><p>You pay securely with PayPal – with your PayPal account or the payment methods PayPal offers you (e.g. direct debit or credit and debit card, also without a PayPal account). Your account is charged when you place the order.</p>\n<h2>Production and delivery time</h2><p>Every piece is made individually after you order and then shipped with tracking. The production time is stated by the maker; the shipping time is estimated by our print service Printify for each country – you also see both on the product page. If an order contains products from different makers, they arrive in separate parcels.</p>"
   },
   "withdrawForm": {

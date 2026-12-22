@@ -9,7 +9,7 @@ import { EU } from './pricing.js';
 const cdnOf = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 const siteOf = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 export const pre = (lang) => (lang === 'de' ? '' : `/${lang}`);
-const VERSION = '20261221w';
+const VERSION = '20261222b';
 
 export function img(env, w, size = 'w', cls = '', eager = false, lang = 'de') {
   const c = cdnOf(env);
@@ -84,7 +84,7 @@ function intro(lang) {
 }
 
 // ---------- Home ----------
-export function home(env, lang, index) {
+export function home(env, lang, index, extra = {}) {
   const t = T[lang];
   const p = pre(lang);
   const works = index?.works || [];
@@ -96,7 +96,7 @@ export function home(env, lang, index) {
     const thumbs = ws.slice(0, 3).map((w) => `<img src="${cdnOf(env)}/t/${w.id}.webp" alt="" loading="lazy" width="${w.w}" height="${w.h}" style="background-image:url('${w.lqip || ''}')">`).join('');
     return `<a class="hall reveal" href="${p}/galerie/${g.slug}" style="--hall:${g.color}"><span class="numeral">${g.hall}</span>
 <span class="hall-thumbs">${thumbs || '<span class="hall-empty"></span>'}</span><span class="hall-name">${esc(g.name[lang])}</span>
-<span class="hall-line">${esc(g.line[lang])}</span><span class="hall-count">${ws.length} ${esc(t.works)}</span></a>`;
+<span class="hall-line">${esc(g.line[lang])}</span><span class="hall-count">${ws.length} ${esc(t.works)} · ${ws.length} NFT</span></a>`;
   }).join('');
   const body = `<section class="hero">${hero ? `<div class="hero-art"><a class="frame gilded kenburns" href="${p}/werk/${hero.id}">${img(env, hero, 'w', '', true, lang)}</a>
 <p class="hero-caption"><span>${esc(t.heroCta2)}</span> ${titleOf(hero, lang)} · ${esc(gallery(hero.gallery)?.name[lang] || '')}</p></div>` : ''}
@@ -104,9 +104,9 @@ export function home(env, lang, index) {
 <p class="ctas"><a class="btn gold" href="${p}/#hallen">${esc(t.heroCta)}</a>${hero ? `<a class="btn ghost" href="${p}/werk/${hero.id}">${esc(t.heroCta2)}</a>` : ''}</p></div></section>
 <section class="band promise reveal"><h2 class="eyebrow">${esc(t.promiseTitle)}</h2><ul>${t.promise.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>
 <section class="halls-wrap" id="hallen"><header class="section-head reveal"><p class="kicker">I – X</p><h2 class="display">${esc(t.hallsTitle)}</h2><p class="lead">${esc(t.hallsText)}</p></header>
-<div class="halls">${halls}</div></section>
+<div class="halls">${halls}</div>${extra.stock || ''}</section>
 ${latest.length ? `<section class="latest"><header class="section-head reveal"><h2 class="display">${esc(t.newTitle)}</h2></header><div class="wall-grid">${latest.map((w) => card(env, lang, w)).join('')}</div>
-<p class="center"><a class="btn ghost" href="${p}/werke">${esc(t.allWorks)}</a></p></section>` : ''}
+<p class="center"><a class="btn ghost" href="${p}/werke">${esc(t.allWorks)}</a></p></section>` : ''}${extra.nft || ''}
 <section class="how"><header class="section-head reveal"><h2 class="display">${esc(t.howTitle)}</h2></header><ol class="steps">${t.how.map(([h, x], i) => `<li class="reveal"><span class="step-n">${['I', 'II', 'III', 'IV'][i]}</span><h3>${esc(h)}</h3><p>${esc(x)}</p></li>`).join('')}</ol></section>`;
   return page(env, lang, {
     path: '/', body, intro: true, chatHint: true, bodyClass: 'home', image: hero ? `${cdnOf(env)}/og/${hero.id}.jpg` : undefined,
@@ -126,7 +126,7 @@ export function hallPage(env, lang, g, works) {
   const i = GALLERIES.indexOf(g);
   const prev = GALLERIES[(i + 9) % 10], next = GALLERIES[(i + 1) % 10];
   const body = `<section class="hall-head" style="--hall:${g.color}"><p class="numeral big">${g.hall}</p><p class="kicker">${esc(t.hall)} ${g.hall}</p>
-<h1 class="display">${esc(g.name[lang])}</h1><p class="lead">${esc(g.line[lang])}</p></section>
+<h1 class="display">${esc(g.name[lang])}</h1><p class="lead">${esc(g.line[lang])}</p><p class="hall-total">${works.length} ${esc(t.works)} · ${works.length} NFT</p></section>
 <section class="wall-grid hall-grid" style="--hall:${g.color}">${works.map((w) => card(env, lang, w)).join('') || `<p class="center muted">${esc(t.soon)}</p>`}</section>
 <nav class="hall-nav"><a href="${pre(lang)}/galerie/${prev.slug}">← ${prev.hall} · ${esc(prev.name[lang])}</a><a href="${pre(lang)}/galerie/${next.slug}">${next.hall} · ${esc(next.name[lang])} →</a></nav>`;
   return page(env, lang, { path: `/galerie/${g.slug}`, title: `${g.name[lang]} – ${t.hall} ${g.hall} · Rubiy`, description: g.line[lang], body, active: 'halls', bodyClass: 'hall-page', image: works[0] ? `${cdnOf(env)}/og/${works[0].id}.jpg` : undefined });
@@ -135,8 +135,8 @@ export function hallPage(env, lang, g, works) {
 export function worksPage(env, lang, index) {
   const t = T[lang];
   const works = index?.works || [];
-  const body = `<section class="section-head"><h1 class="display">${esc(t.allWorks)}</h1></section>
-<div class="filters" role="tablist">${['<button class="on" data-filter="*">∗</button>', ...GALLERIES.map((g) => `<button data-filter="${g.slug}" style="--hall:${g.color}">${g.hall} · ${esc(g.name[lang])}</button>`)].join('')}</div>
+  const body = `<section class="section-head"><h1 class="display">${esc(t.allWorks)}</h1><p class="lead count">${works.length} ${esc(t.works)} · ${works.length} NFT</p></section>
+<div class="filters" role="tablist">${['<button class="on" data-filter="*">∗</button>', ...GALLERIES.map((g) => `<button data-filter="${g.slug}" style="--hall:${g.color}">${g.hall} · ${esc(g.name[lang])} (${works.filter((w) => w.gallery === g.slug).length})</button>`)].join('')}</div>
 <section class="wall-grid" data-filterable>${works.map((w) => card(env, lang, w).replace('class="card reveal"', `class="card reveal" data-hall="${w.gallery}"`)).join('')}</section>`;
   return page(env, lang, { path: '/werke', title: `${t.allWorks} · Rubiy`, body, active: 'works' });
 }
@@ -165,7 +165,7 @@ export function workPage(env, lang, w, ctx) {
 <label class="field"><span>${esc(t.chooseVariant)}</span><select data-variant></select></label>
 <label class="field qty"><span>${esc(t.qty)}</span><select data-qty>${[1, 2, 3, 4, 5].map((n) => `<option>${n}</option>`).join('')}</select></label>
 <p class="price"><span data-price>—</span><em class="price-split" data-price-split></em><small>${esc(t.priceNote)}</small></p>
-<button class="btn gold wide" data-add>${esc(t.addToCart)}</button><p class="nft-note">◆ ${esc(t.nftIncluded)}</p>
+<button class="btn gold wide" data-add>${esc(t.addToCart)}</button>${ctx.nftNote || ''}
 <p class="eta" data-eta></p><div class="material" data-material></div><p class="muted" data-empty hidden>${esc(ctx.offers?.length ? t.notOffered : t.soon)}</p></div></section>
 <script type="application/json" id="boot">${JSON.stringify(boot).replace(/</g, '\\u003c')}</script>`;
   const site = siteOf(env);
@@ -212,11 +212,7 @@ ${ctx.justPaid && paid ? `<p class="okay big">${esc(t.thanks)}</p>` : ''}
 <div class="status-card ${sad ? 'sad' : ''}"><p class="eyebrow">${esc(t.status)}</p><p class="status-now">${esc(t.statuses[o.status] || o.status)}</p>${etaLine}
 ${sad ? '' : `<ol class="track">${steps}</ol>`}${ship ? `<div class="parcels">${ship}</div>` : paid && !sad ? `<p class="muted small">${esc(t.trackSoon)}</p>` : ''}</div>
 <ul class="order-items">${items}</ul><p class="total">${esc(t.total)}: ${eur(o.total, lang)}</p>
-<section class="claims" data-claims data-order="${esc(o.id)}" data-k="${esc(ctx.k)}"><h2 class="display small">${esc(t.claimTitle)}</h2>
-<p>${esc(paid ? t.claimText : t.claimAfterPay)}</p>${paid ? `<div data-claim-list>${ctx.rights.map((r) => `<div class="claim" data-item="${r.item}" data-unit="${r.unit}"><img src="${cdnOf(env)}/t/${esc(r.work)}.webp" alt="" width="64" height="64"><span>${esc(r.title)}</span>
-<button class="btn ghost" data-claim ${ctx.deployed[r.gallery] && !ctx.claimed[`${r.item}/${r.unit}`] ? '' : 'disabled'}>${ctx.claimed[`${r.item}/${r.unit}`] ? esc(t.claimed) : esc(t.claim)}</button></div>`).join('')}</div>
-${Object.values(ctx.deployed).some(Boolean) ? '' : `<p class="muted">${esc(t.claimWait)}</p>`}` : ''}</section>
-<p class="muted small">${esc(t.keepLink)} · <a href="${p}/vertrag-widerrufen?bestellung=${esc(o.id)}">${esc(t.withdrawLink)}</a></p></section>`;
+<span hidden data-order-memo data-order="${esc(o.id)}" data-k="${esc(ctx.k)}"></span><p class="muted small">${esc(t.keepLink)} · <a href="${p}/vertrag-widerrufen?bestellung=${esc(o.id)}">${esc(t.withdrawLink)}</a></p></section>`;
   return page(env, lang, { path: `/bestellung/${o.id}`, title: `${t.orderTitle} ${o.id} · Rubiy`, body, extraHead: '<meta name="robots" content="noindex">' });
 }
 

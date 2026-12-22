@@ -1,5 +1,7 @@
-// Rubiy NFT editions on Base: one ERC-1155 contract per gallery (contracts/src/RubiyGallery.sol), token id = the number
-// of the work in its gallery, at most 10,000 editions each, 10 % royalty (ERC-2981) to the owner, fixed in the contract.
+// Rubiy NFTs on Base: one ERC-1155 contract per gallery (contracts/src/RubiyGallery.sol), token id = the number of the
+// work in its gallery, 10 % royalty (ERC-2981) to the owner, fixed in the contract. Every work is one NFT (1/1), sold
+// separately from the print (owner, 22 Dec 2026: no free NFT any more); the edition contract here is not deployed until
+// the 1/1 sale contract replaces it.
 //
 // Keys live only as Worker secrets, created by the deploy workflow (nobody types them anywhere):
 //   NFT_SIGNER_KEY   signs claim vouchers after a paid order
@@ -168,7 +170,7 @@ export async function metadata(env, slug, file) {
   if (file === 'contract.json') {
     return {
       name: `Rubiy · ${g.name.de}`, symbol: g.symbol,
-      description: `${g.line.de}\n\n${g.line.en}\n\nHalle ${g.hall} der Online-Galerie rubiy.de. Jede Edition gehört zu einem gekauften Rubiy-Druck. Max. 10.000 Editionen je Werk.`,
+      description: `${g.line.de}\n\n${g.line.en}\n\nHalle ${g.hall} der Online-Galerie rubiy.de: jedes Werk ist ein einzelnes NFT (1/1), getrennt vom Druck verkauft. Hall ${g.hall} of the online gallery rubiy.de: every work is a single NFT (1/1), sold separately from the print.`,
       image: `${site(env)}/nft/${slug}/cover.svg`, external_link: `${site(env)}/galerie/${slug}`, seller_fee_basis_points: 1000,
     };
   }
@@ -177,11 +179,11 @@ export async function metadata(env, slug, file) {
   const work = await loadWork(env, `${slug}-${String(n).padStart(2, '0')}`);
   if (!work) return null;
   return {
-    name: workTitle(work, 'de'), description: `${workStory(work, 'en').split('\n\n')[0]}\n\n— Rubiy · ${g.name.en}, hall ${g.hall}. Edition of max. 10,000, given free to buyers of the print.`,
+    name: workTitle(work, 'de'), description: `${workStory(work, 'en').split('\n\n')[0]}\n\n— Rubiy · ${g.name.en}, hall ${g.hall}. A single NFT (1/1), sold separately from the print.`,
     image: `${site(env)}/nft/${slug}/img/${n}.webp`, external_url: `${site(env)}/werk/${work.id}`,
     attributes: [
       { trait_type: 'Gallery', value: g.name.en }, { trait_type: 'Hall', value: g.hall },
-      { trait_type: 'Format', value: { P: 'Portrait', L: 'Landscape', S: 'Square' }[work.orient] }, { trait_type: 'Max editions', value: 10000, display_type: 'number' },
+      { trait_type: 'Format', value: { P: 'Portrait', L: 'Landscape', S: 'Square' }[work.orient] }, { trait_type: 'Edition', value: '1/1' }, { trait_type: 'Max supply', value: 1, display_type: 'number' },
     ],
     properties: { titles: { de: workTitle(work, 'de'), en: workTitle(work, 'en'), fr: workTitle(work, 'fr') }, contract: st?.contracts?.[slug]?.address || null },
   };
