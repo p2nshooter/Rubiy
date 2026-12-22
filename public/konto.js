@@ -52,3 +52,38 @@ if (document.querySelector('[data-konto-basket][data-signed-in]')) {
     }
   })();
 }
+// Wallet: sign in with it, or link it to the account. The wallet signs a short text from the Worker (personal_sign) –
+// free, no transaction, nothing leaves the wallet but the signature.
+const hexOf = (s) => `0x${[...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+document.querySelectorAll('[data-wallet-sign]').forEach((btn) => btn.addEventListener('click', async () => {
+  const msg = btn.parentElement.querySelector('[data-wallet-msg]');
+  const say = (text) => { if (msg) { msg.textContent = text || ''; msg.className = 'bad small'; } };
+  const eth = window.ethereum;
+  if (!eth) { say(btn.dataset.noWallet); return; }
+  btn.disabled = true;
+  try {
+    const [address] = await eth.request({ method: 'eth_requestAccounts' });
+    const c = await post('/api/konto/dompet/pesan', { address, link: btn.dataset.link === '1', lang: btn.dataset.lang });
+    if (!c.message) throw new Error('nonce');
+    const signature = await eth.request({ method: 'personal_sign', params: [hexOf(c.message), address] });
+    const r = await post('/api/konto/dompet', { message: c.message, exp: c.exp, token: c.token, signature });
+    if (r.ok) { location.reload(); return; }
+    say(r.status === 409 ? btn.dataset.taken : btn.dataset.fail);
+  } catch {
+    say(btn.dataset.fail);
+  }
+  btn.disabled = false;
+}));
+// The free canvas: the address entered here is where the canvas is sent; tracking appears here once it ships.
+document.querySelectorAll('[data-canvas-claim]').forEach((f) => f.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  let t = {};
+  try { t = JSON.parse(f.dataset.t || '{}'); } catch { t = {}; }
+  const msg = f.querySelector('[data-canvas-msg]');
+  const btn = f.querySelector('button');
+  btn.disabled = true;
+  const r = await post('/api/konto/kanvas', { ...Object.fromEntries(new FormData(f)), work: f.dataset.work, lang: f.dataset.lang });
+  msg.textContent = r.ok ? t.done : (t[r.error] || t.fail || '');
+  msg.className = r.ok ? 'okay small' : 'bad small';
+  if (r.ok) setTimeout(() => location.reload(), 1500); else btn.disabled = false;
+}));

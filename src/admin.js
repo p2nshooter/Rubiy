@@ -19,7 +19,8 @@ import { ADMIN_LANGS, ADMIN_NAMES, adminLang, textOf, statusOf, eurOf, numOf, in
 import { panel } from './panel.js';
 import { LINES, GROUPS } from './lines.js';
 import { printFile, printSize, DOWNLOAD_LONG, PRINT_LONG } from './print.js';
-import { soldSet } from './nft-sale.js';
+import { soldSet, canvasList, canvasSet, CANVAS_STATES } from './nft-sale.js';
+import { trackLink } from './nft-pages.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { workTitle } from './worktext.js';
 import { quote, settings, multOf, MULT_MIN, MULT_MAX } from './pricing.js';
@@ -63,6 +64,7 @@ function shell(lang, title, body, here = '/admin', bare = false) {
     ...SECTIONS.map(([id, k, ic]) => sec(id, t[k], ic)),
     { href: '/admin/verkaeufe', label: t.sales, icon: 'chart', on: here.startsWith('/admin/verkaeufe') },
     { href: '/admin/reklamationen', label: t.complaints, icon: 'alert', on: here.startsWith('/admin/reklamationen') },
+    { href: '/admin/kanvas', label: t.kLink, icon: 'gem', on: here.startsWith('/admin/kanvas') },
     { group: t.gShop },
     sec('harga', t.pricing, 'tag'), sec('katalog', t.gallery, 'image'), sec('pembayaran', t.payments, 'card'), sec('nft', 'NFT', 'hex'),
     { group: t.gSystem },
@@ -86,9 +88,37 @@ function printCard(t, lang, index, sold) {
   const ids = [...sold].sort();
   const count = (slug) => (index?.works || []).filter((w) => w.gallery === slug).length;
   return `<div class="admin-card"><h2>${esc(t.printTitle)}</h2><p class="small muted">${esc(t.printNote)}</p>
+<p><a class="btn gold" href="/admin/kanvas">${esc(t.kLink)} →</a></p>
 <h3>${esc(t.printSold)}</h3>${ids.length ? `<div class="table-wrap"><table class="admin-table"><tbody>${ids.map((id) => `<tr><td><code>${esc(id)}</code></td><td>${esc(titleOf(byId.get(id), lang))}</td><td>${dlLinks(t, id)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${esc(t.printNoSold)}</p>`}
 <h3>${esc(t.printGalleries)}</h3><p>${GALLERIES.map((g) => `<a class="btn ghost" href="/admin/cetak/${g.slug}">${esc(galleryName(g, lang))} · ${count(g.slug)}</a>`).join(' ')}</p></div>`;
 }
+// Canvas claims from NFT owners (owner, 22 Dec 2026: „munculkan di portal admin semua yg claim NFT untuk di cetak“): the
+// address to send to, the print file (enlarged while downloading), and courier + tracking number, which the buyer then sees
+// in the member portal.
+async function canvasPage(env, lang) {
+  const t = textOf(lang);
+  const [list, index] = await Promise.all([canvasList(env), loadIndex(env)]);
+  const byId = new Map((index?.works || []).map((w) => [w.id, w]));
+  const cards = list.map((c) => {
+    const a = c.address || {};
+    const addr = [a.name, a.street, a.extra, [a.zip, a.city].filter(Boolean).join(' '), a.region, a.country].filter(Boolean).map(esc).join('<br>');
+    const tr = trackLink(c);
+    return `<article class="admin-card"><h2>${esc(titleOf(byId.get(c.work), lang))} <code class="small">${esc(c.work)}</code></h2>
+<dl class="kv"><dt>${esc(t.kStatus)}</dt><dd><b>${esc(t.kSt[c.status] || c.status)}</b></dd><dt>${esc(t.kAt)}</dt><dd>${esc(String(c.at).slice(0, 16).replace('T', ' '))}</dd>
+<dt>${esc(t.kValue)}</dt><dd>${esc(new Intl.NumberFormat(intlOf(lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(c.usd) || 0))}</dd><dt>${esc(t.kSize)}</dt><dd>${esc(c.size?.label || '—')}</dd>
+<dt>${esc(t.kAddress)}</dt><dd>${addr}</dd><dt>${esc(t.kContact)}</dt><dd>${esc(a.phone || '')}<br>${esc(a.email || '')}</dd><dt>${esc(t.kWallet)}</dt><dd><code>${esc(c.wallet || '')}</code></dd>
+${c.number ? `<dt>${esc(t.kNumber)}</dt><dd>${esc(c.carrier || '')} <code>${esc(c.number)}</code>${tr ? ` <a href="${esc(tr)}" target="_blank" rel="noopener">↗</a>` : ''}</dd>` : ''}</dl>
+<p>${dlLinks(t, c.work)}</p>
+<form method="post" action="/admin/save" class="admin-grid"><input type="hidden" name="type" value="canvas"><input type="hidden" name="work" value="${esc(c.work)}">
+<label class="field"><span>${esc(t.kStatus)}</span><select name="status">${CANVAS_STATES.map((s) => `<option value="${s}" ${s === c.status ? 'selected' : ''}>${esc(t.kSt[s])}</option>`).join('')}</select></label>
+<label class="field"><span>${esc(t.kCarrier)}</span><input name="carrier" value="${esc(c.carrier || '')}" maxlength="60" placeholder="DHL Express / Pos Indonesia EMS"></label>
+<label class="field"><span>${esc(t.kNumber)}</span><input name="number" value="${esc(c.number || '')}" maxlength="80"></label>
+<label class="field"><span>${esc(t.kUrl)}</span><input name="url" type="url" value="${esc(c.url || '')}" placeholder="https://"></label>
+<p><button class="btn gold">${esc(t.save)}</button></p></form></article>`;
+  }).join('');
+  return `<div class="admin-card"><h1>${esc(t.kTitle)}</h1><p class="small muted">${esc(t.kNote)}</p></div>${cards || `<div class="admin-card"><p class="muted">${esc(t.kNone)}</p></div>`}`;
+}
+
 async function printPage(env, lang, slug) {
   const t = textOf(lang);
   const [index, sold] = await Promise.all([loadIndex(env), soldSet(env).catch(() => new Set())]);
@@ -382,6 +412,12 @@ export async function admin(request, env, path) {
       await putJSON(env.DATA, 'config/impressum.json', { ...doc, updated: new Date().toISOString() });
       return back('impSaved', 'impressum');
     }
+    if (type === 'canvas') {
+      const work = String(form.get('work') || '');
+      const f = Object.fromEntries(['status', 'carrier', 'number', 'url'].map((k) => [k, String(form.get(k) || '')]));
+      if (!(await canvasSet(env, work, f))) return html(shell(lang, t.error, `<p class="warn">${esc(t.badRequest)}</p>`, '/admin/kanvas'), 400, H);
+      return new Response(null, { status: 303, headers: { ...H, location: `/admin/kanvas#${work}` } });
+    }
     if (type === 'nft-owner') {
       const a = String(form.get('address') || '').trim();
       const st = await nftState(env);
@@ -416,6 +452,7 @@ export async function admin(request, env, path) {
   }
   if (path === '/admin/status.json') return json(await nftStatus(env), 200, H);
   if (path === '/admin/reklamationen') return html(shell(lang, t.complaints, await complaintsAdmin(env, lang), path), 200, H);
+  if (path === '/admin/kanvas') return html(shell(lang, t.kTitle, await canvasPage(env, lang), path), 200, H);
   if (path === '/admin/verkaeufe') return html(shell(lang, t.sales, await salesPage(env, url, lang), path), 200, H);
   if (path === '/admin/verkaeufe.csv') return salesCsv(env, url, lang);
   const m = path.match(/^\/admin\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})$/);
