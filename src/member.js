@@ -16,6 +16,7 @@ import { T as BASE } from './i18n.js';
 import { loadIndex } from './catalog.js';
 import { saleConfig } from './nft-config.js';
 import { portalSection } from './nft-pages.js';
+import { soldSet } from './nft-sale.js';
 import { nt } from './nft-text.js';
 
 const COOKIE = 'rb_konto';
@@ -145,7 +146,7 @@ export async function portal(request, env, lang) {
 <p class="small"><a href="${p || '/'}">← rubiy.de</a></p></section>`;
     return frame(lang, t.title, body);
   }
-  const [doc0, index, cfg] = await Promise.all([getJSON(env.DATA, key), loadIndex(env), saleConfig(env)]);
+  const [doc0, index, cfg, sold] = await Promise.all([getJSON(env.DATA, key), loadIndex(env), saleConfig(env), soldSet(env)]);
   const doc = doc0 || { orders: [], cart: [] };
   const orders = (await Promise.all(doc.orders.slice(0, 100).map((id) => getJSON(env.DATA, `orders/${id}.json`)))).filter(Boolean);
   const total = orders.reduce((n, o) => n + (['refunded', 'cancelled'].includes(o.status) ? 0 : o.total), 0);
@@ -172,7 +173,7 @@ ${s.shipments.map((x) => `<p class="small">${esc((x.carrier || '').toUpperCase()
   const body = `${sec('ringkasan', t.title, `<div class="kpis"><div><span>${esc(t.orders)}</span><b>${orders.length}</b></div><div class="hl"><span>${esc(t.spent)}</span><b>${esc(money(total, lang))}</b></div><div><span>${esc(t.basket)}</span><b>${(doc.cart || []).reduce((n, i) => n + (Number(i.qty) || 0), 0)}</b></div></div>${last}`)}
 ${sec('pesanan', t.orders, cards.join('') || `<div class="admin-card"><p class="muted">${esc(t.none)}</p></div>`)}
 ${sec('keranjang', t.basket, `<div class="admin-card"><h2>${esc(t.basket)}</h2><div data-konto-basket data-signed-in="1">${basket}</div><p><a class="btn gold" href="${p}/warenkorb">${esc(t.toBasket)} →</a></p></div>`)}
-${sec('nft', nt(lang).title, portalSection(env, lang, index, cfg))}`;
+${sec('nft', nt(lang).title, portalSection(env, lang, index, cfg, sold))}`;
   const nav = [
     { href: '#ringkasan', label: t.title, icon: 'home', section: true },
     { href: '#pesanan', label: t.orders, icon: 'orders', section: true, badge: orders.length || '' },

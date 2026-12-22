@@ -1,10 +1,9 @@
 // Rubiy NFTs on Base: one ERC-1155 contract per gallery (contracts/src/RubiyGallery.sol), token id = the number of the
-// work in its gallery, 10 % royalty (ERC-2981) to the owner, fixed in the contract. Every work is one NFT (1/1), sold
-// separately from the print (owner, 22 Dec 2026: no free NFT any more); the edition contract here is not deployed until
-// the 1/1 sale contract replaces it.
+// work in its gallery, every work exists once (1/1), 10 % royalty (ERC-2981) to the owner, fixed in the contract.
+// Sold on its own by lazy mint (src/nft-sale.js), separately from the print; there is no free NFT (owner, 22 Dec 2026).
 //
 // Keys live only as Worker secrets, created by the deploy workflow (nobody types them anywhere):
-//   NFT_SIGNER_KEY   signs claim vouchers after a paid order
+//   NFT_SIGNER_KEY   signs sale vouchers (price, buyer wallet, 20 minutes)
 //   NFT_DEPLOYER_KEY a gas wallet that deploys the 10 contracts – it does so by itself once it holds enough ETH on Base
 // NFT_OWNER (the owner's wallet: contract owner + royalty receiver) is a Worker secret or saved by the owner on /admin;
 // without it nothing deploys.
@@ -12,8 +11,8 @@ import { getJSON, putJSON } from './store.js';
 import { workTitle, workStory } from './worktext.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { GALLERY_BYTECODE } from './nft-artifact.js';
-import { abi, addressOf, bytes, call, checksum, claimDigest, concat, createAddress, isAddress, keccak, rpc, signDigest, signTx, toHex, CHAINS } from './eth.js';
-import { json, readJSON, verify, log } from './util.js';
+import { abi, addressOf, bytes, call, checksum, concat, createAddress, isAddress, keccak, rpc, signTx, toHex, CHAINS } from './eth.js';
+import { log } from './util.js';
 import { loadIndex, loadWork } from './catalog.js';
 
 export const chainOf = (env) => Number(env.NFT_CHAIN_ID || 8453);
@@ -49,8 +48,8 @@ async function l1Fee(chain, size) {
 
 function deployData(env, g, owner) {
   const signer = addressOf(env.NFT_SIGNER_KEY);
-  const args = abi(['string', 'string', 'string', 'string', 'address', 'address'], [
-    `Rubiy · ${g.name.de}`, g.symbol, `${site(env)}/nft/${g.slug}/`, `${site(env)}/nft/${g.slug}/contract.json`, signer, owner,
+  const args = abi(['string', 'string', 'string', 'string', 'address', 'address', 'address'], [
+    `Rubiy · ${g.name.de}`, g.symbol, `${site(env)}/nft/${g.slug}/`, `${site(env)}/nft/${g.slug}/contract.json`, signer, owner, CHAINS[chainOf(env)].usdc,
   ]);
   return toHex(concat(bytes(GALLERY_BYTECODE), args));
 }
@@ -74,6 +73,10 @@ export async function estimate(env) {
   return doc;
 }
 
+// The contract version (hash of its creation code): a deployment sent with other code – such as the old edition
+// contract – is never recorded as a sale contract.
+const CODE = toHex(keccak(bytes(GALLERY_BYTECODE))).slice(0, 18);
+
 export async function deployStep(env, max = 3) {
   const chain = chainOf(env);
   if (!env.NFT_DEPLOYER_KEY || !env.NFT_SIGNER_KEY) return { state: 'keys-missing' };
@@ -83,8 +86,9 @@ export async function deployStep(env, max = 3) {
   const st = (await nftState(env)) || { chain, deployer: me, contracts: {}, pending: {} };
   st.deployer = me;
   for (const [slug, p] of Object.entries(st.pending || {})) {
+    if (p.code !== CODE) { await log(env, 'nft-deploy-ignored', { slug, tx: p.tx }); delete st.pending[slug]; continue; }
     const rc = await rpc(chain, 'eth_getTransactionReceipt', [p.tx]).catch(() => null);
-    if (rc?.status === '0x1') { st.contracts[slug] = { address: checksum(rc.contractAddress), tx: p.tx, block: Number(rc.blockNumber), at: new Date().toISOString() }; delete st.pending[slug]; }
+    if (rc?.status === '0x1') { st.contracts[slug] = { address: checksum(rc.contractAddress), tx: p.tx, block: Number(rc.blockNumber), code: CODE, at: new Date().toISOString() }; delete st.pending[slug]; }
     else if (rc?.status === '0x0' || Date.now() - Date.parse(p.at) > 3600_000) { await log(env, 'nft-deploy-dropped', { slug, tx: p.tx }); delete st.pending[slug]; }
   }
   const todo = GALLERIES.filter((g) => !st.contracts[g.slug] && !st.pending[g.slug]);
@@ -101,7 +105,7 @@ export async function deployStep(env, max = 3) {
       if (balance < need) break;
       const raw = signTx({ chainId: chain, nonce, gas, data, ...f }, env.NFT_DEPLOYER_KEY);
       const tx = await rpc(chain, 'eth_sendRawTransaction', [raw]);
-      st.pending[g.slug] = { tx, nonce: Number(nonce), address: createAddress(me, nonce), at: new Date().toISOString() };
+      st.pending[g.slug] = { tx, nonce: Number(nonce), address: createAddress(me, nonce), code: CODE, at: new Date().toISOString() };
       await log(env, 'nft-deploy-sent', { slug: g.slug, tx });
       nonce += 1n;
       balance -= need;
@@ -112,54 +116,6 @@ export async function deployStep(env, max = 3) {
   st.left = GALLERIES.filter((g) => !st.contracts[g.slug]).length;
   await putJSON(env.DATA, KEY(env), st);
   return { state: st.left ? (sent || Object.keys(st.pending).length ? 'deploying' : 'waiting-gas') : 'ready', left: st.left, sent };
-}
-
-// Claim rights of a paid order: one per unit of every item. order id for the contract = keccak("<order>/<item>/<unit>").
-export function rights(order) {
-  const out = [];
-  order.items.forEach((it, i) => {
-    for (let u = 0; u < it.qty; u += 1) out.push({ item: i, unit: u, gallery: it.gallery, token: it.token, work: it.work, title: it.title, ref: toHex(keccak(`${order.id}/${i}/${u}`)) });
-  });
-  return out;
-}
-
-const PAID = ['paid', 'submitting', 'submitted', 'in_production', 'shipped', 'delivered'];
-
-// POST /api/nft/voucher { order, k, item, unit, to } → { chainId, contract, data } (the buyer's wallet sends it and pays gas)
-export async function voucher(request, env) {
-  const b = await readJSON(request);
-  const id = String(b.order || '');
-  if (!(await verify(env, 'order', id, b.k))) return json({ error: 'TOKEN' }, 403);
-  const order = await getJSON(env.DATA, `orders/${id}.json`);
-  if (!order || !PAID.includes(order.status)) return json({ error: 'NOT_PAID' }, 409);
-  const r = rights(order).find((x) => x.item === Number(b.item) && x.unit === Number(b.unit));
-  if (!r) return json({ error: 'RIGHT' }, 404);
-  if (!isAddress(b.to)) return json({ error: 'ADDRESS' }, 400);
-  const st = await nftState(env);
-  const contract = st?.contracts?.[r.gallery]?.address;
-  if (!contract) return json({ error: 'NOT_DEPLOYED' }, 409);
-  const chain = chainOf(env);
-  const deadline = Math.floor(Date.now() / 1000) + 7 * 86400;
-  const to = checksum(b.to);
-  const sig = signDigest(claimDigest({ chainId: chain, contract, to, id: r.token, order: r.ref, deadline }), env.NFT_SIGNER_KEY);
-  await log(env, 'nft-voucher', { order: id, item: r.item, unit: r.unit, gallery: r.gallery, token: r.token });
-  return json({
-    chainId: chain, chainHex: `0x${chain.toString(16)}`, chainName: CHAINS[chain].name, rpc: CHAINS[chain].rpc[0], explorer: CHAINS[chain].explorer,
-    contract, ref: r.ref, data: call('claim(address,uint256,bytes32,uint256,bytes)', ['address', 'uint256', 'bytes32', 'uint256', 'bytes'], [to, r.token, r.ref, deadline, sig]),
-  });
-}
-
-// Which rights of an order are already minted (read from the contracts).
-export async function claimedMap(env, order) {
-  const st = await nftState(env);
-  const out = {};
-  await Promise.all(rights(order).map(async (r) => {
-    const c = st?.contracts?.[r.gallery]?.address;
-    if (!c) return;
-    const res = await rpc(chainOf(env), 'eth_call', [{ to: c, data: call('claimed(bytes32)', ['bytes32'], [r.ref]) }, 'latest']).catch(() => null);
-    out[`${r.item}/${r.unit}`] = res ? BigInt(res) === 1n : null;
-  }));
-  return out;
 }
 
 // Token metadata (ERC-1155 uri) and collection metadata (contractURI).
@@ -189,7 +145,7 @@ export async function metadata(env, slug, file) {
   };
 }
 
-// Has at least one edition of token <n> been claimed? Read from the gallery contract (totalSupply), so nobody can unlock
+// Has token <n> been minted (bought or claimed)? Read from the gallery contract (totalSupply), so nobody can unlock
 // the clean picture without a real claim. A positive answer never changes again and is kept; a negative one for 5 min.
 const supply = new Map();
 export async function minted(env, slug, n) {
@@ -204,7 +160,7 @@ export async function minted(env, slug, n) {
   return v;
 }
 
-// GET /nft/<gallery>/img/<n>.webp — the NFT picture. Once an edition of the work has been claimed: the painting without
+// GET /nft/<gallery>/img/<n>.webp — the NFT picture. Once the work has been minted: the painting without
 // watermark (1600 px web copy, never the print master). Before that: the public, watermarked image.
 // Owner, 21 Dec 2026: "tanda air hilang ... saat buyer claim bonus NFT nya, buyer sendiri ga bisa download file master nya".
 export async function nftImage(env, slug, n) {

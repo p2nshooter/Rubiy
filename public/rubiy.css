@@ -578,3 +578,17 @@ img[src*="cdn.rubiy.de/"] { -webkit-user-drag: none; -webkit-touch-callout: none
 .nft-info .story { color: #d8cfbf; line-height: 1.7; }
 .lead.count, .hall-total { font: 500 .68rem/1.4 var(--caps); letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin-top: 12px; }
 @media (max-width: 860px) { .nft-detail { grid-template-columns: 1fr; gap: 26px; } .nft-art { position: static; } .stock-total dd { font-size: 1.9rem; } }
+/* NFT purchase with the visitor's wallet (public/nft.js) */
+.nft-consent { display: flex; gap: 10px; align-items: flex-start; font-size: .84rem; line-height: 1.5; color: #d8cfbf; margin: 4px 0 10px; cursor: pointer; }
+.nft-consent input { width: 18px; height: 18px; padding: 0; margin: .15em 0 0; accent-color: var(--gold); flex: none; }
+.nft-consent span { flex: 1; min-width: 0; }
+.nft-buy-form [hidden] { display: none !important; }
+.nft-buy-form.busy .btn { opacity: .55; pointer-events: none; }
+.nft-status { margin: 10px 0 0; padding: 10px 12px; border-inline-start: 3px solid var(--gold); background: rgba(200, 164, 93, .08); font-size: .9rem; line-height: 1.5; color: var(--ivory); }
+.nft-status.ok { border-color: #6fbf8a; background: rgba(111, 191, 138, .1); }
+.nft-status.err { border-color: #d0605e; background: rgba(208, 96, 94, .1); }
+.nft-status.warn { border-color: var(--gold2); }
+.nft-links { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 0; }
+.nft-links a { color: var(--gold2); }
+.nft-nowallet { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: .88rem; color: #d8cfbf; }
+.nft-sold { color: var(--ivory); font-size: .95rem; }

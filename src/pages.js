@@ -9,7 +9,7 @@ import { EU } from './pricing.js';
 const cdnOf = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 const siteOf = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 export const pre = (lang) => (lang === 'de' ? '' : `/${lang}`);
-const VERSION = '20261222b';
+export const VERSION = '20261222c';
 
 export function img(env, w, size = 'w', cls = '', eager = false, lang = 'de') {
   const c = cdnOf(env);

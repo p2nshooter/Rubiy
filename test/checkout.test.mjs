@@ -8,7 +8,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
-import { usd } from '../src/nft-config.js';
+import { usd, listPrice, saleConfig } from '../src/nft-config.js';
+import { addressOf, keccak, recoverAddress, saleDigest, toHex } from '../src/eth.js';
+import { remember } from '../src/store.js';
 
 class R2 {
   constructor() { this.m = new Map(); this.n = 0; }
@@ -43,6 +45,7 @@ const cents = (v) => Math.round(Number(v) * 100);
 const pp = { orders: new Map(), n: 0, captureStatus: 'COMPLETED' };
 const pf = { orders: [], sent: [] };
 const CONTRACT = `0x${'11'.repeat(20)}`;
+const chain = { receipts: new Map() };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(typeof input === 'string' ? input : input.url);
@@ -77,6 +80,13 @@ globalThis.fetch = async (input, init = {}) => {
     const s = url.pathname.match(/^\/v1\/shops\/777\/orders\/(\w+)\/send_to_production\.json$/);
     if (s) { pf.sent.push(s[1]); return json({ id: s[1] }); }
     if (/^\/v1\/shops\/777\/orders\/\w+\.json$/.test(url.pathname)) return json({ total_price: 900, total_shipping: 450, total_tax: 0 });
+  }
+  if (method === 'POST' && body.method === 'eth_getTransactionReceipt') return json({ jsonrpc: '2.0', id: body.id, result: chain.receipts.get(body.params[0]) || null });
+  if (method === 'POST' && body.method === 'eth_call' && body.params[0].data === '0xfeaf968c') {
+    // Chainlink ETH / USD latestRoundData: 1 ETH = 3,000 US dollars (8 decimals), updated now
+    const w = (n) => BigInt(n).toString(16).padStart(64, '0');
+    const now = Math.floor(Date.now() / 1000);
+    return json({ jsonrpc: '2.0', id: body.id, result: `0x${w(1)}${w(3000n * 10n ** 8n)}${w(now)}${w(now)}${w(1)}` });
   }
   if (method === 'POST' && body.method === 'eth_call') {
     // totalSupply(uint256): editions of token 90 have been claimed, of every other token none
@@ -216,4 +226,75 @@ test('NFT works are sold, never given away: offer with price and benefits on the
   assert.equal((await req('/nft/moderne-99')).status, 404);
   assert.match(await (await req('/werke')).text(), /2 Werke · 2 NFT/);
   assert.match(await (await req('/')).text(), /<dt>Werke insgesamt<\/dt><dd>2<\/dd>/);
+});
+
+test('NFT purchase: the Worker signs the price for one wallet in ETH or USDC, the contract accepts only that, and a bought work is sold', async () => {
+  env.NFT_SIGNER_KEY = `0x${'a11ce'.padStart(64, '0')}`;
+  try {
+    const buyer = '0x000000000000000000000000000000000000B0B5';
+    await env.DATA.put('works/moderne-07.json', JSON.stringify({ id: 'moderne-07', gallery: 'moderne', w: 1600, h: 1200, orient: 'L', title: { de: 'Sieben', en: 'Seven', fr: 'Sept' }, story: { de: 'Text.', en: 'Text.', fr: 'Texte.' } }));
+    const idx = { works: [{ id: 'moderne-90', gallery: 'moderne', w: 1600, h: 1600 }, { id: 'abstraktion-01', gallery: 'abstraktion', w: 1600, h: 1200 }, { id: 'moderne-07', gallery: 'moderne', w: 1600, h: 1200 }] };
+    await env.DATA.put('index.json', JSON.stringify(idx));
+    remember('index.json', idx); // a new work appears at once in this isolate, as after the studio adds one
+    const page = await (await req('/id/nft/moderne-07')).text();
+    assert.match(page, /data-nft-buy data-work="moderne-07" data-chain="0x2105"/, 'live: the buy form for the wallet');
+    assert.match(page, /<script type="module" src="\/nft\.js\?v=/);
+    assert.match(page, /metamask\.app\.link\/dapp\/rubiy\.de\/id\/nft\/moderne-07/);
+
+    const usdPrice = listPrice(await saleConfig(env), 'moderne-07');
+    const SEL = toHex(keccak('buy(address,uint256,address,uint256,uint256,bytes)')).slice(0, 10);
+    const decode = (d) => ({ to: `0x${d.slice(34, 74)}`, id: BigInt(`0x${d.slice(74, 138)}`), currency: `0x${d.slice(162, 202)}`, price: BigInt(`0x${d.slice(202, 266)}`), deadline: BigInt(`0x${d.slice(266, 330)}`), sig: `0x${d.slice(458, 588)}` });
+    const signerOf = (v) => recoverAddress(saleDigest({ chainId: 8453, contract: CONTRACT, to: v.to, id: v.id, currency: v.currency, price: v.price, deadline: v.deadline }), v.sig);
+
+    let r = await post('/api/nft/quote', { work: 'moderne-07', currency: 'usdc', to: buyer });
+    assert.equal(r.status, 200);
+    let q = await r.json();
+    assert.equal(q.amount, String(BigInt(Math.round(usdPrice * 100)) * 10_000n), 'USDC has 6 decimals: the price in US dollars');
+    assert.ok(q.data.startsWith(SEL) && q.value === '0x0' && q.contract === CONTRACT && q.chainId === 8453);
+    let v = decode(q.data);
+    assert.equal(v.to.toLowerCase(), buyer.toLowerCase());
+    assert.equal(v.id, 7n);
+    assert.equal(v.currency.toLowerCase(), q.usdc.toLowerCase());
+    assert.equal(v.price, BigInt(q.amount));
+    assert.equal(signerOf(v), addressOf(env.NFT_SIGNER_KEY), 'signed by the shop key the contract trusts');
+
+    r = await post('/api/nft/quote', { work: 'moderne-07', currency: 'eth', to: buyer });
+    q = await r.json();
+    const cents = BigInt(Math.round(usdPrice * 100));
+    const feed = 3000n * 10n ** 8n;
+    assert.equal(q.amount, String((cents * 10n ** 24n + feed - 1n) / feed), 'ETH at the Chainlink rate, rounded up to the wei');
+    assert.equal(BigInt(q.value), BigInt(q.amount));
+    v = decode(q.data);
+    assert.equal(v.currency, `0x${'0'.repeat(40)}`);
+    assert.equal(signerOf(v), addressOf(env.NFT_SIGNER_KEY));
+
+    assert.equal((await post('/api/nft/quote', { work: 'moderne-90', currency: 'eth', to: buyer })).status, 410, 'already minted on the chain: sold');
+    assert.equal((await post('/api/nft/quote', { work: 'moderne-07', currency: 'eth', to: 'nope' })).status, 400);
+    assert.equal((await post('/api/nft/quote', { work: 'nichts-01', currency: 'eth', to: buyer })).status, 404);
+    assert.equal((await req('/api/nft/quote', { method: 'POST', body: '{}', headers: { origin: 'https://evil.example' } })).status, 403);
+
+    // the buyer's transaction: TransferSingle (mint) + Sold, read back from its receipt
+    const tx = `0x${'ab'.repeat(32)}`;
+    const topic = (sig) => toHex(keccak(sig));
+    const w = (x) => BigInt(x).toString(16).padStart(64, '0');
+    const a = (x) => `0x${x.slice(2).toLowerCase().padStart(64, '0')}`;
+    chain.receipts.set(tx, { status: '0x1', blockNumber: '0x10', logs: [
+      { address: CONTRACT, blockNumber: '0x10', logIndex: '0x0', transactionHash: tx, topics: [topic('TransferSingle(address,address,address,uint256,uint256)'), a(buyer), a(`0x${'0'.repeat(40)}`), a(buyer)], data: `0x${w(7)}${w(1)}` },
+      { address: CONTRACT, blockNumber: '0x10', logIndex: '0x1', transactionHash: tx, topics: [topic('Sold(address,uint256,address,uint256)'), a(buyer), `0x${w(7)}`], data: `0x${w(0)}${w(q.amount)}` },
+    ] });
+    assert.equal((await post('/api/nft/confirm', { tx: `0x${'cd'.repeat(32)}` })).status, 202, 'not mined yet');
+    r = await post('/api/nft/confirm', { tx });
+    assert.equal(r.status, 200);
+    assert.deepEqual((await r.json()).works, ['moderne-07']);
+    const sale = JSON.parse(await (await env.DATA.get('nft/sales/moderne-07.json')).text());
+    assert.equal(sale.usd, usdPrice);
+    assert.equal(sale.currency, 'eth');
+    assert.equal((await post('/api/nft/quote', { work: 'moderne-07', currency: 'usdc', to: buyer })).status, 410, 'a bought work is never offered again');
+    const sold = await (await req('/nft/moderne-07')).text();
+    assert.ok(sold.includes('Das 1/1-NFT dieses Werks hat seinen Besitzer gefunden.') && !sold.includes('data-nft-buy'));
+    assert.match(sold, /"availability":"https:\/\/schema.org\/SoldOut"/);
+    assert.match(await (await req('/nft?f=sold')).text(), /href="\/nft\/moderne-07"/);
+  } finally {
+    delete env.NFT_SIGNER_KEY;
+  }
 });
