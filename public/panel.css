@@ -40,6 +40,37 @@ body.cp { font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sa
 .cp-scrim { display: none; }
 .cp-bare .cp-side, .cp-bare .cp-burger, .cp-bare .cp-scrim { display: none !important; }
 .cp-bare .cp-main { margin-inline-start: 0; }
+/* sign-in pages: the gallery's night and gold, not the white panel */
+body.cp-bare { --text: #efe6d6; --muted: #a99c86; --line: rgba(200, 164, 93, .26); --card: rgba(20, 16, 12, .86); --bg: #0d0b09; --accent: #c8a45d; --accent2: #e3c98c;
+  min-height: 100vh; color: var(--text); background: radial-gradient(1100px 620px at 12% -12%, rgba(155, 28, 49, .38), transparent 62%), radial-gradient(900px 560px at 108% 112%, rgba(200, 164, 93, .2), transparent 60%), linear-gradient(180deg, #120e0b, #0a0807); }
+.cp-bare::before { content: ''; position: fixed; inset: 0; pointer-events: none; opacity: .5; background-image: repeating-linear-gradient(115deg, rgba(255, 236, 200, .018) 0 2px, transparent 2px 9px); }
+.cp-bare .cp-top { background: transparent; border: 0; padding: 22px clamp(16px, 4vw, 40px); }
+.cp-bare .cp-mark { font-family: 'Cinzel', Georgia, serif; font-weight: 600; font-size: 1.35rem; letter-spacing: .5em; text-decoration: none; margin-inline-end: auto;
+  background: linear-gradient(135deg, #f4e2b0, #c8a45d 45%, #8f6a2c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.cp-bare .cp-tools a { color: #cbbd9f; border-color: transparent; } .cp-bare .cp-tools a.on { background: rgba(200, 164, 93, .16); color: #f6e9c8; }
+.cp-bare .cp-body { position: relative; display: grid; place-items: center; min-height: calc(100vh - 90px); padding: 12px 16px 56px; }
+.cp-bare .admin-card { width: min(440px, 100%); margin: 0; padding: 38px 32px 30px; border-radius: 20px; border: 1px solid rgba(200, 164, 93, .36);
+  background: linear-gradient(180deg, rgba(34, 27, 20, .94), rgba(15, 12, 9, .94)); box-shadow: 0 34px 90px rgba(0, 0, 0, .6), inset 0 1px 0 rgba(255, 236, 200, .07); }
+.cp-bare .admin-card::before { content: ''; display: block; width: 46px; height: 46px; margin: -4px auto 16px; border: 1px solid rgba(200, 164, 93, .55); transform: rotate(45deg);
+  background: radial-gradient(circle, rgba(200, 164, 93, .35), transparent 70%); }
+.cp-bare .admin-card h1 { font-family: 'Cinzel', Georgia, serif; font-weight: 500; font-size: 1.1rem; letter-spacing: .22em; text-transform: uppercase; text-align: center; color: #ead39f; border-color: rgba(200, 164, 93, .24); }
+.cp-bare .admin-card p { color: #d9ccb4; }
+.cp-bare .field span { color: #cbbd9f; letter-spacing: .02em; }
+.cp-bare .field input { background: rgba(255, 248, 235, .05); border: 1px solid rgba(200, 164, 93, .32); color: #f7efdf; border-radius: 11px; padding: 12px 13px; }
+.cp-bare .field input::placeholder { color: #7f735f; }
+.cp-bare .field input:focus { outline: 2px solid rgba(200, 164, 93, .32); border-color: #c8a45d; }
+.cp-bare .field input:-webkit-autofill { -webkit-text-fill-color: #f7efdf; box-shadow: 0 0 0 40px #1d1712 inset; caret-color: #f7efdf; }
+.cp-bare .eye { background: transparent; color: #e3c98c; border: 1px solid rgba(200, 164, 93, .36); border-radius: 11px; }
+.cp-bare details { margin: 6px 0 16px; } .cp-bare summary { color: #cbbd9f; cursor: pointer; }
+.cp-bare .btn.gold { width: 100%; padding: 14px 18px; border: 0; border-radius: 11px; font-family: 'Cinzel', Georgia, serif; font-weight: 600; letter-spacing: .2em; text-transform: uppercase;
+  color: #1b140c; background: linear-gradient(135deg, #f1dba1, #c8a45d 52%, #93702f); box-shadow: 0 12px 34px rgba(200, 164, 93, .26); }
+.cp-bare .btn.gold:hover { filter: brightness(1.07); background: linear-gradient(135deg, #f6e3b0, #d0ad66 52%, #9c7834); }
+.cp-bare .warn { color: #f2a990; text-align: center; margin-top: 14px; }
+.cp-bare .muted, .cp-bare .small.muted { color: var(--muted); }
+.cp-bare code, .cp-bare b, .cp-bare a { color: #ecd7a6; }
+.cp-bare .note { background: rgba(255, 248, 235, .05); border-color: rgba(200, 164, 93, .26); color: #d9ccb4; }
+.cp-bare .secret code { background: rgba(255, 248, 235, .06); color: #f4e2b0; border-color: rgba(200, 164, 93, .6); }
+.cp-bare .qr { background: #fff; border-color: rgba(200, 164, 93, .5); margin-inline: auto; }
 @media (max-width: 960px) {
   .cp-side { transform: translateX(-100%); transition: transform .25s ease; }
   [dir="rtl"] .cp-side { transform: translateX(100%); }

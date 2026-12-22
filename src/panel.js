@@ -1,9 +1,11 @@
 // The control-panel frame shared by /admin and the customer account /konto (owner, 21 Dec 2026: classic SaaS control
 // panel, menu on the left, for the admin and the member portal alike). Styles: public/panel.css; the menu opens on phones
 // with a checkbox (no script needed), sections of one page switch by #hash in public/admin.js and public/konto.js.
+// Pages without a menu (sign-in, code, enrolment) wear the gallery's night-and-gold look instead (owner, 22 Dec 2026:
+// „Portal login admin juga yg indah bininya, jgn putih begitu“).
 import { esc } from './util.js';
 
-export const PANEL_CSS = '/panel.css?v=20261221p';
+export const PANEL_CSS = '/panel.css?v=20261222a';
 
 const P = {
   home: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -31,10 +33,10 @@ export function panel({ lang = 'en', dir = 'ltr', title, brand = 'Admin', home =
     ? `<p class="grp">${esc(n.group)}</p>`
     : `<a href="${esc(n.href)}"${n.section ? ' data-cp-link' : ''} class="${n.on ? 'on' : ''}">${icon(n.icon)}<span>${esc(n.label)}</span>${n.badge ? `<em class="badge">${esc(n.badge)}</em>` : ''}</a>`)).join('');
   return `<!doctype html><html lang="${esc(lang)}" dir="${dir}" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="google" content="notranslate">
-<title>${esc(title)} · Rubiy ${esc(brand)}</title><link rel="stylesheet" href="${PANEL_CSS}">${head}</head>
+<title>${esc(title)} · Rubiy ${esc(brand)}</title>${nav.length ? '' : '<link rel="stylesheet" href="/fonts/fonts.css?v=20261221w">'}<link rel="stylesheet" href="${PANEL_CSS}">${head}</head>
 <body class="cp${nav.length ? '' : ' cp-bare'}"><input type="checkbox" id="cp-menu" class="cp-toggle" hidden>
 <aside class="cp-side" aria-label="Menu"><a class="cp-brand" href="${esc(home)}"><b>RUBIY</b><span>${esc(brand)}</span></a>${who ? `<div class="cp-who">${who}</div>` : ''}<nav class="cp-nav">${items}</nav></aside>
 <label for="cp-menu" class="cp-scrim"></label>
-<div class="cp-main"><header class="cp-top"><label for="cp-menu" class="cp-burger" aria-label="Menu"><i></i><i></i><i></i></label><h1 class="cp-title" data-cp-title>${esc(title)}</h1><div class="cp-tools">${tools}</div></header>
+<div class="cp-main"><header class="cp-top"><label for="cp-menu" class="cp-burger" aria-label="Menu"><i></i><i></i><i></i></label>${nav.length ? `<h1 class="cp-title" data-cp-title>${esc(title)}</h1>` : `<a class="cp-mark" href="/" aria-label="rubiy.de">RUBIY</a>`}<div class="cp-tools">${tools}</div></header>
 <main class="cp-body">${body}</main></div>${scripts}</body></html>`;
 }
