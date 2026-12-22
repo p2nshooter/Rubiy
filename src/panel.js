@@ -5,7 +5,7 @@
 // „Portal login admin juga yg indah bininya, jgn putih begitu“).
 import { esc } from './util.js';
 
-export const PANEL_CSS = '/panel.css?v=20261222c';
+export const PANEL_CSS = '/panel.css?v=20261222k';
 
 const P = {
   home: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',

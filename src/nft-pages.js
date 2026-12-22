@@ -145,7 +145,43 @@ export function homeSection(env, lang, index, cfg, sold = new Set()) {
 }
 
 // ---------- the member portal (/konto): the NFT shop and the member's own NFTs, next to the orders ----------
-export function portalSection(env, lang, index, cfg, sold = new Set()) {
+const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+// A tracking page for the number when the owner gave no link: 17TRACK follows the postal services and couriers that carry
+// parcels out of Indonesia.
+export const trackLink = (c) => c.url || (c.number ? `https://t.17track.net/en#nums=${encodeURIComponent(c.number)}` : '');
+function canvasBox(env, lang, cfg, h, work) {
+  const x = nt(lang);
+  const c = h.canvas;
+  if (c) {
+    const tr = trackLink(c);
+    return `<div class="canvas-state"><p><span class="badge">${esc(x.cst[c.status] || c.status)}</span>${c.size?.label ? ` <span class="small muted">${esc(x.canvasSize)}: ${esc(c.size.label)}</span>` : ''}</p>
+${c.number ? `<p class="small">${esc(x.tracking)}: ${esc(c.carrier || '')} <code>${esc(c.number)}</code>${tr ? ` <a href="${esc(tr)}" target="_blank" rel="noopener">↗</a>` : ''}</p>` : `<p class="small muted">${esc(x.canvasDone)}</p>`}
+<ol class="canvas-steps small">${(c.history || []).map((s) => `<li>${esc(x.cst[s.status] || s.status)} · ${esc(new Date(s.at).toLocaleDateString(lang))}</li>`).join('')}</ol></div>`;
+  }
+  const t = JSON.stringify({ ...x.err, BELOW_MIN: fill(x.err.BELOW_MIN, { min: usd(lang, cfg.canvasMin) }), done: x.canvasDone, fail: x.err.WALLET });
+  const f = (k, type = 'text', req = true, extra = '') => `<label class="field"><span>${esc(x.f[k])}</span><input name="${k}" type="${type}" ${req ? 'required' : ''} ${extra}></label>`;
+  return `<details class="canvas-claim"><summary class="btn gold">${esc(x.canvasClaim)}</summary><p class="small muted">${esc(x.canvasOnce)}</p>
+<form data-canvas-claim data-work="${esc(work.id)}" data-lang="${lang}" data-t="${esc(t)}">${f('name', 'text', true, 'autocomplete="name" minlength="2" maxlength="80"')}${f('street', 'text', true, 'autocomplete="address-line1" minlength="3" maxlength="120"')}${f('extra', 'text', false, 'autocomplete="address-line2" maxlength="120"')}
+${f('zip', 'text', true, 'autocomplete="postal-code" minlength="2" maxlength="20"')}${f('city', 'text', true, 'autocomplete="address-level2" minlength="2" maxlength="80"')}${f('region', 'text', false, 'autocomplete="address-level1" maxlength="80"')}${f('country', 'text', true, 'autocomplete="country-name" minlength="2" maxlength="60"')}
+${f('phone', 'tel', true, 'autocomplete="tel" pattern="[+0-9][0-9 ()/-]{4,}" maxlength="30"')}${f('email', 'email', true, 'autocomplete="email" maxlength="120"')}
+<button class="btn gold">${esc(x.canvasSend)}</button><p class="small" data-canvas-msg></p></form></details>`;
+}
+function mineCards(env, lang, cfg, index, my) {
+  const x = nt(lang), p = pre(lang);
+  const byId = new Map((index?.works || []).map((w) => [w.id, w]));
+  const wallets = my?.wallets || [];
+  const items = (my?.items || []).filter((h) => byId.has(h.id));
+  const list = items.map((h) => {
+    const w = byId.get(h.id);
+    const price = h.usd ?? listPrice(cfg, h.id);
+    return `<article class="nft-own"><a href="${p}/nft/${w.id}"><img src="${cdnOf(env)}/t/${w.id}.webp" alt="" loading="lazy" width="${w.w}" height="${w.h}"></a><div><b>${esc(workTitle(w, lang))}</b><span class="small muted">${esc(usd(lang, price))}</span>
+${price >= cfg.canvasMin ? canvasBox(env, lang, cfg, h, w) : ''}</div></article>`;
+  }).join('');
+  return `<div class="admin-card"><h2>${esc(x.wallets)}</h2>${wallets.length ? `<ul class="wallet-list">${wallets.map((a) => `<li><code title="${esc(a)}">${esc(short(a))}</code></li>`).join('')}</ul>` : `<p class="muted">${esc(x.walletNone)}</p>`}${my?.button || ''}</div>
+<div class="admin-card"><h2>${esc(x.myNfts)}</h2><p class="muted">${esc(x.memberNote)}</p>${list || `<p class="note">${esc(wallets.length ? x.noNfts : x.walletNone)}</p>`}</div>`;
+}
+
+export function portalSection(env, lang, index, cfg, sold = new Set(), my = null) {
   const x = nt(lang), t = T[lang], p = pre(lang), works = index?.works || [];
   const soldN = works.filter((w) => sold.has(w.id)).length;
   const top = works.filter((w) => !sold.has(w.id)).sort((a, b) => listPrice(cfg, b.id) - listPrice(cfg, a.id)).slice(0, 8);
@@ -154,7 +190,7 @@ export function portalSection(env, lang, index, cfg, sold = new Set()) {
     return `<tr><td><b>${g.hall}</b> ${esc(g.name[lang])}</td><td>${num(lang, ws.length)}</td><td>${num(lang, ws.length)}</td><td>${num(lang, ws.length - s)}</td></tr>`;
   }).join('');
   return `<div class="kpis"><div><span>${esc(x.totalWorks)}</span><b>${num(lang, works.length)}</b></div><div><span>${esc(x.totalNfts)}</span><b>${num(lang, works.length)}</b></div><div class="hl"><span>${esc(x.avail)}</span><b>${num(lang, works.length - soldN)}</b></div><div><span>${esc(x.sold)}</span><b>${num(lang, soldN)}</b></div></div>
-<div class="admin-card"><h2>${esc(x.myNfts)}</h2><p class="muted">${esc(x.memberNote)}</p><p class="note">${esc(x.soon)}</p></div>
+${mineCards(env, lang, cfg, index, my)}
 <div class="admin-card"><h2>${esc(x.title)}</h2><div class="nft-mini">${top.map((w) => `<a href="${p}/nft/${w.id}"><img src="${cdnOf(env)}/t/${w.id}.webp" alt="" loading="lazy" width="${w.w}" height="${w.h}"><b>${esc(workTitle(w, lang))}</b><span>${usd(lang, listPrice(cfg, w.id))} · 1/1</span></a>`).join('')}</div>
 <p><a class="btn gold" href="${p}/nft">${esc(x.viewAll)} →</a></p></div>
 <div class="admin-card"><h2>${esc(x.perHall)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.hall)}</th><th>${esc(x.totalWorks)}</th><th>${esc(x.totalNfts)}</th><th>${esc(x.avail)}</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;

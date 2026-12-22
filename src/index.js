@@ -181,6 +181,9 @@ async function routeApi(request, env, url, path) {
       if (path === '/api/konto/login') return await M.login(request, env);
       if (path === '/api/konto/logout') return M.logout();
       if (path === '/api/konto/warenkorb') return await M.cart(request, env);
+      if (path === '/api/konto/dompet/pesan') return await M.walletNonce(request, env);
+      if (path === '/api/konto/dompet') return await M.walletSignIn(request, env);
+      if (path === '/api/konto/kanvas') return await M.canvasClaim(request, env);
       if (path === '/api/reklamation') return await M.complaint(request, env);
     } catch (e) {
       console.log(`api ${path}: ${e?.name}: ${String(e?.message).replace(/0x[0-9a-fA-F]{6,}/g, '0x…').slice(0, 200)}`);
