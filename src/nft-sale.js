@@ -137,37 +137,49 @@ export async function syncOwners(env) {
 export async function quote(request, env) {
   if (limited(`q:${request.headers.get('cf-connecting-ip') || 'x'}`, 30)) return json({ error: 'SLOW' }, 429, { 'retry-after': '60' });
   const b = await readJSON(request, 2000);
-  const cfg = await saleConfig(env);
-  const id = String(b.work || '');
-  const tk = tokenOf(id);
-  if (!tk || !(await loadWork(env, id))) return json({ error: 'WORK' }, 404);
-  if (!isAddress(b.to)) return json({ error: 'ADDRESS' }, 400);
-  if ((await soldSet(env)).has(id)) return json({ error: 'SOLD' }, 410);
-  if (!env.NFT_SIGNER_KEY) return json({ error: 'NOT_DEPLOYED' }, 409);
-  const contract = (await nftState(env))?.contracts?.[tk.slug]?.address;
-  if (!contract) return json({ error: 'NOT_DEPLOYED' }, 409);
-  const chain = chainOf(env);
-  const supply = await rpc(chain, 'eth_call', [{ to: contract, data: call('totalSupply(uint256)', ['uint256'], [tk.n]) }, 'latest']);
-  if (BigInt(supply) > 0n) return json({ error: 'SOLD' }, 410);
-  const usd = listPrice(cfg, id);
-  const cents = BigInt(Math.round(usd * 100));
-  const c = chainInfo(env);
-  const currency = b.currency === 'usdc' ? 'usdc' : 'eth';
-  let price;
-  if (currency === 'usdc') price = cents * 10_000n; // USDC has 6 decimals
-  else {
-    const p = await ethUsd(chain);
-    if (!p) return json({ error: 'PRICE_FEED' }, 503);
-    price = (cents * 10n ** 24n + p - 1n) / p; // wei = USD / (ETH/USD); feed has 8 decimals, cents 2
+  let step = 'work';
+  try {
+    const cfg = await saleConfig(env);
+    const id = String(b.work || '');
+    const tk = tokenOf(id);
+    if (!tk || !(await loadWork(env, id))) return json({ error: 'WORK' }, 404);
+    if (!isAddress(b.to)) return json({ error: 'ADDRESS' }, 400);
+    step = 'state';
+    if ((await soldSet(env)).has(id)) return json({ error: 'SOLD' }, 410);
+    if (!env.NFT_SIGNER_KEY) return json({ error: 'NOT_DEPLOYED' }, 409);
+    const contract = (await nftState(env))?.contracts?.[tk.slug]?.address;
+    if (!contract) return json({ error: 'NOT_DEPLOYED' }, 409);
+    const chain = chainOf(env);
+    step = 'supply';
+    const supply = await rpc(chain, 'eth_call', [{ to: contract, data: call('totalSupply(uint256)', ['uint256'], [tk.n]) }, 'latest']);
+    if (BigInt(supply) > 0n) return json({ error: 'SOLD' }, 410);
+    step = 'price';
+    const usd = listPrice(cfg, id);
+    const cents = BigInt(Math.round(usd * 100));
+    const c = chainInfo(env);
+    const currency = b.currency === 'usdc' ? 'usdc' : 'eth';
+    let price;
+    if (currency === 'usdc') price = cents * 10_000n; // USDC has 6 decimals
+    else {
+      const p = await ethUsd(chain);
+      if (!p) return json({ error: 'PRICE_FEED' }, 503);
+      price = (cents * 10n ** 24n + p - 1n) / p; // wei = USD / (ETH/USD); feed has 8 decimals, cents 2
+    }
+    step = 'sign';
+    const token = currency === 'usdc' ? c.usdc : ZERO;
+    const deadline = Math.floor(Date.now() / 1000) + 20 * 60;
+    const to = checksum(b.to);
+    const sig = signDigest(saleDigest({ chainId: chain, contract, to, id: tk.n, currency: token, price, deadline }), env.NFT_SIGNER_KEY);
+    return json({
+      ...c, contract, token: tk.n, currency, usd, amount: price.toString(), value: currency === 'eth' ? `0x${price.toString(16)}` : '0x0', deadline,
+      data: call('buy(address,uint256,address,uint256,uint256,bytes)', ['address', 'uint256', 'address', 'uint256', 'uint256', 'bytes'], [to, tk.n, token, price, deadline, sig]),
+    }, 200, { 'cache-control': 'no-store' });
+  } catch (e) {
+    // The Worker log (private) gets the reason; the buyer gets a code. An unreachable chain is worth a retry.
+    console.log(`nft quote ${step}: ${e?.name}: ${String(e?.message).replace(/0x[0-9a-fA-F]{6,}/g, '0x…').slice(0, 200)}`);
+    if (e?.name === 'RpcError') return json({ error: 'CHAIN' }, 503, { 'retry-after': '30' });
+    return json({ error: 'SERVER', step }, 500);
   }
-  const token = currency === 'usdc' ? c.usdc : ZERO;
-  const deadline = Math.floor(Date.now() / 1000) + 20 * 60;
-  const to = checksum(b.to);
-  const sig = signDigest(saleDigest({ chainId: chain, contract, to, id: tk.n, currency: token, price, deadline }), env.NFT_SIGNER_KEY);
-  return json({
-    ...c, contract, token: tk.n, currency, usd, amount: price.toString(), value: currency === 'eth' ? `0x${price.toString(16)}` : '0x0', deadline,
-    data: call('buy(address,uint256,address,uint256,uint256,bytes)', ['address', 'uint256', 'address', 'uint256', 'uint256', 'bytes'], [to, tk.n, token, price, deadline, sig]),
-  }, 200, { 'cache-control': 'no-store' });
 }
 
 // POST /api/nft/confirm { tx } — after the buyer's transaction: read its receipt and note the new owner at once (the

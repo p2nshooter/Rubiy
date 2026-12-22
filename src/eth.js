@@ -139,22 +139,39 @@ export function createAddress(sender, nonce) {
 // ---------- JSON-RPC ----------
 export const CHAINS = {
   // usdc: Circle's USDC; feed: Chainlink ETH / USD (8 decimals). Both read on-chain before use (22 Dec 2026).
-  8453: { name: 'Base', rpc: ['https://mainnet.base.org', 'https://base-rpc.publicnode.com', 'https://base.llamarpc.com'], explorer: 'https://basescan.org', usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', feed: '0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70', opensea: 'https://opensea.io/assets/base' },
+  // rpc: free public endpoints without a key, checked 22 Dec 2026 (base.llamarpc.com dropped: TLS error 525 for everyone).
+  8453: { name: 'Base', rpc: ['https://mainnet.base.org', 'https://base-rpc.publicnode.com', 'https://base.drpc.org', 'https://base-mainnet.public.blastapi.io', 'https://api.zan.top/base-mainnet', 'https://base-pokt.nodies.app'], explorer: 'https://basescan.org', usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', feed: '0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70', opensea: 'https://opensea.io/assets/base' },
   84532: { name: 'Base Sepolia', rpc: ['https://sepolia.base.org', 'https://base-sepolia-rpc.publicnode.com'], explorer: 'https://sepolia.basescan.org', usdc: '0x036CbD53842c5426634e7929541eC2318f3dCF7e', feed: '0x4aDC67696bA383F43DD60A9e78F2C97Fbbfc7cb1', opensea: 'https://testnets.opensea.io/assets/base_sepolia' },
 };
 
+// JSON-RPC over the chain's public endpoints, in turn; the one that answered last is asked first next time (per isolate).
+// An error about the request itself (revert, nonce, funds) is final. Anything else – a rate limit, an HTML error page,
+// a missing result, a timeout – moves on to the next endpoint; when none answers, the error is named RpcError.
+const FINAL = /execution reverted|nonce|insufficient|already known|underpriced/i;
+const lastGood = new Map();
 export async function rpc(chainId, method, params = []) {
-  let last;
-  for (const url of CHAINS[chainId].rpc) {
+  const urls = CHAINS[chainId].rpc;
+  const first = lastGood.get(chainId) || 0;
+  let last = '';
+  for (let i = 0; i < urls.length; i += 1) {
+    const k = (first + i) % urls.length;
+    let j;
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(12_000) });
-      const j = await r.json();
-      if (j.error) { last = new Error(`${method}: ${j.error.message}`); if (/execution reverted|nonce|insufficient|already known|underpriced/i.test(j.error.message)) throw last; continue; }
-      return j.result;
-    } catch (e) {
-      last = e;
-      if (/execution reverted|nonce|insufficient|already known|underpriced/i.test(e.message)) throw e;
+      const r = await fetch(urls[k], { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(6_000) });
+      const text = await r.text();
+      try { j = JSON.parse(text); } catch { last = `HTTP ${r.status}`; continue; }
+    } catch (e) { last = e?.name || 'fetch failed'; continue; }
+    if (j?.error) {
+      const msg = String(j.error?.message ?? j.error);
+      if (FINAL.test(msg)) throw new Error(`${method}: ${msg}`);
+      last = msg.slice(0, 80);
+      continue;
     }
+    if (!j || typeof j !== 'object' || !('result' in j)) { last = 'no result'; continue; }
+    lastGood.set(chainId, k);
+    return j.result;
   }
-  throw last;
+  const e = new Error(`${method}: no endpoint answered (${last})`);
+  e.name = 'RpcError';
+  throw e;
 }

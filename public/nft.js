@@ -70,7 +70,7 @@ if (box) {
       await toChain();
       say('quote');
       const q = await post('/api/nft/quote', { work: box.dataset.work, currency, to: from });
-      if (q.status !== 200) return say({ SOLD: 'soldOut', PRICE_FEED: 'feed', NOT_DEPLOYED: 'soon' }[q.data.error] || 'fail', 'err');
+      if (q.status !== 200) return say({ SOLD: 'soldOut', PRICE_FEED: 'feed', NOT_DEPLOYED: 'soon', CHAIN: 'busy' }[q.data.error] || 'fail', 'err');
       const d = q.data;
       const amount = BigInt(d.amount);
       if (currency === 'usdc') {

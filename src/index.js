@@ -182,6 +182,7 @@ async function routeApi(request, env, url, path) {
       if (path === '/api/konto/warenkorb') return await M.cart(request, env);
       if (path === '/api/reklamation') return await M.complaint(request, env);
     } catch (e) {
+      console.log(`api ${path}: ${e?.name}: ${String(e?.message).replace(/0x[0-9a-fA-F]{6,}/g, '0x…').slice(0, 200)}`);
       return json({ error: e instanceof SyntaxError ? 'INPUT' : 'SERVER' }, e instanceof SyntaxError ? 400 : 500);
     }
   }
