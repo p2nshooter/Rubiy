@@ -61,6 +61,19 @@ function chrome() {
   // Staggered reveal (rhythm taken from the old rubiy.de shelves: 0 / 90 / 180 ms in rows of three).
   $$('.reveal').forEach((el, i) => { if (!el.style.transitionDelay) el.style.transitionDelay = `${(i % 3) * 90}ms`; });
   $$('.reveal, .split').forEach((el) => (io ? io.observe(el) : el.classList.add('in')));
+  // The collection counter counts up once it comes into view (shown in full without motion, or without IntersectionObserver).
+  const tally = $('[data-count]');
+  if (tally && io && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const n = Number(tally.dataset.count) || 0, fmt = new Intl.NumberFormat(document.documentElement.lang || 'de');
+    const io2 = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return;
+      io2.disconnect();
+      const t0 = performance.now();
+      const step = (t) => { const k = Math.min(1, (t - t0) / 1400); tally.textContent = fmt.format(Math.round(n * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    }, { threshold: .4 });
+    io2.observe(tally);
+  }
   // Reading progress line under the header (the old rubiy.de jar gauge, now a thin gold thread).
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches && document.body.scrollHeight > innerHeight * 1.6) {
     const bar = document.createElement('div');
@@ -134,7 +147,7 @@ function badge(pulse = false) {
 
 // ---------- work page: configurator & wall preview ----------
 const TONE = { black: '#141210', white: '#f3f1ec', natural: '#c9a878', walnut: '#5b3b27', espresso: '#3b2a20', gold: '#b8954a', silver: '#bfc2c4' };
-const ART = (id) => `${CDN}/w/${id}.webp`;
+const ART = (id) => `${CDN}/w/${id}.webp?wm=1`;
 function goodsSvg(key, img) {
   const pic = (x, y, w, h, r = 0) => `<clipPath id="c-${key}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath><image href="${img}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" clip-path="url(#c-${key})"/>`;
   const S = {

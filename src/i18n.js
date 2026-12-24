@@ -15,7 +15,7 @@ export const T = {
     heroKicker: 'Online-Galerie · seit 2026', heroTitle: 'Kunst, die eine Geschichte erzählt.',
     heroText: 'Zehn Hallen, hundert Werke – jedes mit seiner eigenen Erzählung. Als Leinwand, Kunstdruck oder Begleiter für jeden Tag, gefertigt auf Bestellung und geliefert bis an Ihre Wand.',
     heroCta: 'Die Hallen entdecken', heroCta2: 'Werk des Tages',
-    hallsTitle: 'Die zehn Hallen', hallsText: 'Von den Alten Meistern bis zu den Traumwelten – wandeln Sie durch die Räume der Rubiy-Galerie.',
+    tallyKicker: 'Die Sammlung', tallyWorks: 'Werke in der Galerie', tallyHalls: 'Hallen', tallyToday: 'heute neu', tallyNft: 'jedes Werk auch als NFT 1/1', hallsTitle: 'Die zehn Hallen', hallsText: 'Von den Alten Meistern bis zu den Traumwelten – wandeln Sie durch die Räume der Rubiy-Galerie.',
     hall: 'Halle', works: 'Werke', newTitle: 'Neu im Atelier', allWorks: 'Alle Werke',
     howTitle: 'Vom Bild zu Ihrer Wand',
     how: [
@@ -68,7 +68,7 @@ export const T = {
     heroKicker: 'Online gallery · since 2026', heroTitle: 'Art that tells a story.',
     heroText: 'Ten halls, a hundred works – each with a story of its own. As a canvas, an art print or an everyday companion, made to order and delivered to your wall.',
     heroCta: 'Explore the halls', heroCta2: 'Work of the day',
-    hallsTitle: 'The ten halls', hallsText: 'From the Old Masters to the Dream Worlds – stroll through the rooms of the Rubiy gallery.',
+    tallyKicker: 'The collection', tallyWorks: 'works in the gallery', tallyHalls: 'halls', tallyToday: 'new today', tallyNft: 'every work also as a 1/1 NFT', hallsTitle: 'The ten halls', hallsText: 'From the Old Masters to the Dream Worlds – stroll through the rooms of the Rubiy gallery.',
     hall: 'Hall', works: 'works', newTitle: 'New in the studio', allWorks: 'All works',
     howTitle: 'From picture to your wall',
     how: [
@@ -121,7 +121,7 @@ export const T = {
     heroKicker: 'Galerie en ligne · depuis 2026', heroTitle: 'L’art qui raconte une histoire.',
     heroText: 'Dix salles, cent œuvres – chacune avec son propre récit. En toile, en tirage d’art ou en compagnon du quotidien, fabriqué à la commande et livré jusqu’à votre mur.',
     heroCta: 'Découvrir les salles', heroCta2: 'L’œuvre du jour',
-    hallsTitle: 'Les dix salles', hallsText: 'Des Maîtres anciens aux Mondes rêvés – flânez dans les salles de la galerie Rubiy.',
+    tallyKicker: 'La collection', tallyWorks: 'œuvres dans la galerie', tallyHalls: 'salles', tallyToday: 'nouvelles aujourd’hui', tallyNft: 'chaque œuvre aussi en NFT 1/1', hallsTitle: 'Les dix salles', hallsText: 'Des Maîtres anciens aux Mondes rêvés – flânez dans les salles de la galerie Rubiy.',
     hall: 'Salle', works: 'œuvres', newTitle: 'Nouveau à l’atelier', allWorks: 'Toutes les œuvres',
     howTitle: 'De l’image à votre mur',
     how: [

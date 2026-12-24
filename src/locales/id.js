@@ -18,6 +18,7 @@ export default {
     heroText: 'Sepuluh ruang pamer, seratus karya – masing-masing dengan kisahnya sendiri. Hadir sebagai kanvas, cetakan seni, atau pendamping keseharian Anda; dibuat sesuai pesanan dan diantar hingga ke dinding Anda.',
     heroCta: 'Jelajahi ruang pamer',
     heroCta2: 'Karya hari ini',
+    tallyKicker: 'Koleksi', tallyWorks: 'karya di galeri', tallyHalls: 'aula', tallyToday: 'baru hari ini', tallyNft: 'setiap karya juga NFT 1/1',
     hallsTitle: 'Sepuluh ruang pamer',
     hallsText: 'Dari para Maestro Klasik hingga Dunia Mimpi – susurilah ruang demi ruang galeri Rubiy.',
     hall: 'Ruang',

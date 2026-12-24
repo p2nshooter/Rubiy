@@ -14,7 +14,7 @@ export const VERSION = '20261222c';
 export function img(env, w, size = 'w', cls = '', eager = false, lang = 'de') {
   const c = cdnOf(env);
   const alt = esc(workTitle(w, lang));
-  return `<img class="${cls}" src="${c}/${size}/${w.id}.webp" ${size === 't' ? '' : `srcset="${c}/t/${w.id}.webp 640w, ${c}/w/${w.id}.webp 1600w" sizes="(max-width: 700px) 100vw, 60vw"`} width="${w.w}" height="${w.h}" alt="${alt}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" style="background-image:url('${w.lqip || ''}')">`;
+  return `<img class="${cls}" src="${c}/${size}/${w.id}.webp?wm=1" ${size === 't' ? '' : `srcset="${c}/t/${w.id}.webp?wm=1 640w, ${c}/w/${w.id}.webp?wm=1 1600w" sizes="(max-width: 700px) 100vw, 60vw"`} width="${w.w}" height="${w.h}" alt="${alt}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" style="background-image:url('${w.lqip || ''}')">`;
 }
 // Title and story of a work in a language: the studio writes de/en/fr; other languages come from the hand-written
 // files in src/locales/works/, English while a work has no translation yet.
@@ -93,15 +93,24 @@ export function home(env, lang, index, extra = {}) {
   const latest = [...works].sort((a, b) => (b.created || '').localeCompare(a.created || '')).slice(0, 8);
   const halls = GALLERIES.map((g) => {
     const ws = works.filter((w) => w.gallery === g.slug);
-    const thumbs = ws.slice(0, 3).map((w) => `<img src="${cdnOf(env)}/t/${w.id}.webp" alt="" loading="lazy" width="${w.w}" height="${w.h}" style="background-image:url('${w.lqip || ''}')">`).join('');
+    const thumbs = ws.slice(0, 3).map((w) => `<img src="${cdnOf(env)}/t/${w.id}.webp?wm=1" alt="" loading="lazy" width="${w.w}" height="${w.h}" style="background-image:url('${w.lqip || ''}')">`).join('');
     return `<a class="hall reveal" href="${p}/galerie/${g.slug}" style="--hall:${g.color}"><span class="numeral">${g.hall}</span>
 <span class="hall-thumbs">${thumbs || '<span class="hall-empty"></span>'}</span><span class="hall-name">${esc(g.name[lang])}</span>
 <span class="hall-line">${esc(g.line[lang])}</span><span class="hall-count">${ws.length} ${esc(t.works)} · ${ws.length} NFT</span></a>`;
   }).join('');
+  // the whole collection, counted at every request from the index, so a new work shows at once (owner, 24 Dec 2026:
+  // "Total keseluruhan karya rubiy.de tampilkan di home page, dan jika ada tambahan selalu bertambah")
+  const fmt = (n) => { try { return new Intl.NumberFormat(t.htmlLang || lang).format(n); } catch { return String(n); } };
+  const today = new Date().toISOString().slice(0, 10);
+  const fresh = works.filter((w) => String(w.created || '').startsWith(today)).length;
+  const tally = works.length ? `<section class="tally reveal"><p class="kicker">${esc(t.tallyKicker)}</p>
+<p class="tally-main"><span class="tally-num" data-count="${works.length}">${fmt(works.length)}</span><span class="tally-label">${esc(t.tallyWorks)}</span></p>
+<ul class="tally-sub"><li><b>${fmt(GALLERIES.length)}</b> ${esc(t.tallyHalls)}</li>${fresh ? `<li><b>+${fmt(fresh)}</b> ${esc(t.tallyToday)}</li>` : ''}<li>${esc(t.tallyNft)}</li></ul></section>` : '';
   const body = `<section class="hero">${hero ? `<div class="hero-art"><a class="frame gilded kenburns" href="${p}/werk/${hero.id}">${img(env, hero, 'w', '', true, lang)}</a>
 <p class="hero-caption"><span>${esc(t.heroCta2)}</span> ${titleOf(hero, lang)} · ${esc(gallery(hero.gallery)?.name[lang] || '')}</p></div>` : ''}
 <div class="hero-copy"><p class="kicker">${esc(t.heroKicker)}</p><h1 class="display split">${esc(t.heroTitle)}</h1><p class="lead">${esc(t.heroText)}</p>
 <p class="ctas"><a class="btn gold" href="${p}/#hallen">${esc(t.heroCta)}</a>${hero ? `<a class="btn ghost" href="${p}/werk/${hero.id}">${esc(t.heroCta2)}</a>` : ''}</p></div></section>
+${tally}
 <section class="band promise reveal"><h2 class="eyebrow">${esc(t.promiseTitle)}</h2><ul>${t.promise.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>
 <section class="halls-wrap" id="hallen"><header class="section-head reveal"><p class="kicker">I – X</p><h2 class="display">${esc(t.hallsTitle)}</h2><p class="lead">${esc(t.hallsText)}</p></header>
 <div class="halls">${halls}</div>${extra.stock || ''}</section>
@@ -109,7 +118,7 @@ ${latest.length ? `<section class="latest"><header class="section-head reveal"><
 <p class="center"><a class="btn ghost" href="${p}/werke">${esc(t.allWorks)}</a></p></section>` : ''}${extra.nft || ''}
 <section class="how"><header class="section-head reveal"><h2 class="display">${esc(t.howTitle)}</h2></header><ol class="steps">${t.how.map(([h, x], i) => `<li class="reveal"><span class="step-n">${['I', 'II', 'III', 'IV'][i]}</span><h3>${esc(h)}</h3><p>${esc(x)}</p></li>`).join('')}</ol></section>`;
   return page(env, lang, {
-    path: '/', body, intro: true, chatHint: true, bodyClass: 'home', image: hero ? `${cdnOf(env)}/og/${hero.id}.jpg` : undefined,
+    path: '/', body, intro: true, chatHint: true, bodyClass: 'home', image: hero ? `${cdnOf(env)}/og/${hero.id}.jpg?wm=1` : undefined,
     jsonld: { '@context': 'https://schema.org', '@type': 'ArtGallery', name: 'Rubiy', url: siteOf(env), description: t.description },
   });
 }
@@ -171,9 +180,9 @@ export function workPage(env, lang, w, ctx) {
   const site = siteOf(env);
   return page(env, lang, {
     path: `/werk/${w.id}`, title: `${workTitle(w, lang)} – ${g.name[lang]} · Rubiy`, description: workStory(w, lang).split('\n')[0].slice(0, 155),
-    image: `${cdnOf(env)}/og/${w.id}.jpg`, ogType: 'product', body, bodyClass: 'work-page', active: 'works',
+    image: `${cdnOf(env)}/og/${w.id}.jpg?wm=1`, ogType: 'product', body, bodyClass: 'work-page', active: 'works',
     jsonld: {
-      '@context': 'https://schema.org', '@type': 'VisualArtwork', name: workTitle(w, lang), image: `${cdnOf(env)}/w/${w.id}.webp`, url: `${site}${p}/werk/${w.id}`,
+      '@context': 'https://schema.org', '@type': 'VisualArtwork', name: workTitle(w, lang), image: `${cdnOf(env)}/w/${w.id}.webp?wm=1`, url: `${site}${p}/werk/${w.id}`,
       artform: 'Painting (digital original)', creator: { '@type': 'Organization', name: 'Rubiy Studio' }, isPartOf: { '@type': 'Collection', name: g.name[lang] },
       offers: ctx.lowPrice ? { '@type': 'AggregateOffer', priceCurrency: 'EUR', lowPrice: ctx.lowPrice, highPrice: ctx.highPrice, offerCount: ctx.offers.reduce((n, o) => n + o.variants.length, 0), availability: 'https://schema.org/InStock' } : undefined,
     },
