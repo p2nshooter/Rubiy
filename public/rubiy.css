@@ -108,7 +108,7 @@ section { position: relative; }
 .btn.gold:hover { transform: translateY(-2px); box-shadow: 0 16px 40px -14px rgba(230, 207, 148, .7); }
 .btn.ghost { background: transparent; color: var(--gold2); border-color: rgba(230, 207, 148, .4); }
 .btn.ghost:hover { background: rgba(230, 207, 148, .08); }
-.btn.wide { width: 100%; }
+.btn.wide { width: 100%; padding: 16px 24px; margin: 0; } /* the page section class .wide (padding 140px 0 80px) must not reach a button: it made the cart button ~240px tall */
 .btn[disabled] { opacity: .45; cursor: not-allowed; transform: none; }
 .field { display: grid; gap: 6px; margin: 0 0 16px; border: 0; padding: 0; }
 .field > span, .field legend { font: 500 .68rem/1 var(--caps); letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
@@ -592,3 +592,14 @@ img[src*="cdn.rubiy.de/"] { -webkit-user-drag: none; -webkit-touch-callout: none
 .nft-links a { color: var(--gold2); }
 .nft-nowallet { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); font-size: .88rem; color: #d8cfbf; }
 .nft-sold { color: var(--ivory); font-size: .95rem; }
+
+/* the collection counter on the home page (count-up in rubiy.js) */
+.tally { width: var(--wrap); margin: 0 auto; padding: 56px 0 46px; text-align: center; border-top: 1px solid var(--line); }
+.tally .kicker { margin-bottom: .6em; }
+.tally-main { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.tally-num { font: 500 clamp(3.4rem, 9vw, 6.4rem)/1 var(--caps); letter-spacing: .04em; font-variant-numeric: tabular-nums; background: linear-gradient(100deg, var(--gold3), var(--gold2) 40%, #fff6dc 50%, var(--gold2) 60%, var(--gold3)); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+.tally-label { font: italic 400 1.35rem/1.2 var(--serif); color: #d9d0c0; }
+.tally-sub { list-style: none; margin: 22px 0 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; font: 500 .66rem/1.6 var(--caps); letter-spacing: .24em; text-transform: uppercase; color: #bfb39c; }
+.tally-sub b { color: var(--gold2); font-weight: 600; margin-right: .35em; }
+.tally-sub li + li::before { content: '◆'; color: var(--gold); font-size: .7em; margin-right: 28px; vertical-align: middle; }
+.hall-total { font: 500 .72rem/1 var(--caps); letter-spacing: .28em; text-transform: uppercase; color: var(--hall); }
