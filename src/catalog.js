@@ -7,7 +7,7 @@ import { quote, settings, EU } from './pricing.js';
 import { cached } from './store.js';
 import { printSize } from './print.js';
 import { refreshRates } from './rates.js';
-import { pfOffers, pfStaticOffers, pfPriceRows } from './printful-shop.js';
+import { pfOffers, pfStaticOffers, pfPriceRows, LINE_KIND } from './printful-shop.js';
 
 // The Printify catalog with the Printful catalog beside it (catalog.printful), so every price path sees both print shops.
 export async function loadCatalog(env) {
@@ -124,7 +124,7 @@ export function staticOffers(work, catalog, lang = 'de') {
     out.push({
       key: l.key, bp, group: l.group, groupName: GROUPS[l.group][lang], name: l.name[lang], facts: l.facts[lang],
       maker: { text: c.text, title: c.title, brand: c.brand, provider: c.provider.title, country: c.provider.country, city: c.provider.city },
-      handling: c.handling, delivery: c.delivery || {}, wall: Boolean(l.wall), canvas: Boolean(l.canvas), framed: Boolean(l.framed), depthIn: l.depthIn || null, provider: 'printify', variants,
+      handling: c.handling, delivery: c.delivery || {}, wall: Boolean(l.wall), canvas: Boolean(l.canvas), framed: Boolean(l.framed), depthIn: l.depthIn || null, provider: 'printify', kind: LINE_KIND[l.key] || null, variants,
     });
   }
   return [...out, ...pfStaticOffers(catalog, work, art, variantLabel, lang)];

@@ -5,6 +5,7 @@ import { html, json, esc } from './util.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { EU } from './pricing.js';
 import { loadIndex, loadCatalog, loadRates, loadWork, offers, staticOffers, priceTable } from './catalog.js';
+import { shopOn } from './printful-shop.js';
 import * as P from './pages.js';
 import * as C from './content.js';
 import * as O from './orders.js';
@@ -86,7 +87,7 @@ async function routePage(request, env, url, lang, rest) {
   const notFound = () => privateRes(env, P.notFound(env, lang), 404);
   if (rest === '/') {
     const [index, cfg, sold] = await Promise.all([loadIndex(env), saleConfig(env), S.soldSet(env)]);
-    return pageRes(env, P.home(env, lang, index, { stock: NP.stockBlock(lang, index?.works || [], sold, { halls: false }), nft: NP.homeSection(env, lang, index, cfg, sold) }));
+    return pageRes(env, P.home(env, lang, index, { printful: shopOn(env), stock: NP.stockBlock(lang, index?.works || [], sold, { halls: false }), nft: NP.homeSection(env, lang, index, cfg, sold) }));
   }
   if (rest === '/werke') return pageRes(env, P.worksPage(env, lang, await loadIndex(env)));
   let m = rest.match(/^\/galerie\/([a-z-]+)$/);
@@ -108,7 +109,7 @@ async function routePage(request, env, url, lang, rest) {
     // visitor's country from /p/<country>.json – the same formula as checkout, so a country change needs no reload.
     const ctx = {
       nftNote: NP.workNote(lang, work, await saleConfig(env), (await S.soldSet(env)).has(work.id)),
-      country, offers: priced, boot: rates ? staticOffers(work, catalog, lang) : [], paypal: paypalReady(env), catalogReady: Boolean(catalog && rates),
+      country, offers: priced, boot: rates ? staticOffers(work, catalog, lang) : [], printful: shopOn(env), paypal: paypalReady(env), catalogReady: Boolean(catalog && rates),
       lowPrice: all.length ? Math.min(...all) : null, highPrice: all.length ? Math.max(...all) : null,
     };
     return pageRes(env, P.workPage(env, lang, work, ctx), 200, { vary: 'cf-ipcountry' });

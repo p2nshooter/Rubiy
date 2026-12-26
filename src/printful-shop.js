@@ -8,13 +8,15 @@ import { line, GROUPS, suits } from './lines.js';
 import { quote, settings } from './pricing.js';
 import { KINDS, printfulReady } from './printful.js';
 
+export { printfulReady };
+
 // The shop shows Printful products once this is on (and the Worker has the Printful key to place the order). Until then
 // the product page shows them only with ?printful=1 (for checking), and checkout refuses them.
 export const PRINTFUL_SHOP = false;
 export const PF_PREFIX = 'pf';
 export const isPf = (key) => typeof key === 'string' && /^pf\d+$/.test(key);
 export const pfId = (key) => Number(String(key).slice(PF_PREFIX.length));
-export const shopOn = (env) => PRINTFUL_SHOP && printfulReady(env);
+export const shopOn = (env) => (PRINTFUL_SHOP || env?.PRINTFUL_SHOP === 'on') && printfulReady(env);
 const ORIGIN = 'LV'; // Printful's EU facilities (Latvia, Spain): an EU maker, so no import duty is added
 
 // The kind of product in the shop's languages.
@@ -36,6 +38,8 @@ export const KIND_WORDS = {
   mug: { de: 'Tasse', en: 'Mug', fr: 'Mug', id: 'Mug', es: 'Taza', pt: 'Caneca', ar: 'كوب', hi: 'मग', ja: 'マグカップ', zh: '马克杯', ko: '머그컵' },
   bottle: { de: 'Trinkflasche', en: 'Bottle', fr: 'Gourde', id: 'Botol minum', es: 'Botella', pt: 'Garrafa', ar: 'زجاجة', hi: 'बोतल', ja: 'ボトル', zh: '水瓶', ko: '물병' },
 };
+// Rubiy line → kind (for the preview of a Printify product on the template of the same kind).
+export const LINE_KIND = Object.fromEntries(KINDS.flatMap((k) => k.lines.map((l) => [l, k.key])));
 const kindWord = (k, lang) => KIND_WORDS[k]?.[lang] || KIND_WORDS[k]?.en || k;
 
 // The Printful products the shop may sell (the catalog's own pick: a kind, a template, EU shipping).

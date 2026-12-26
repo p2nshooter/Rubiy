@@ -43,7 +43,7 @@ async function priced(env, cart, country, lang) {
       work: work.id, gallery: work.gallery, token: work.token, title: workTitle(work, lang),
       line: p.offer.key, bp: p.offer.provider === 'printful' ? p.offer.bp : bpFor(line(p.offer.key), work), variant: p.variant.id,
       ...(p.offer.provider === 'printful' ? { provider: 'printful' } : {}), qty, unit: p.variant.price, ship: p.variant.ship,
-      name: `${workTitle(work, lang)} – ${p.offer.name}`, detail: p.variant.label,
+      name: `${workTitle(work, lang)} – ${p.offer.name}${p.offer.provider === 'printful' ? ' · Printful' : ''}`, detail: p.variant.label,
       days: { make: Number(p.offer.handling?.value) || null, ship: p.offer.delivery || null },
       image: `${cdn(env)}/t/${work.id}.webp`, url: `${site(env)}/werk/${work.id}`,
     });
