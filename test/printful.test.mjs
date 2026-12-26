@@ -15,9 +15,9 @@ const PY = { built: '2026-12-26T03:00:00Z', lines: {
     { id: 3, title: 'Black / M', cost: 1100, ship: { DE: [450, 150] } }] },
 } };
 const PF = { built: '2026-12-26T03:37:00Z', currency: 'USD', products: [
-  { id: 1, type: 'POSTER', title: 'Enhanced Matte Paper Poster (in)', brand: null, model: null, text: ['Paper weight 189 g/m²'], variants: [
+  { id: 1, type: 'POSTER', typeName: 'Poster', title: 'Enhanced Matte Paper Poster (in)', brand: null, model: null, text: ['Paper weight 189 g/m²'], variants: [
     { id: 10, name: 'Poster 12″×16″', size: '12″×16″', price: 800 }, { id: 11, name: 'Poster 18″×24″', size: '18″×24″', price: 1700 }], shipDE: { '12″×16″': { rate: 499 }, '18″×24″': { rate: 499 } } },
-  { id: 71, type: 'T-SHIRT', title: 'Unisex Staple T-Shirt', brand: 'Bella + Canvas', model: '3001', text: [], variants: [{ id: 20, name: 'Black / M', size: 'M', price: 1295 }], shipDE: { M: { rate: 469 } } },
+  { id: 71, type: 'T-SHIRT', typeName: 'T-Shirt', title: 'Unisex Staple T-Shirt', brand: 'Bella + Canvas', model: '3001', text: [], variants: [{ id: 20, name: 'Black / M', size: 'M', price: 1295 }], shipDE: { M: { rate: 469 } } },
 ] };
 
 test('only variants that can be sent to the EU, prices in cents; templates per variant', () => {

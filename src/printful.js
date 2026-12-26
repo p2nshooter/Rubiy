@@ -9,24 +9,29 @@ export const loadPrintful = (env) => cached(env.DATA, 'catalog/printful.json', 1
 export const printfulReady = (env) => Boolean(String(env.PRINTFUL_API_KEY || '').trim());
 
 // Kinds that both services make, with the Rubiy line(s) of each kind and how a Printful product is recognised.
+// Printful's `type` is broad (most garments are T-SHIRT, many home goods SUBLIMATION), so the product name decides; embroidery
+// cannot reproduce a painting and never counts.
+const said = (p) => `${p.typeName || ''} ${p.title || ''}`;
+const has = (p, re) => re.test(said(p));
 export const KINDS = [
-  { key: 'canvas', lines: ['leinwand-baumwolle', 'leinwand-galerie', 'leinwand-klassik'], pf: (p) => /CANVAS/.test(p.type) && !/FRAMED/.test(p.type), size: 'wall' },
-  { key: 'framed-canvas', lines: ['leinwand-rahmen'], pf: (p) => /FRAMED-CANVAS|CANVAS.*FRAME/.test(p.type), size: 'wall' },
-  { key: 'poster', lines: ['poster'], pf: (p) => /^POSTER/.test(p.type), size: 'wall' },
-  { key: 'framed-poster', lines: ['poster-rahmen'], pf: (p) => /FRAMED-POSTER/.test(p.type), size: 'wall' },
-  { key: 'acrylic', lines: ['acryl'], pf: (p) => /ACRYLIC|GLASS/.test(p.type) || /acrylic/i.test(p.title), size: 'wall' },
-  { key: 'tapestry', lines: ['wandteppich'], pf: (p) => /TAPESTRY/.test(p.type) || /tapestry/i.test(p.title), size: 'wall' },
-  { key: 'clock', lines: ['wanduhr'], pf: (p) => /CLOCK/.test(p.type) || /wall clock/i.test(p.title), size: 'any' },
-  { key: 'pillow', lines: ['kissen'], pf: (p) => /PILLOW|CUSHION/.test(p.type) || /pillow/i.test(p.title), size: 'wall' },
-  { key: 'blanket', lines: ['decke'], pf: (p) => /BLANKET/.test(p.type) || /blanket/i.test(p.title), size: 'wall' },
-  { key: 'tshirt', lines: ['tshirt'], pf: (p) => /^T-SHIRT$|^T-SHIRT-/.test(p.type), size: 'apparel' },
-  { key: 'hoodie', lines: ['hoodie'], pf: (p) => /HOODIE/.test(p.type), size: 'apparel' },
-  { key: 'sweatshirt', lines: ['sweatshirt'], pf: (p) => /SWEATSHIRT/.test(p.type), size: 'apparel' },
-  { key: 'tote', lines: ['tasche'], pf: (p) => /TOTE/.test(p.type) || /tote/i.test(p.title), size: 'any' },
-  { key: 'phone-case', lines: ['huelle'], pf: (p) => /PHONE|CASE/.test(p.type) && /phone|iphone|samsung/i.test(p.title), size: 'phone' },
-  { key: 'mug', lines: ['tasse'], pf: (p) => /MUG/.test(p.type), size: 'mug' },
-  { key: 'bottle', lines: ['flasche'], pf: (p) => /BOTTLE|TUMBLER/.test(p.type), size: 'mug' },
+  { key: 'canvas', lines: ['leinwand-baumwolle', 'leinwand-galerie', 'leinwand-klassik'], pf: (p) => (/CANVAS/.test(p.type) || has(p, /canvas/i)) && !has(p, /frame|tote|bag|shoe|sneaker/i), size: 'wall' },
+  { key: 'framed-canvas', lines: ['leinwand-rahmen'], pf: (p) => has(p, /canvas/i) && has(p, /framed/i), size: 'wall' },
+  { key: 'poster', lines: ['poster'], pf: (p) => (/^POSTER$/.test(p.type) || has(p, /poster/i)) && !has(p, /frame|hanger/i), size: 'wall' },
+  { key: 'framed-poster', lines: ['poster-rahmen'], pf: (p) => /FRAMED-POSTER/.test(p.type) || (has(p, /poster/i) && has(p, /framed/i)), size: 'wall' },
+  { key: 'acrylic', lines: ['acryl'], pf: (p) => has(p, /acrylic/i) && !has(p, /keychain|magnet|ornament/i), size: 'wall' },
+  { key: 'tapestry', lines: ['wandteppich'], pf: (p) => has(p, /tapestry/i), size: 'wall' },
+  { key: 'clock', lines: ['wanduhr'], pf: (p) => has(p, /wall clock/i), size: 'any' },
+  { key: 'pillow', lines: ['kissen'], pf: (p) => has(p, /pillow|cushion/i) && !has(p, /case only|sham/i), size: 'any' },
+  { key: 'blanket', lines: ['decke'], pf: (p) => has(p, /blanket|throw/i), size: 'any' },
+  { key: 'tshirt', lines: ['tshirt'], pf: (p) => has(p, /t-shirt|\btee\b/i) && !has(p, /long sleeve|tank|crop|dress|kids|youth|baby|toddler|all-over|polo/i), size: 'apparel' },
+  { key: 'hoodie', lines: ['hoodie'], pf: (p) => has(p, /hoodie/i) && !has(p, /kids|youth|baby|toddler|all-over|zip/i), size: 'apparel' },
+  { key: 'sweatshirt', lines: ['sweatshirt'], pf: (p) => has(p, /sweatshirt|crewneck/i) && !has(p, /hoodie|kids|youth|baby|toddler|all-over/i), size: 'apparel' },
+  { key: 'tote', lines: ['tasche'], pf: (p) => has(p, /tote/i), size: 'any' },
+  { key: 'phone-case', lines: ['huelle'], pf: (p) => /PHONE-CASE/.test(p.type) || has(p, /(iphone|samsung|phone) case/i), size: 'phone' },
+  { key: 'mug', lines: ['tasse'], pf: (p) => /^MUG$/.test(p.type) || has(p, /\bmug\b/i), size: 'mug' },
+  { key: 'bottle', lines: ['flasche'], pf: (p) => has(p, /bottle|tumbler/i), size: 'mug' },
 ];
+export const kindOf = (p) => (/EMBROIDERY/.test(p.type || '') || has(p, /embroider/i) ? null : KINDS.find((k) => k.pf(p)) || null);
 export const KIND_NAMES = {
   canvas: { id: 'Kanvas', en: 'Canvas', de: 'Leinwand' }, 'framed-canvas': { id: 'Kanvas berbingkai', en: 'Framed canvas', de: 'Gerahmte Leinwand' },
   poster: { id: 'Poster', en: 'Poster', de: 'Poster' }, 'framed-poster': { id: 'Poster berbingkai', en: 'Framed poster', de: 'Gerahmtes Poster' },
@@ -73,7 +78,7 @@ export function compareKind(kind, catalog, pf) {
       }
     }
   }
-  for (const p of (pf?.products || []).filter((x) => kind.pf(x))) {
+  for (const p of (pf?.products || []).filter((x) => kindOf(x)?.key === kind.key)) {
     for (const v of p.variants) {
       const ship = p.shipDE?.[v.size || '']?.rate;
       if (!(ship >= 0)) continue;

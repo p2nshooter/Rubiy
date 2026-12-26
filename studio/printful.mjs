@@ -9,10 +9,13 @@
 // the buyer's own country.
 import { writeFileSync } from 'node:fs';
 import { r2PutJSON, ready, ensureBucket } from './cf.mjs';
+import { EU } from '../src/pricing.js';
+import { kindOf } from '../src/printful.js';
 
 const KEY = String(process.env.PRINTFUL_API_KEY || '').replace(/\s+/g, '');
 if (KEY && process.env.GITHUB_ACTIONS) console.log(`::add-mask::${KEY}`);
 const API = 'https://api.printful.com';
+const SHOP_PER_KIND = 4;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const local = process.argv.indexOf('--local');
 let STORE = null;
@@ -63,8 +66,8 @@ export function templates(t) {
   return { minDpi: t.min_dpi || null, templates: byId, variants: map };
 }
 
-async function shipDE(variantId) {
-  const r = await pfl('/shipping/rates', { method: 'POST', body: JSON.stringify({ recipient: { country_code: 'DE' }, items: [{ variant_id: String(variantId), quantity: 1 }], currency: 'USD' }) });
+async function shipTo(variantId, cc = 'DE') {
+  const r = await pfl('/shipping/rates', { method: 'POST', body: JSON.stringify({ recipient: { country_code: cc }, items: [{ variant_id: String(variantId), quantity: 1 }], currency: 'USD' }) });
   const std = (r || []).filter((x) => Number(x.rate) >= 0).sort((a, b) => Number(a.rate) - Number(b.rate))[0];
   return std ? { rate: cents(std.rate), currency: std.currency, name: std.name, days: [std.minDeliveryDays, std.maxDeliveryDays] } : null;
 }
@@ -92,7 +95,7 @@ async function main() {
     for (const v of vs) if (!bySize.has(v.size || '')) bySize.set(v.size || '', v.id);
     const ship = {};
     for (const [size, id] of [...bySize].slice(0, 24)) {
-      const s = await shipDE(id).catch(() => null);
+      const s = await shipTo(id).catch(() => null);
       if (s) ship[size] = s;
       await sleep(550);
     }
@@ -105,8 +108,27 @@ async function main() {
     });
     const prices = vs.map((v) => v.price);
     const de = Object.values(ship).map((s) => s.rate);
-    console.log(`${String(p.id).padEnd(5)} ${(prod.type || '').padEnd(22)} ${vs.length} EU variants · ${Math.min(...prices)}–${Math.max(...prices)} · ship DE ${de.length ? `${Math.min(...de)}–${Math.max(...de)}` : '–'} (cents) · template ${tpl ? 'yes' : 'no'}`);
+    console.log(`${String(p.id).padEnd(5)} ${(prod.type || '').padEnd(14)} ${String(prod.title || '').slice(0, 48).padEnd(48)} ${vs.length} EU variants · ${Math.min(...prices)}–${Math.max(...prices)} · ship DE ${de.length ? `${Math.min(...de)}–${Math.max(...de)}` : '–'} (cents) · template ${tpl ? 'yes' : 'no'}`);
     await sleep(600);
+  }
+  // The products the shop offers (the kinds both services make, printed, not embroidered): shipping to every EU country, asked
+  // for the product's priciest variant (the largest), so a price shown in the shop never charges less than Printful bills.
+  // At most SHOP_PER_KIND products per kind (the cheapest base prices first), so the shop stays clear.
+  const perKind = {};
+  for (const p of [...cat.products].sort((a, b) => Math.min(...a.variants.map((v) => v.price)) - Math.min(...b.variants.map((v) => v.price)))) {
+    const kind = kindOf(p);
+    if (!kind || !p.template) continue;
+    if ((perKind[kind.key] = (perKind[kind.key] || 0) + 1) > SHOP_PER_KIND) continue;
+    p.kind = kind.key;
+    const big = [...p.variants].sort((a, b) => b.price - a.price)[0];
+    const ship = {};
+    for (const cc of EU) {
+      const r = cc === 'DE' && p.shipDE[big.size || ''] ? p.shipDE[big.size || ''] : await shipTo(big.id, cc).catch(() => null);
+      if (r) ship[cc] = [r.rate, r.days];
+      if (cc !== 'DE') await sleep(520);
+    }
+    p.ship = ship;
+    console.log(`shop ${String(p.id).padEnd(5)} ${kind.key.padEnd(14)} shipping to ${Object.keys(ship).length}/${EU.length} EU countries`);
   }
   console.log(`Printful: ${cat.products.length} products kept, ${skipped} skipped (discontinued, embroidery only or not sent to the EU), currency ${cat.currency}`);
   if (local > 0) { writeFileSync(process.argv[local + 1], JSON.stringify(cat, null, 1)); console.log('written locally'); return; }
