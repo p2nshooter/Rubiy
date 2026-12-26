@@ -331,6 +331,11 @@ export async function printifyWebhook(request, env) {
 async function syncPrintful(env, id, own = true, fetcher) {
   const o = await PF.getPfOrder(env, id, fetcher);
   const shipments = PF.pfShipments(o);
+  const before = await getJSON(env.DATA, `orders/${id}.json`);
+  const known = new Set((before?.printful?.shipments || []).map((x) => x.number));
+  for (const sh of shipments.filter((x) => x.number && !known.has(x.number))) {
+    if (before?.paypal?.capture) await paypal.addTracking(env, before.paypal.id, before.paypal.capture, sh.number, sh.carrier).catch((e) => log(env, 'paypal-tracking-failed', { id, error: e.message }));
+  }
   return update(env.DATA, `orders/${id}.json`, (x) => {
     const next = { ...x, printful: { ...x.printful, status: o.status, cost: o.costs || x.printful?.cost || null, shipments: shipments.length ? shipments : x.printful?.shipments || [] } };
     const status = own ? PF.PFUL_STATUS[o.status] || x.status : x.status;

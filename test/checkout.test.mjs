@@ -43,7 +43,7 @@ const post = (path, data) => req(path, { method: 'POST', body: JSON.stringify(da
 const cents = (v) => Math.round(Number(v) * 100);
 
 // ---------- fake servers ----------
-const pp = { orders: new Map(), n: 0, captureStatus: 'COMPLETED' };
+const pp = { orders: new Map(), n: 0, captureStatus: 'COMPLETED', tracks: [] };
 const pf = { orders: [], sent: [] };
 const pful = { orders: [], cancelled: [], status: 'pending' };
 const CONTRACT = `0x${'11'.repeat(20)}`;
@@ -66,6 +66,7 @@ globalThis.fetch = async (input, init = {}) => {
       pp.orders.set(id, { id, status: 'CREATED', unit: u, request: body });
       return json({ id, status: 'CREATED', links: [{ rel: 'payer-action', href: `https://www.paypal.com/checkoutnow?token=${id}` }] }, 201);
     }
+    if (/^\/v2\/checkout\/orders\/\w+\/track$/.test(url.pathname)) { pp.tracks.push(body); return json({ id: 'T1' }, 201); }
     const m = url.pathname.match(/^\/v2\/checkout\/orders\/(\w+)(\/capture)?$/);
     const o = m && pp.orders.get(m[1]);
     if (!o) return json({ name: 'RESOURCE_NOT_FOUND' }, 404);
@@ -413,5 +414,10 @@ test('Printful: the cron reads the Printful order status and its parcels', async
   const after = JSON.parse(env.DATA.m.get(key).body);
   assert.equal(after.status, 'shipped');
   assert.equal(after.printful.shipments[0].number, 'JD0001');
+  assert.equal(pp.tracks.filter((x) => x.tracking_number === 'JD0001').length, 1, 'the buyer sees the parcel number in PayPal too');
+  // the order page and the chat show the parcel (Shopee-style tracking)
+  const k = (await (await post('/api/track', { id, email: 'erika@example.com' })).json());
+  assert.equal(k.shipments[0].number, 'JD0001');
+  assert.equal(k.shipments[0].url, 'https://dhl.de/t/JD0001');
   pful.status = 'pending';
 });
