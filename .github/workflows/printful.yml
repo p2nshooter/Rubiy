@@ -1,0 +1,38 @@
+name: Printful catalog
+# Reads Printful's live catalog (products, sizes, colours, base prices, the maker's text, layout templates, shipping to
+# Germany) into R2 rubiy-data/catalog/printful.json for the admin comparison with Printify and the shop. Read only at
+# Printful: no product, file or order is created. The log shows product types and counts only, no key.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "37 3 * * *"
+  push:
+    branches: [main]
+    paths: [".github/workflows/printful.yml", "studio/printful.mjs"]
+  pull_request:
+    paths: [".github/workflows/printful.yml", "studio/printful.mjs"]
+permissions:
+  contents: read
+concurrency:
+  group: printful-catalog
+  cancel-in-progress: true
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
+      CLOUDFLARE_EMAIL: ${{ secrets.CLOUDFLARE_EMAIL }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      # the key may be saved under one of these names
+      PRINTFUL_API_KEY: ${{ secrets.PRINTFUL_API_KEY || secrets.PRINTFUL_TOKEN || secrets.PRINTFUL_ACCESS_TOKEN || secrets.PRINTFUL_API_TOKEN || secrets.PRINTFUL_KEY || secrets.PRINTFUL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Catalog (Printful, live, read only)
+        run: node studio/printful.mjs
