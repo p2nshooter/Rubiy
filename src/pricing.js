@@ -41,8 +41,10 @@ export function settings(env = {}, cfg = null) {
   const mult = clampMult(cfg?.mult ?? env.PRICE_MULTIPLIER ?? 4);
   const groups = {};
   for (const [g, v] of Object.entries(cfg?.groups || {})) if (v !== null && v !== '' && v !== undefined) groups[g] = clampMult(v, mult);
+  // the factor for Printful products (owner, 26 Dec 2026: "harga printful juga di up dari 1,5x sampe 10x"); default: the general factor
+  const printful = cfg?.printful != null && cfg.printful !== '' ? clampMult(cfg.printful, mult) : mult;
   return {
-    mult, groups,
+    mult, groups, printful,
     fxBuffer: Number(env.FX_BUFFER ?? 0.04), // PayPal/Printify currency conversion spread
     ppRate: Number(env.PAYPAL_FEE_PERCENT || 0.044),
     ppFixed: Number(env.PAYPAL_FEE_FIXED_EUR || 0.35),

@@ -43,8 +43,9 @@ const post = (path, data) => req(path, { method: 'POST', body: JSON.stringify(da
 const cents = (v) => Math.round(Number(v) * 100);
 
 // ---------- fake servers ----------
-const pp = { orders: new Map(), n: 0, captureStatus: 'COMPLETED' };
+const pp = { orders: new Map(), n: 0, captureStatus: 'COMPLETED', tracks: [] };
 const pf = { orders: [], sent: [] };
+const pful = { orders: [], cancelled: [], status: 'pending' };
 const CONTRACT = `0x${'11'.repeat(20)}`;
 const chain = { receipts: new Map() };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -65,6 +66,7 @@ globalThis.fetch = async (input, init = {}) => {
       pp.orders.set(id, { id, status: 'CREATED', unit: u, request: body });
       return json({ id, status: 'CREATED', links: [{ rel: 'payer-action', href: `https://www.paypal.com/checkoutnow?token=${id}` }] }, 201);
     }
+    if (/^\/v2\/checkout\/orders\/\w+\/track$/.test(url.pathname)) { pp.tracks.push(body); return json({ id: 'T1' }, 201); }
     const m = url.pathname.match(/^\/v2\/checkout\/orders\/(\w+)(\/capture)?$/);
     const o = m && pp.orders.get(m[1]);
     if (!o) return json({ name: 'RESOURCE_NOT_FOUND' }, 404);
@@ -81,6 +83,21 @@ globalThis.fetch = async (input, init = {}) => {
     const s = url.pathname.match(/^\/v1\/shops\/777\/orders\/(\w+)\/send_to_production\.json$/);
     if (s) { pf.sent.push(s[1]); return json({ id: s[1] }); }
     if (/^\/v1\/shops\/777\/orders\/\w+\.json$/.test(url.pathname)) return json({ total_price: 900, total_shipping: 450, total_tax: 0 });
+  }
+  if (url.host === 'api.printful.com') {
+    if (url.pathname === '/orders' && method === 'POST') {
+      if (url.searchParams.get('confirm') !== '1') return json({ code: 400, error: { message: 'tests only accept confirmed orders' } }, 400);
+      if (pful.orders.some((o) => o.external_id === body.external_id)) return json({ code: 400, error: { message: 'Order with this external_id already exists' } }, 400);
+      pful.orders.push(body);
+      return json({ code: 200, result: { id: 9000 + pful.orders.length, external_id: body.external_id, status: 'pending', costs: { subtotal: '5.95', shipping: '4.99', total: '12.50' } } });
+    }
+    const g = url.pathname.match(/^\/orders\/@(.+)$/);
+    if (g) {
+      const i = pful.orders.findIndex((o) => o.external_id === decodeURIComponent(g[1]));
+      if (i < 0) return json({ code: 404, error: { message: 'Not found' } }, 404);
+      if (method === 'DELETE') { pful.cancelled.push(pful.orders[i].external_id); return json({ code: 200, result: { id: 9001 + i, status: 'canceled' } }); }
+      return json({ code: 200, result: { id: 9001 + i, status: pful.status, shipments: pful.status === 'fulfilled' ? [{ carrier: 'DHL', tracking_number: 'JD0001', tracking_url: 'https://dhl.de/t/JD0001', ship_date: '2026-12-28' }] : [] } });
+    }
   }
   if (method === 'POST' && body.method === 'eth_getTransactionReceipt') return json({ jsonrpc: '2.0', id: body.id, result: chain.receipts.get(body.params[0]) || null });
   if (method === 'POST' && body.method === 'eth_call' && body.params[0].data === '0xfeaf968c') {
@@ -109,6 +126,16 @@ await env.DATA.put('catalog/current.json', JSON.stringify({
       variants: [{ id: 62327, title: '11oz', cost: 520, ship: { DE: [450, 200] } }],
     },
   },
+}));
+// Printful (studio/printful.mjs): one mug with its layout template and EU shipping
+await env.DATA.put('catalog/printful.json', JSON.stringify({
+  built: new Date().toISOString(), currency: 'USD',
+  products: [{
+    id: 19, type: 'MUG', typeName: 'Mug', title: 'White Glossy Mug', brand: null, model: null, kind: 'mug', text: ['Ceramic, dishwasher safe'],
+    variants: [{ id: 1320, name: 'White Glossy Mug (11 oz)', size: '11 oz', color: 'White', colorCode: '#ffffff', price: 595 }],
+    template: { minDpi: 150, templates: { 919: { cdn: 'pf/t/919.png', w: 1000, h: 600, area: [100, 50, 800, 500], front: false, orient: 'any' } }, variants: { 1320: ['default', 919, null] } },
+    shipDE: { '11 oz': { rate: 499, days: [3, 6] } }, ship: { DE: [499, [3, 6]], AT: [599, [4, 8]] },
+  }],
 }));
 await env.DATA.put('works/moderne-90.json', JSON.stringify({ id: 'moderne-90', gallery: 'moderne', token: 90, w: 1600, h: 1600, mw: 6400, mh: 6400, orient: 'S', title: { de: 'Probe', en: 'Test', fr: 'Essai' }, story: { de: 'Text.', en: 'Text.', fr: 'Texte.' } }));
 await env.DATA.put('master/moderne-90.jpg', new TextEncoder().encode('PRINT-MASTER-BYTES'));
@@ -306,4 +333,91 @@ test('NFT purchase: the Worker signs the price for one wallet in ETH or USDC, th
   } finally {
     delete env.NFT_SIGNER_KEY;
   }
+});
+
+// ---------- Printful next to Printify (owner, 26 Dec 2026) ----------
+const pfCart = [{ work: 'moderne-90', line: 'pf19', variant: 1320, qty: 1 }];
+
+test('Printful: refused at checkout while the shop does not sell Printful, priced with the Printful factor once it does', async () => {
+  assert.equal((await post('/api/checkout', { cart: pfCart, country: 'DE', lang: 'de' })).status, 422, 'no Printful key: not offered');
+  env.PRINTFUL_API_KEY = 'pful-key';
+  env.PRINTFUL_SHOP = 'on';
+  const page = await (await req('/werk/moderne-90')).text();
+  const boot = JSON.parse(page.match(/<script type="application\/json" id="boot">([\s\S]*?)<\/script>/)[1]);
+  assert.equal(boot.printful, true);
+  const o = boot.offers.find((x) => x.key === 'pf19');
+  assert.equal(o.provider, 'printful');
+  assert.equal(o.kind, 'mug');
+  assert.deepEqual(o.templates['919'].area, [100, 50, 800, 500]);
+  assert.match(page, /data-printer="printful"/);
+  const table = await (await req('/harga/DE.json')).json();
+  const [item, ship] = table['pf19:19']['1320'];
+  const { quote, settings } = await import('../src/pricing.js');
+  const s = settings(env, null);
+  const q = quote({ cost: 595, ship: 499, country: 'DE', origin: 'LV', group: 'goods' }, { usd: 1.07, vat: { DE: 0.19 } }, { ...s, mult: s.printful, groups: {} });
+  assert.deepEqual([item, ship], [q.item, q.shipping], 'same formula as Printify, Printful factor, no import duty');
+  assert.ok(table['tasse:441'], 'Printify prices stay');
+});
+
+test('Printful: paid → one Printful order sent to production with the private print master in the print area', async () => {
+  const { id, paypal } = await (await post('/api/checkout', { cart: pfCart, country: 'DE', lang: 'de' })).json();
+  pp.orders.get(paypal).status = 'APPROVED';
+  const pyBefore = pf.orders.length;
+  const r = await post('/api/checkout/capture', { paypal });
+  assert.equal(r.status, 200, await r.clone().text());
+  const order = JSON.parse(env.DATA.m.get(`orders/${id}.json`).body);
+  assert.equal(order.status, 'in_production');
+  assert.equal(order.items[0].provider, 'printful');
+  assert.equal(order.printful.id, 9000 + pful.orders.length);
+  assert.equal(pf.orders.length, pyBefore, 'nothing at Printify');
+  const o = pful.orders.at(-1);
+  assert.equal(o.external_id, id);
+  assert.equal(o.recipient.country_code, 'DE');
+  assert.equal(o.recipient.name, 'Erika Mustermann');
+  assert.equal(o.items[0].variant_id, 1320);
+  const f = o.items[0].files[0];
+  assert.equal(f.type, 'default');
+  assert.match(f.url, /^https:\/\/rubiy\.de\/api\/master\/moderne-90\.jpg\?e=\d+&s=/, 'the private master, never the public picture');
+  assert.deepEqual(f.position, { area_width: 800, area_height: 500, width: 470, height: 470, top: 15, left: 165, limit_to_print_area: true });
+  // capturing again (browser + webhook) orders nothing twice
+  assert.equal((await post('/api/checkout/capture', { paypal })).status, 200);
+  assert.equal(pful.orders.filter((x) => x.external_id === id).length, 1);
+});
+
+test('Printful + Printify in one cart: each print shop gets its own items, once', async () => {
+  const { id, paypal } = await (await post('/api/checkout', { cart: [...cart, ...pfCart], country: 'DE', lang: 'de' })).json();
+  pp.orders.get(paypal).status = 'APPROVED';
+  const [py, pfl] = [pf.orders.length, pful.orders.length];
+  assert.equal((await post('/api/checkout/capture', { paypal })).status, 200);
+  assert.equal(pf.orders.length, py + 1);
+  assert.equal(pful.orders.length, pfl + 1);
+  assert.equal(pf.orders.at(-1).line_items.length, 1);
+  assert.equal(pf.orders.at(-1).line_items[0].variant_id, 62327);
+  assert.equal(pful.orders.at(-1).items.length, 1);
+  assert.equal(pful.orders.at(-1).items[0].external_id, `${id}-2`);
+  const order = JSON.parse(env.DATA.m.get(`orders/${id}.json`).body);
+  assert.equal(order.status, 'in_production');
+  assert.ok(order.printify.id && order.printful.id);
+});
+
+test('Printful: the cron reads the Printful order status and its parcels', async () => {
+  const { id, paypal } = await (await post('/api/checkout', { cart: pfCart, country: 'DE', lang: 'de' })).json();
+  pp.orders.get(paypal).status = 'APPROVED';
+  await post('/api/checkout/capture', { paypal });
+  const { sync } = await import('../src/orders.js');
+  pful.status = 'fulfilled';
+  const key = `orders/${id}.json`;
+  const d = JSON.parse(env.DATA.m.get(key).body);
+  d.updated = new Date(Date.now() - 7 * 3600_000).toISOString();
+  await env.DATA.put(key, JSON.stringify(d));
+  await sync(env);
+  const after = JSON.parse(env.DATA.m.get(key).body);
+  assert.equal(after.status, 'shipped');
+  assert.equal(after.printful.shipments[0].number, 'JD0001');
+  assert.equal(pp.tracks.filter((x) => x.tracking_number === 'JD0001').length, 1, 'the buyer sees the parcel number in PayPal too');
+  // the order page and the chat show the parcel (Shopee-style tracking)
+  const k = (await (await post('/api/track', { id, email: 'erika@example.com' })).json());
+  assert.equal(k.shipments[0].number, 'JD0001');
+  assert.equal(k.shipments[0].url, 'https://dhl.de/t/JD0001');
+  pful.status = 'pending';
 });

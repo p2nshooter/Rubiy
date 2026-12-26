@@ -113,7 +113,7 @@ export default {
     withdrawLink: '撤回合同',
     chatOpen: '打开客户服务对话',
     chatFab: '有疑问？',
-    ui: { itemPrice: "作品 {p}", shipTo: "寄往{c}的运费 {p}", shipToShort: "寄往{c}的运费", products: "作品金额", shipping: "运费", byPrintify: "Printify 预估", shipWho: "运费由买家承担——按 Printify 印刷厂的原价收取，不加价。印刷厂通过其合作承运商发货（如 DHL、UPS、GLS 或当地邮政），追踪号码会显示在您的订单中。",
+    ui: { pf: {"title": "选择印刷商", "printifyLine": "遍布欧洲的合作印刷商", "printfulLine": "Printful 在欧盟的自有工厂", "note": "每个价格都包含您所选印刷商的印制、材料和运费。超出的部分，是对 Rubiy 原创作品的致敬——这件作品在任何其他网站都找不到。两家印刷商的材料和成本不同，因此价格也不同。", "homeTitle": "两家印刷商，一件原创", "homeText": "选择由谁来制作您的作品：Printify 的欧洲合作网络，或 Printful 在欧盟的自有工厂。您的选择适用于每件作品，也可以在任何商品上更改。", "chosen": "已选择", "choose": "选择", "previewMock": "这件作品在您所选商品上的预览——屏幕上的颜色可能略有差异。", "previewSimilar": "同类商品上的预览——这家印刷商的版型可能略有不同。", "byPrintful": "Printful 预估", "madeIn": "于其欧盟工厂", "none": "这家印刷商暂未为这件作品提供商品。"}, itemPrice: "作品 {p}", shipTo: "寄往{c}的运费 {p}", shipToShort: "寄往{c}的运费", products: "作品金额", shipping: "运费", byPrintify: "Printify 预估", shipWho: "运费由买家承担——按 Printify 印刷厂的原价收取，不加价。印刷厂通过其合作承运商发货（如 DHL、UPS、GLS 或当地邮政），追踪号码会显示在您的订单中。",
       from: '起价',
       added: '已加入购物车 ✓',
       toCart: '前往购物车',

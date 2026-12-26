@@ -123,6 +123,21 @@
     "chatOpen": "Open customer service chat",
     "chatFab": "Questions?",
     "ui": {
+      "pf": {
+        "title": "Your print shop",
+        "printifyLine": "Partner print shops across Europe",
+        "printfulLine": "Printful’s own production in the EU",
+        "note": "Every price covers the printing, materials and shipping of the print shop you choose. What lies above that is the appreciation of an original from Rubiy – a work you will find on no other site. The two print shops use different materials and have different costs, so their prices differ.",
+        "homeTitle": "Two print shops, one original",
+        "homeText": "Choose who makes your piece: Printify’s European partner network or Printful’s own EU production. Your choice applies to every work – and you can change it on any product.",
+        "chosen": "Chosen",
+        "choose": "Choose",
+        "previewMock": "Preview of this work on the product you chose – colours on screen may differ slightly.",
+        "previewSimilar": "Preview on a similar product – this print shop’s cut may differ slightly.",
+        "byPrintful": "Printful’s estimate",
+        "madeIn": "in its EU facilities",
+        "none": "This print shop has no product for this work yet."
+      },
       "itemPrice": "Work {p}",
       "shipTo": "Shipping to {c} {p}",
       "shipToShort": "Shipping to {c}",

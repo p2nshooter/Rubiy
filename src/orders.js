@@ -13,6 +13,7 @@ import { summary } from './track.js';
 import * as paypal from './paypal.js';
 import * as printify from './printify.js';
 import { printFile } from './print.js';
+import * as PF from './printful-shop.js';
 
 const MAX_ITEMS = 10, MAX_QTY = 5;
 const OPEN = (id) => `open/${id}`;
@@ -40,8 +41,9 @@ async function priced(env, cart, country, lang) {
     if (!p) throw Object.assign(new Error('variant'), { code: 'COUNTRY' });
     items.push({
       work: work.id, gallery: work.gallery, token: work.token, title: workTitle(work, lang),
-      line: p.offer.key, bp: bpFor(line(p.offer.key), work), variant: p.variant.id, qty, unit: p.variant.price, ship: p.variant.ship,
-      name: `${workTitle(work, lang)} – ${p.offer.name}`, detail: p.variant.label,
+      line: p.offer.key, bp: p.offer.provider === 'printful' ? p.offer.bp : bpFor(line(p.offer.key), work), variant: p.variant.id,
+      ...(p.offer.provider === 'printful' ? { provider: 'printful' } : {}), qty, unit: p.variant.price, ship: p.variant.ship,
+      name: `${workTitle(work, lang)} – ${p.offer.name}${p.offer.provider === 'printful' ? ' · Printful' : ''}`, detail: p.variant.label,
       days: { make: Number(p.offer.handling?.value) || null, ship: p.offer.delivery || null },
       image: `${cdn(env)}/t/${work.id}.webp`, url: `${site(env)}/werk/${work.id}`,
     });
@@ -164,22 +166,47 @@ export async function master(env, name, url) {
   return res;
 }
 
-// Paid → Printify order (inline print files with exact placement) → send to production.
-export async function fulfil(env, id) {
+// Paid → the order at each print shop the buyer chose: Printful items as one Printful order (sent to production at once),
+// Printify items as one Printify order (inline print files with exact placement, then sent to production).
+export async function fulfil(env, id, fetcher) {
   const key = `orders/${id}.json`;
   const claimed = await update(env.DATA, key, (d) => {
     if (d.status === 'paid' || (d.status === 'submitting' && Date.now() - Date.parse(d.updated || 0) > 10 * 60_000)) return push(d, 'submitting');
     return null;
   });
-  if (claimed?.status !== 'submitting' || !printify.printifyReady(env)) {
-    if (claimed?.status === 'submitted') return sendOff(env, claimed);
-    return claimed;
-  }
-  const doc = claimed;
+  if (claimed?.status === 'submitted') return sendOff(env, claimed);
+  if (claimed?.status !== 'submitting') return claimed;
+  let doc = claimed;
+  const pfItems = doc.items.map((it, i) => [it, i]).filter(([it]) => it.provider === 'printful');
+  const pyItems = doc.items.map((it, i) => [it, i]).filter(([it]) => it.provider !== 'printful');
+  if ((pfItems.length && !PF.printfulReady(env)) || (pyItems.length && !printify.printifyReady(env))) return doc;
   const catalog = await loadCatalog(env);
+
+  if (pfItems.length && !doc.printful?.id) {
+    const items = [];
+    for (const [it, i] of pfItems) {
+      const work = await loadWork(env, it.work);
+      const p = PF.pfProducts(catalog).find((x) => x.id === it.bp);
+      const pos = p && work && PF.pfPosition(p, it.variant, work);
+      if (!pos || !p.variants.some((v) => v.id === it.variant)) throw new Error(`item ${i} not in the Printful catalog`);
+      items.push({ variant_id: it.variant, quantity: it.qty, external_id: `${id}-${i + 1}`, name: it.name.slice(0, 100), files: [{ type: pos.placement, url: await masterUrl(env, it.work, false), position: pos.position }] });
+    }
+    let o;
+    try {
+      o = await PF.createPfOrder(env, doc, items, fetcher);
+    } catch (e) {
+      await update(env.DATA, key, (d) => push(d, 'paid', `printful: ${e.message}`));
+      await log(env, 'printful-create-failed', { id, error: e.message });
+      throw e;
+    }
+    doc = await update(env.DATA, key, (d) => ({ ...d, printful: { id: o.id, status: o.status, cost: o.costs || null, shipments: [] } }));
+    await log(env, 'printful-order', { id, printful: o.id, status: o.status });
+  }
+  if (!pyItems.length) return update(env.DATA, key, (d) => (d.status === 'submitting' ? push(d, 'in_production') : null)).then((d) => d || doc);
+
   const shop = await printify.shopId(env, catalog);
   const items = [];
-  for (const [i, it] of doc.items.entries()) {
+  for (const [it, i] of pyItems) {
     const l = line(it.line);
     const work = await loadWork(env, it.work);
     const v = catalog.lines[`${it.line}:${it.bp}`]?.variants.find((x) => x.id === it.variant);
@@ -256,6 +283,7 @@ export async function paypalWebhook(request, env) {
       if (id) {
         const d = await update(env.DATA, `orders/${id}.json`, (x) => push(x, ev.event_type === 'PAYMENT.CAPTURE.DENIED' ? 'payment_failed' : 'refunded', ev.event_type));
         if (d?.printify?.id && d.status === 'refunded') await printify.cancelOrder(env, d.printify.shop, d.printify.id).catch((e) => log(env, 'printify-cancel-failed', { id, error: e.message }));
+        if (d?.printful?.id && d.status === 'refunded') await PF.cancelPfOrder(env, id).catch((e) => log(env, 'printful-cancel-failed', { id, error: e.message }));
       }
     }
     if (ev.event_type === 'CUSTOMER.DISPUTE.CREATED') await log(env, 'dispute', { resource: r.dispute_id, reason: r.reason });
@@ -299,6 +327,22 @@ export async function printifyWebhook(request, env) {
   return new Response('ok');
 }
 
+// The Printful part of an order: status and parcels. `own` = the order has no Printify part, so Printful sets its status.
+async function syncPrintful(env, id, own = true, fetcher) {
+  const o = await PF.getPfOrder(env, id, fetcher);
+  const shipments = PF.pfShipments(o);
+  const before = await getJSON(env.DATA, `orders/${id}.json`);
+  const known = new Set((before?.printful?.shipments || []).map((x) => x.number));
+  for (const sh of shipments.filter((x) => x.number && !known.has(x.number))) {
+    if (before?.paypal?.capture) await paypal.addTracking(env, before.paypal.id, before.paypal.capture, sh.number, sh.carrier).catch((e) => log(env, 'paypal-tracking-failed', { id, error: e.message }));
+  }
+  return update(env.DATA, `orders/${id}.json`, (x) => {
+    const next = { ...x, printful: { ...x.printful, status: o.status, cost: o.costs || x.printful?.cost || null, shipments: shipments.length ? shipments : x.printful?.shipments || [] } };
+    const status = own ? PF.PFUL_STATUS[o.status] || x.status : x.status;
+    return status !== x.status && !['refunded', 'delivered'].includes(x.status) ? push(next, status) : next;
+  });
+}
+
 // ---------- Cron: repair what a browser or webhook missed ----------
 export async function sync(env) {
   const list = await env.DATA.list({ prefix: 'open/', limit: 200 });
@@ -318,7 +362,10 @@ export async function sync(env) {
         if (age > 2 * 60_000) await fulfil(env, id);
       } else if (d.status === 'submitted') {
         await sendOff(env, d);
+      } else if (['in_production', 'shipped'].includes(d.status) && age > 6 * 3600_000 && d.printful?.id && !d.printify?.id) {
+        await syncPrintful(env, id);
       } else if (['in_production', 'shipped'].includes(d.status) && age > 6 * 3600_000 && d.printify?.id) {
+        if (d.printful?.id) await syncPrintful(env, id, false).catch(() => null);
         const p = await printify.getOrder(env, d.printify.shop, d.printify.id);
         await update(env.DATA, `orders/${id}.json`, (x) => {
           const shipments = (p.shipments || []).map((s) => ({ carrier: s.carrier, number: s.number, url: s.url, at: s.shipped_at || s.delivered_at }));

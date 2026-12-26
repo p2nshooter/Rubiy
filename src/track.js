@@ -19,7 +19,7 @@ export function timeline(o) {
   const idx = AT[o.status] ?? -1;
   return STEPS.map((key, i) => ({
     key, done: i <= idx,
-    at: key === 'shipped' ? at('shipped') || o.printify?.shipments?.[0]?.at || null : at(key),
+    at: key === 'shipped' ? at('shipped') || o.printify?.shipments?.[0]?.at || o.printful?.shipments?.[0]?.at || null : at(key),
   }));
 }
 
@@ -41,7 +41,7 @@ export function summary(o) {
   return {
     id: o.id, status: o.status, created: o.created, total: o.total, country: o.country, steps: timeline(o), eta: eta(o),
     items: (o.items || []).map((i) => ({ name: i.name, detail: i.detail, qty: i.qty, image: i.image })),
-    shipments: (o.printify?.shipments || []).map((s) => ({ carrier: s.carrier || '', number: s.number || '', url: s.url || '', at: s.at || null })),
+    shipments: [...(o.printify?.shipments || []), ...(o.printful?.shipments || [])].map((s) => ({ carrier: s.carrier || '', number: s.number || '', url: s.url || '', at: s.at || null })),
     withdrawal: o.withdrawal ? { at: o.withdrawal.at } : null,
   };
 }

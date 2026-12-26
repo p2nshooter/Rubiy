@@ -113,7 +113,7 @@ export default {
     withdrawLink: '契約を撤回する',
     chatOpen: 'カスタマーサービスのチャットを開く',
     chatFab: 'お問い合わせ',
-    ui: { itemPrice: "作品 {p}", shipTo: "{c}への送料 {p}", shipToShort: "{c}への送料", products: "作品代", shipping: "送料", byPrintify: "Printify の目安", shipWho: "送料はご購入者負担です。Printify の印刷工房の実費のままで、上乗せはありません。工房は提携する配送業者（DHL、UPS、GLS、各国の郵便など）で発送し、追跡番号はご注文ページに表示されます。",
+    ui: { pf: {"title": "印刷所を選ぶ", "printifyLine": "ヨーロッパ各地の提携印刷所", "printfulLine": "EU 内にある Printful 自社工房", "note": "価格には、お選びの印刷所による印刷・素材・配送の費用が含まれます。それを上回る分は、Rubiy のオリジナル作品への敬意です――ほかのどのサイトにもない一点です。二つの印刷所は素材も費用も異なるため、価格にも違いがあります。", "homeTitle": "二つの印刷所、ひとつのオリジナル", "homeText": "作品を仕上げる印刷所をお選びください。ヨーロッパに広がる Printify の提携ネットワークか、EU 内の Printful 自社工房か。選択はすべての作品に適用され、各商品でいつでも変更できます。", "chosen": "選択中", "choose": "選ぶ", "previewMock": "お選びの商品にこの作品を載せたプレビューです。画面上の色は実物と少し異なる場合があります。", "previewSimilar": "同種の商品でのプレビューです。この印刷所の仕立ては少し異なる場合があります。", "byPrintful": "Printful の目安", "madeIn": "EU 内の自社工房で", "none": "この印刷所には、この作品向けの商品がまだありません。"}, itemPrice: "作品 {p}", shipTo: "{c}への送料 {p}", shipToShort: "{c}への送料", products: "作品代", shipping: "送料", byPrintify: "Printify の目安", shipWho: "送料はご購入者負担です。Printify の印刷工房の実費のままで、上乗せはありません。工房は提携する配送業者（DHL、UPS、GLS、各国の郵便など）で発送し、追跡番号はご注文ページに表示されます。",
       from: '最低価格',
       added: 'カートに追加しました ✓',
       toCart: 'カートへ進む',
