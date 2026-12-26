@@ -95,6 +95,8 @@ async function main() {
   if (!KEY) { console.log('PRINTFUL_API_KEY missing — Printful catalog not built'); return; }
   const stores = await pfl('/stores').catch((e) => { console.log(`stores: ${e.message.slice(0, 120)}`); return null; });
   if (Array.isArray(stores) && stores.length) { STORE = stores[0].id; console.log(`stores: ${stores.length}, using store type ${stores[0].type || '?'}`); }
+  // the shop places Printful orders after payment: say whether this key may read orders (nothing is created here)
+  console.log(`orders access: ${await pfl('/orders?limit=1').then(() => 'yes').catch((e) => `no (${String(e.message).replace(/Bearer\s+\S+/g, '').slice(0, 80)})`)}`);
   const cats = await pfl('/categories').catch(() => null);
   const catName = Object.fromEntries((cats?.categories || []).map((c) => [c.id, c.title]));
   const list = await pfl('/products');
