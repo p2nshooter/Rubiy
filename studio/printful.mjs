@@ -8,7 +8,7 @@
 // of R2. Shipping is asked for Germany for every size of a product (the admin comparison); the shop asks Printful live for
 // the buyer's own country.
 import { writeFileSync } from 'node:fs';
-import { r2PutJSON, ready, ensureBucket } from './cf.mjs';
+import { r2Put, r2PutJSON, ready, ensureBucket } from './cf.mjs';
 import { EU } from '../src/pricing.js';
 import { kindOf } from '../src/printful.js';
 
@@ -16,6 +16,19 @@ const KEY = String(process.env.PRINTFUL_API_KEY || '').replace(/\s+/g, '');
 if (KEY && process.env.GITHUB_ACTIONS) console.log(`::add-mask::${KEY}`);
 const API = 'https://api.printful.com';
 const SHOP_PER_KIND = 4;
+const CDN = (process.env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
+// Copy one picture to the public bucket once (a template picture never changes under its id); returns its CDN path.
+async function mirror(url, base) {
+  const ext = (String(url).match(/\.(png|jpe?g|webp)(?:\?|$)/i)?.[1] || 'png').toLowerCase().replace('jpeg', 'jpg');
+  const key = `${base}.${ext}`;
+  const head = await fetch(`${CDN}/${key}`, { method: 'HEAD' }).catch(() => null);
+  if (head?.ok) return key;
+  const r = await fetch(url).catch(() => null);
+  if (!r?.ok) return null;
+  const type = ext === 'jpg' ? 'image/jpeg' : `image/${ext}`;
+  await r2Put('rubiy-art', key, Buffer.from(await r.arrayBuffer()), type, { 'cache-control': 'public, max-age=31536000, immutable' }).catch((e) => console.log(`mirror ${key}: ${e.message.slice(0, 80)}`));
+  return key;
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const local = process.argv.indexOf('--local');
 let STORE = null;
@@ -58,17 +71,23 @@ export function templates(t) {
     image: x.image_url, bg: x.background_url, bgColor: x.background_color, w: x.template_width, h: x.template_height,
     area: [x.print_area_left, x.print_area_top, x.print_area_width, x.print_area_height], front: Boolean(x.is_template_on_front), orient: x.orientation || 'any',
   }]));
+  // per variant: [placement, template (portrait or any orientation), template for landscape works or null]
   const map = {};
   for (const m of t.variant_mapping || []) {
-    const front = (m.templates || []).find((x) => x.placement === 'front' || x.placement === 'default') || m.templates?.[0];
-    if (front && byId[front.template_id]) map[m.variant_id] = [front.placement, front.template_id];
+    const list = m.templates || [];
+    const place = (list.find((x) => x.placement === 'front') || list.find((x) => x.placement === 'default') || list[0])?.placement;
+    const same = list.filter((x) => x.placement === place && byId[x.template_id]);
+    const vert = same.find((x) => byId[x.template_id].orient !== 'horizontal') || same[0];
+    const hor = same.find((x) => byId[x.template_id].orient === 'horizontal' && x !== vert);
+    if (vert) map[m.variant_id] = [place, vert.template_id, hor ? hor.template_id : null];
   }
   return { minDpi: t.min_dpi || null, templates: byId, variants: map };
 }
 
 async function shipTo(variantId, cc = 'DE') {
   const r = await pfl('/shipping/rates', { method: 'POST', body: JSON.stringify({ recipient: { country_code: cc }, items: [{ variant_id: String(variantId), quantity: 1 }], currency: 'USD' }) });
-  const std = (r || []).filter((x) => Number(x.rate) >= 0).sort((a, b) => Number(a.rate) - Number(b.rate))[0];
+  const ok = (r || []).filter((x) => Number(x.rate) >= 0);
+  const std = ok.find((x) => x.id === 'STANDARD') || ok.sort((a, b) => Number(a.rate) - Number(b.rate))[0];
   return std ? { rate: cents(std.rate), currency: std.currency, name: std.name, days: [std.minDeliveryDays, std.maxDeliveryDays] } : null;
 }
 
@@ -120,6 +139,14 @@ async function main() {
     if (!kind || !p.template) continue;
     if ((perKind[kind.key] = (perKind[kind.key] || 0) + 1) > SHOP_PER_KIND) continue;
     p.kind = kind.key;
+    // the template pictures of the variants the shop uses, copied to the public CDN (cdn.rubiy.de/pf/…) for the preview
+    for (const id of new Set(Object.values(p.template.variants).flatMap((m) => [m[1], m[2]]).filter(Boolean))) {
+      const t = p.template.templates[id];
+      if (t?.image) t.cdn = await mirror(t.image, `pf/t/${id}`);
+      if (t?.bg) t.cdnBg = await mirror(t.bg, `pf/b/${id}`);
+    }
+    const ors = Object.values(p.template.templates).map((t) => t.orient);
+    console.log(`shop ${String(p.id).padEnd(5)} ${kind.key.padEnd(14)} templates ${Object.keys(p.template.templates).length} (${[...new Set(ors)].join('/')}) · sizes ${[...new Set(p.variants.map((v) => v.size))].slice(0, 8).join(', ')}`);
     const big = [...p.variants].sort((a, b) => b.price - a.price)[0];
     const ship = {};
     for (const cc of EU) {

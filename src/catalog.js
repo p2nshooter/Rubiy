@@ -7,8 +7,13 @@ import { quote, settings, EU } from './pricing.js';
 import { cached } from './store.js';
 import { printSize } from './print.js';
 import { refreshRates } from './rates.js';
+import { pfOffers, pfStaticOffers, pfPriceRows } from './printful-shop.js';
 
-export const loadCatalog = (env) => cached(env.DATA, 'catalog/current.json', 10 * 60_000);
+// The Printify catalog with the Printful catalog beside it (catalog.printful), so every price path sees both print shops.
+export async function loadCatalog(env) {
+  const [c, printful] = await Promise.all([cached(env.DATA, 'catalog/current.json', 10 * 60_000), cached(env.DATA, 'catalog/printful.json', 10 * 60_000).catch(() => null)]);
+  return c ? { ...c, printful: printful || null } : null;
+}
 // Rates normally come from the cron; on a fresh deploy (no rates yet) the first visitor fetches them, at most once a minute,
 // so the shop can sell straight away instead of waiting for the next cron tick.
 let lastTry = 0;
@@ -96,10 +101,10 @@ export function offers(env, work, catalog, rates, country, lang = 'de') {
       key: l.key, group: l.group, groupName: GROUPS[l.group][lang], name: l.name[lang], facts: l.facts[lang],
       maker: { text: c.text, title: c.title, brand: c.brand, provider: c.provider.title, country: c.provider.country, city: c.provider.city },
       handling: c.handling, delivery: c.delivery?.[country] || null, wall: Boolean(l.wall), canvas: Boolean(l.canvas), framed: Boolean(l.framed), depthIn: l.depthIn || null,
-      from: variants[0].price, variants,
+      provider: 'printify', from: variants[0].price, variants,
     });
   }
-  return out;
+  return [...out, ...pfOffers(env, catalog, rates, country, work, art, variantLabel, lang)];
 }
 
 // Static site: the products that suit a work, without prices (prices come per country from priceTable).
@@ -119,10 +124,10 @@ export function staticOffers(work, catalog, lang = 'de') {
     out.push({
       key: l.key, bp, group: l.group, groupName: GROUPS[l.group][lang], name: l.name[lang], facts: l.facts[lang],
       maker: { text: c.text, title: c.title, brand: c.brand, provider: c.provider.title, country: c.provider.country, city: c.provider.city },
-      handling: c.handling, delivery: c.delivery || {}, wall: Boolean(l.wall), canvas: Boolean(l.canvas), framed: Boolean(l.framed), depthIn: l.depthIn || null, variants,
+      handling: c.handling, delivery: c.delivery || {}, wall: Boolean(l.wall), canvas: Boolean(l.canvas), framed: Boolean(l.framed), depthIn: l.depthIn || null, provider: 'printify', variants,
     });
   }
-  return out;
+  return [...out, ...pfStaticOffers(catalog, work, art, variantLabel, lang)];
 }
 
 // Static site: every price for one country – { "<line>:<bp>": { "<variant id>": total } }, or with `split`
@@ -143,7 +148,7 @@ export function priceTable(env, catalog, rates, country, split = false) {
       if (Object.keys(row).length) out[`${l.key}:${bp}`] = row;
     }
   }
-  return out;
+  return { ...out, ...pfPriceRows(env, catalog, rates, country, split) };
 }
 
 // The exact price of one variant (checkout); null when it is not offered for this work/country.

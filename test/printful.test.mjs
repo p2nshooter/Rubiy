@@ -30,7 +30,7 @@ test('only variants that can be sent to the EU, prices in cents; templates per v
   assert.equal(inEU({ availability_status: [{ region: 'EU_ES', status: 'in_stock' }] }), true);
   const t = templates({ min_dpi: 150, templates: [{ template_id: 9, image_url: 'https://x/t.png', template_width: 560, template_height: 295, print_area_left: 20, print_area_top: 18, print_area_width: 520, print_area_height: 202, is_template_on_front: true }],
     variant_mapping: [{ variant_id: 10, templates: [{ placement: 'front', template_id: 9 }] }] });
-  assert.deepEqual(t.variants[10], ['front', 9]);
+  assert.deepEqual(t.variants[10], ['front', 9, null]);
   assert.deepEqual(t.templates[9].area, [20, 18, 520, 202]);
 });
 
