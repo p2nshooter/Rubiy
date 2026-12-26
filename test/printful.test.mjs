@@ -1,0 +1,69 @@
+// Printful next to Printify (owner, 26 Dec 2026): the Printful catalog rows, the size keys both services are compared on,
+// and the owner's comparison page with real base prices and shipping to Germany.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { rows, templates, inEU } from '../studio/printful.mjs';
+import { KINDS, sizeKey, compareKind, comparison, productsPage } from '../src/printful.js';
+import { settings } from '../src/pricing.js';
+
+const kind = (k) => KINDS.find((x) => x.key === k);
+const PY = { built: '2026-12-26T03:00:00Z', lines: {
+  'poster:443': { key: 'poster', bp: 443, provider: { title: 'Print Pigeons', country: 'CZ' }, title: 'Matte Poster', text: ['Matte paper'], variants: [
+    { id: 1, title: '12″ x 16″ / Matte', cost: 900, ship: { DE: [500, 200] } }, { id: 2, title: '18″ x 24″ / Matte', cost: 1500, ship: { DE: [700, 200] } }] },
+  'tshirt:6': { key: 'tshirt', bp: 6, provider: { title: 'Textildruck Europa', country: 'DE' }, title: 'Unisex Heavy Cotton Tee', text: [], variants: [
+    { id: 3, title: 'Black / M', cost: 1100, ship: { DE: [450, 150] } }] },
+} };
+const PF = { built: '2026-12-26T03:37:00Z', currency: 'USD', products: [
+  { id: 1, type: 'POSTER', title: 'Enhanced Matte Paper Poster (in)', brand: null, model: null, text: ['Paper weight 189 g/m²'], variants: [
+    { id: 10, name: 'Poster 12″×16″', size: '12″×16″', price: 800 }, { id: 11, name: 'Poster 18″×24″', size: '18″×24″', price: 1700 }], shipDE: { '12″×16″': { rate: 499 }, '18″×24″': { rate: 499 } } },
+  { id: 71, type: 'T-SHIRT', title: 'Unisex Staple T-Shirt', brand: 'Bella + Canvas', model: '3001', text: [], variants: [{ id: 20, name: 'Black / M', size: 'M', price: 1295 }], shipDE: { M: { rate: 469 } } },
+] };
+
+test('only variants that can be sent to the EU, prices in cents; templates per variant', () => {
+  const v = rows([
+    { id: 1, name: 'A', size: 'M', price: '12.95', availability_status: [{ region: 'EU', status: 'in_stock' }] },
+    { id: 2, name: 'B', size: 'L', price: '12.95', availability_status: [{ region: 'US', status: 'in_stock' }, { region: 'EU', status: 'discontinued' }] },
+    { id: 3, name: 'C', size: 'XL', price: '13.50', availability_status: [{ region: 'EU_LV', status: 'in_stock' }] },
+  ]);
+  assert.deepEqual(v.map((x) => [x.id, x.price]), [[1, 1295], [3, 1350]]);
+  assert.equal(inEU({ availability_status: [{ region: 'EU_ES', status: 'in_stock' }] }), true);
+  const t = templates({ min_dpi: 150, templates: [{ template_id: 9, image_url: 'https://x/t.png', template_width: 560, template_height: 295, print_area_left: 20, print_area_top: 18, print_area_width: 520, print_area_height: 202, is_template_on_front: true }],
+    variant_mapping: [{ variant_id: 10, templates: [{ placement: 'front', template_id: 9 }] }] });
+  assert.deepEqual(t.variants[10], ['front', 9]);
+  assert.deepEqual(t.templates[9].area, [20, 18, 520, 202]);
+});
+
+test('sizes are compared on the same key: wall formats either way round, apparel letters, mugs in ounces', () => {
+  assert.equal(sizeKey(kind('poster'), '12″ x 16″ / Matte'), '12×16″');
+  assert.equal(sizeKey(kind('poster'), '16″×12″'), '12×16″');
+  assert.equal(sizeKey(kind('tshirt'), 'Black / M'), 'M');
+  assert.equal(sizeKey(kind('mug'), '11oz'), '11 oz');
+});
+
+test('the cheaper service per size, all in: base price plus shipping to Germany', () => {
+  const r = compareKind(kind('poster'), PY, PF);
+  const s12 = r.find((x) => x.size === '12×16″');
+  assert.equal(s12.printify.total, 1400);
+  assert.equal(s12.printful.total, 1299);
+  assert.equal(s12.cheaper, 'printful');
+  assert.equal(r.find((x) => x.size === '18×24″').cheaper, 'printful', 'one cent cheaper all in');
+  const t = comparison(PY, PF).find((x) => x.kind === 'tshirt');
+  assert.equal(t.rows[0].cheaper, 'printify');
+  assert.equal(t.pick, 'printify');
+});
+
+test('the admin page shows both services with maker, material and the recommendation', () => {
+  const h = productsPage('id', PY, PF, { usd: 1.1 });
+  assert.match(h, /Perbandingan Printify dan Printful/);
+  assert.match(h, /Bella \+ Canvas 3001/);
+  assert.match(h, /Paper weight 189 g\/m²/);
+  assert.match(h, /Rekomendasi: Printify/);
+  assert.match(productsPage('en', PY, null, null), /No Printful catalog yet/);
+});
+
+test('the Printful factor stays within 1.5–10 and follows the general factor when not set', () => {
+  assert.equal(settings({}, { mult: 4 }).printful, 4);
+  assert.equal(settings({}, { mult: 4, printful: 2.5 }).printful, 2.5);
+  assert.equal(settings({}, { mult: 4, printful: 20 }).printful, 10);
+});

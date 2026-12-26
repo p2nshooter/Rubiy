@@ -24,6 +24,7 @@ import { trackLink } from './nft-pages.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { workTitle } from './worktext.js';
 import { quote, settings, multOf, MULT_MIN, MULT_MAX } from './pricing.js';
+import { loadPrintful, productsPage } from './printful.js';
 
 const KEY_FILE = 'private/admin-key.txt';
 const COOKIE = 'rb_admin';
@@ -291,6 +292,8 @@ ${sec('harga', t.pricing, `<form class="admin-card" method="post" action="/admin
 <p class="note">${esc(t.priceNote)}</p>
 <label class="field"><span>${esc(t.factorAll)} · ${esc(fill(t.range, { a: MULT_MIN, b: MULT_MAX }))}</span><span class="range-row"><input type="range" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${ps.mult}" data-sync="mult" aria-label="${esc(t.factorAll)}"><input type="number" name="mult" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${ps.mult}" required data-sync="mult"></span></label>
 <h3>${esc(t.perGroup)}</h3><div class="fields">${Object.keys(GROUPS).map((g) => `<label class="field"><span>${esc(GROUPS[g][lang] || GROUPS[g].en)}</span><input type="number" name="g_${g}" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${esc(cfg.groups?.[g] ?? '')}" placeholder="${ps.mult}"></label>`).join('')}</div>
+<h3>Printful</h3><label class="field"><span>${esc(t.factorPrintful || 'Printful')} · ${esc(fill(t.range, { a: MULT_MIN, b: MULT_MAX }))}</span><input type="number" name="printful" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${esc(cfg.printful ?? '')}" placeholder="${ps.mult}"></label>
+<p><a class="btn ghost" href="/admin/produk">${esc(t.productsLink || 'Printify · Printful')} →</a></p>
 <button class="btn gold">${esc(t.save)}</button>${cfg.updated ? ` <span class="small muted">${esc(t.current)}: ${esc(stamp(cfg.updated, lang))}</span>` : ''}</form>
 <div class="admin-card"><h2>${esc(t.exTitle)}</h2>${examples.length ? `<div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.exLine)}</th><th class="num">${esc(t.exCost)}</th><th class="num">×</th><th class="num">${esc(t.exItem)}</th><th class="num">${esc(t.exShip)}</th><th class="num">${esc(t.exTotal)}</th><th class="num">${esc(t.exProfit)}</th></tr></thead><tbody>
 ${examples.map(({ l, v, q, prod }) => `<tr><td>${esc(l.name[lang] || l.name.en)}<br><small class="muted">${esc(v.title)}</small></td><td class="num">${eur(prod)}</td><td class="num">${multOf(ps, l.group)}</td><td class="num">${eur(q.item)}</td><td class="num">${eur(q.shipping)}</td><td class="num"><b>${eur(q.total)}</b></td><td class="num">${eur(q.margin)}</td></tr>`).join('')}
@@ -433,7 +436,9 @@ export async function admin(request, env, path) {
       const groups = {};
       for (const g of Object.keys(GROUPS)) { const v = num(`g_${g}`); if (v !== null) groups[g] = Math.round(v * 10) / 10; }
       if (!ok(mult) || !Object.values(groups).every(ok)) return html(await dashboard(env, lang, t.priceBad, true), 400, H);
-      await putJSON(env.DATA, 'config/pricing.json', { mult: Math.round(mult * 10) / 10, groups, updated: new Date().toISOString() });
+      const printful = num('printful');
+      if (printful !== null && !ok(printful)) return html(await dashboard(env, lang, t.priceBad, true), 400, H);
+      await putJSON(env.DATA, 'config/pricing.json', { mult: Math.round(mult * 10) / 10, groups, ...(printful !== null ? { printful: Math.round(printful * 10) / 10 } : {}), updated: new Date().toISOString() });
       return back('priceSaved', 'harga');
     }
   }
@@ -453,6 +458,10 @@ export async function admin(request, env, path) {
   if (path === '/admin/status.json') return json(await nftStatus(env), 200, H);
   if (path === '/admin/reklamationen') return html(shell(lang, t.complaints, await complaintsAdmin(env, lang), path), 200, H);
   if (path === '/admin/kanvas') return html(shell(lang, t.kTitle, await canvasPage(env, lang), path), 200, H);
+  if (path === '/admin/produk') {
+    const [catalog, pf, rates] = await Promise.all([loadCatalog(env), loadPrintful(env), loadRates(env)]);
+    return html(shell(lang, t.productsLink || 'Printify · Printful', productsPage(lang, catalog, pf, rates), path), 200, H);
+  }
   if (path === '/admin/verkaeufe') return html(shell(lang, t.sales, await salesPage(env, url, lang), path), 200, H);
   if (path === '/admin/verkaeufe.csv') return salesCsv(env, url, lang);
   const m = path.match(/^\/admin\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})$/);
