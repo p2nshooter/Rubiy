@@ -1,0 +1,32 @@
+name: NFT prices
+# Measures every work's public picture and writes the NFT starting prices ($50,000 – $10,000,000) into src/nft-prices.js
+# (scripts/nft-prices.mjs). Runs on a pull request that changes the script and commits the new table to that branch, so the
+# prices are reviewed in the pull request before they go live. No secrets: it only reads public pictures.
+on:
+  pull_request:
+    paths:
+      - "scripts/nft-prices.mjs"
+      - ".github/workflows/nft-prices.yml"
+permissions:
+  contents: write
+jobs:
+  prices:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/nft-prices.mjs
+      - name: Commit the table to the pull request
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add src/nft-prices.js
+          git diff --cached --quiet || { git commit -m "NFT prices measured from every work (\$50,000 – \$10,000,000)"; git push; }

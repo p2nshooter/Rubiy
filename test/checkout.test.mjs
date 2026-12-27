@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
-import { usd, listPrice, saleConfig } from '../src/nft-config.js';
+import { usd, listPrice, saleConfig, defaultPrice, NFT_MIN } from '../src/nft-config.js';
 import { addressOf, keccak, recoverAddress, saleDigest, toHex } from '../src/eth.js';
 import { remember } from '../src/store.js';
 import { CODE } from '../src/nft-code.js';
@@ -246,17 +246,18 @@ test('NFT works are sold, never given away: offer with price and benefits on the
     }
   }
   const work = await (await req('/id/werk/abstraktion-01')).text();
-  assert.ok(work.includes('Karya ini juga dijual sebagai NFT 1/1 di Base: ') && work.includes(usd('id', 15000)), 'the work page offers the NFT with its price');
+  assert.ok(work.includes('Karya ini juga dijual sebagai NFT 1/1 di Base: ') && work.includes(usd('id', defaultPrice('abstraktion-01'))), 'the work page offers the NFT with its price');
   assert.match(work, /Keuntungan memiliki NFT-nya/);
   assert.match(work, /href="\/id\/nft\/abstraktion-01"/);
   const list = await (await req('/id/nft')).text();
   assert.match(list, /Jual Karya Digital NFT/);
   assert.match(list, /<dt>Total karya<\/dt><dd>2<\/dd>/);
   assert.match(list, /<dt>Total NFT<\/dt><dd>2<\/dd>/);
-  assert.ok(list.includes(usd('id', 15000)) && list.includes('href="/id/nft/moderne-90"'));
+  assert.ok(list.includes(usd('id', defaultPrice('abstraktion-01'))) && list.includes('href="/id/nft/moderne-90"'));
   const detail = await (await req('/id/nft/abstraktion-01')).text();
   assert.match(detail, /ERC-1155/);
-  assert.match(detail, /"price":"15000","priceCurrency":"USD"/);
+  assert.ok(detail.includes(`"price":"${defaultPrice('abstraktion-01')}","priceCurrency":"USD"`));
+  assert.ok(defaultPrice('abstraktion-01') >= NFT_MIN && listPrice({ prices: { 'abstraktion-01': 10 } }, 'abstraktion-01') === NFT_MIN, 'no NFT below $50,000, not even a lower admin price');
   assert.equal((await req('/nft/moderne-99')).status, 404);
   assert.match(await (await req('/werke')).text(), /2 Werke · 2 NFT/);
   assert.match(await (await req('/')).text(), /<dt>Werke insgesamt<\/dt><dd>2<\/dd>/);

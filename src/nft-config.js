@@ -10,8 +10,10 @@ import { META } from './langs.js';
 
 export const SALE_KEY = 'config/nft-sale.json';
 export const CANVAS_MIN = 100_000;
+// No NFT of rubiy.de sells below this (owner, 27 Dec 2026: „harga NFT di rubiy.de minimal harga $50k“).
+export const NFT_MIN = 50_000;
 const sorted = Object.values(PRICES).map((p) => p[0]).sort((a, b) => a - b);
-export const MEDIAN = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 1000;
+export const MEDIAN = Math.max(NFT_MIN, sorted.length ? sorted[Math.floor(sorted.length / 2)] : NFT_MIN);
 
 export async function saleConfig(env) {
   const c = (await cached(env.DATA, SALE_KEY, 30_000)) || {};
@@ -19,8 +21,8 @@ export async function saleConfig(env) {
 }
 
 // The price of a work in US dollars: the admin's price, else the starting price of the table, else the median.
-export const listPrice = (cfg, id) => Number(cfg.prices?.[id]) || PRICES[id]?.[0] || MEDIAN;
-export const defaultPrice = (id) => PRICES[id]?.[0] || MEDIAN;
+export const listPrice = (cfg, id) => Math.max(NFT_MIN, Number(cfg.prices?.[id]) || PRICES[id]?.[0] || MEDIAN);
+export const defaultPrice = (id) => Math.max(NFT_MIN, PRICES[id]?.[0] || MEDIAN);
 // [price, score 0–1, rank % (0 = lowest, 100 = highest) for uniqueness, colour, detail, contrast, tonality] or null.
 export const traitsOf = (id) => PRICES[id] || null;
 
