@@ -10,7 +10,7 @@ import { KINDS, kindOf, printfulReady, pfSize } from './printful.js';
 
 export { pfSize };
 import { hmac, same } from './util.js';
-import { putJSON } from './store.js';
+import { putJSON, getJSON } from './store.js';
 
 export { printfulReady };
 
@@ -197,9 +197,25 @@ export function pfPosition(p, variantId, work) {
 
 // ---------- Orders at Printful ----------
 const API = 'https://api.printful.com';
-export async function pfApi(env, path, { method = 'GET', body, fetcher = fetch } = {}) {
+// Which Printful store the token acts for: an account-level token must name it (X-PF-Store-Id), otherwise orders and
+// webhooks answer „This endpoint requires `store_id`!“ (seen live 27 Dec 2026). Taken from PRINTFUL_STORE_ID, else read
+// once from GET /stores and kept in R2 (config/printful-store.json).
+const STORE_KEY = 'config/printful-store.json';
+let storeMemo = null;
+async function storeId(env, fetcher) {
+  if (env.PRINTFUL_STORE_ID) return String(env.PRINTFUL_STORE_ID);
+  if (storeMemo) return storeMemo;
+  const kept = env.DATA ? await getJSON(env.DATA, STORE_KEY).catch(() => null) : null;
+  if (kept?.id) return (storeMemo = String(kept.id));
+  const stores = await pfApi(env, '/stores', { fetcher, noStore: true }).catch(() => null);
+  const id = Array.isArray(stores) && stores.length ? String(stores[0].id) : null;
+  if (id) { storeMemo = id; if (env.DATA) await putJSON(env.DATA, STORE_KEY, { id, at: new Date().toISOString() }).catch(() => {}); }
+  return id;
+}
+export async function pfApi(env, path, { method = 'GET', body, fetcher = fetch, noStore = false } = {}) {
   const headers = { Authorization: `Bearer ${String(env.PRINTFUL_API_KEY || '').trim()}`, 'content-type': 'application/json', 'User-Agent': 'Rubiy-Worker' };
-  if (env.PRINTFUL_STORE_ID) headers['X-PF-Store-Id'] = String(env.PRINTFUL_STORE_ID);
+  const sid = noStore ? null : await storeId(env, fetcher);
+  if (sid) headers['X-PF-Store-Id'] = sid;
   const r = await fetcher(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
   const text = await r.text();
   let j = {};

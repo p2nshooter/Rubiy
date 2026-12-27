@@ -85,6 +85,10 @@ globalThis.fetch = async (input, init = {}) => {
     if (/^\/v1\/shops\/777\/orders\/\w+\.json$/.test(url.pathname)) return json({ total_price: 900, total_shipping: 450, total_tax: 0 });
   }
   if (url.host === 'api.printful.com') {
+    // like the live API (27 Dec 2026): an account token must name the store for orders and webhooks
+    if (url.pathname === '/stores') return json({ code: 200, result: [{ id: 4242, type: 'native' }] });
+    if (new Headers(init.headers || {}).get('x-pf-store-id') !== '4242') return json({ code: 400, error: { message: 'This endpoint requires `store_id`!' } }, 400);
+    if (url.pathname === '/webhooks' && method === 'POST') { pful.hook = body; return json({ code: 200, result: { url: body.url, types: body.types } }); }
     if (url.pathname === '/orders' && method === 'POST') {
       if (url.searchParams.get('confirm') !== '1') return json({ code: 400, error: { message: 'tests only accept confirmed orders' } }, 400);
       if (pful.orders.some((o) => o.external_id === body.external_id)) return json({ code: 400, error: { message: 'Order with this external_id already exists' } }, 400);
@@ -463,4 +467,13 @@ test('Printful webhook: only with the right key; it makes the Worker read the or
   assert.equal(r.status, 200);
   const o = JSON.parse(env.DATA.m.get(`orders/${id}.json`).body);
   assert.equal(o.printful.shipments[0].number, 'JD0001');
+});
+
+test('Printful webhook registration names the store (account token) and keeps the result', async () => {
+  const { ensurePfWebhook } = await import('../src/printful-shop.js');
+  await ensurePfWebhook(env, 'https://rubiy.de/api/printful/webhook');
+  assert.match(pful.hook.url, /^https:\/\/rubiy\.de\/api\/printful\/webhook\?k=[0-9a-f]{40}$/);
+  assert.ok(pful.hook.types.includes('package_shipped'));
+  assert.equal((await env.DATA.get('config/printful-store.json').then((o) => o.json())).id, '4242');
+  assert.equal((await env.DATA.get('config/printful-webhook.json').then((o) => o.json())).ok, true);
 });
