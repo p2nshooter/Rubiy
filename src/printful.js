@@ -149,18 +149,7 @@ export function productsPage(lang, catalog, pf, rates) {
 ${k.rows.map((r) => `<tr><td><b>${esc(r.size)}</b></td>${cell(r.printify, r.printful ? 'Printful' : '')}${cell(r.printful, r.printify ? 'Printify' : '')}<td>${r.cheaper ? `<b class="${r.cheaper}">${r.cheaper === 'printful' ? 'Printful' : 'Printify'}</b><br><small class="muted">${esc(t.diff)} ${money(Math.abs(r.printify.total - r.printful.total))}</small>` : '–'}</td></tr>`).join('')}
 </tbody></table></div></details>`;
   }).join('');
-  const pfList = pf?.products?.length ? pf.products.map((p) => `<details class="admin-card"><summary><b>${esc(p.title)}</b> <small class="muted">${esc([p.brand, p.model].filter(Boolean).join(' '))} · ${esc(p.category || p.type)} · ${p.variants.length} ${esc(t.variants)}</small></summary>
-${p.text?.length ? `<p class="small"><b>${esc(t.material)}:</b> ${p.text.slice(0, 8).map(esc).join(' · ')}</p>` : ''}
-<div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.size)}</th><th>${lang === 'de' ? 'Farbe' : lang === 'id' ? 'Warna' : 'Colour'}</th><th class="num">${esc(t.base)}</th><th class="num">${esc(t.ship)}</th></tr></thead><tbody>
-${p.variants.map((v) => `<tr><td>${esc(v.size || '–')}</td><td>${esc(v.color || '–')}</td><td class="num">${money(v.price)}</td><td class="num">${money(p.shipDE?.[v.size || '']?.rate ?? -1)}</td></tr>`).join('')}</tbody></table></div></details>`).join('') : `<p class="warn">${esc(t.noPf)}</p>`;
-  const pyList = catalog?.lines ? Object.values(catalog.lines).map((c) => {
-    const l = LINES.find((x) => x.key === c.key);
-    return `<details class="admin-card"><summary><b>${esc(name(l?.name) || c.title)}</b> <small class="muted">${esc(c.title)} · ${esc(c.provider.title)} (${esc(c.provider.country || '')}) · ${c.variants.length} ${esc(t.variants)}</small></summary>
-${c.text?.length ? `<p class="small"><b>${esc(t.material)}:</b> ${c.text.slice(0, 8).map(esc).join(' · ')}</p>` : ''}
-<div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.size)}</th><th class="num">${esc(t.base)}</th><th class="num">${esc(t.ship)}</th></tr></thead><tbody>
-${c.variants.map((v) => `<tr><td>${esc(v.title)}</td><td class="num">${money(v.cost)}</td><td class="num">${money(v.ship?.DE?.[0] ?? -1)}</td></tr>`).join('')}</tbody></table></div></details>`;
-  }).join('') : '';
   return `<p class="note">${esc(t.intro)} ${esc(t.vat)}</p>${pf?.built ? `<p class="small muted">Printful · ${esc(t.built)}: ${esc(pf.built.slice(0, 16).replace('T', ' '))} · Printify · ${esc(t.built)}: ${esc(String(catalog?.built || '').slice(0, 16).replace('T', ' '))}</p>` : ''}
-<h2>${esc(t.cmp)}</h2>${kinds || `<p class="muted">${esc(t.none)}</p>`}
-<h2>${esc(t.pfList)}</h2>${pfList}<h2>${esc(t.pyList)}</h2>${pyList}`;
+${pf?.products?.length ? '' : `<p class="warn">${esc(t.noPf)}</p>`}<h2>${esc(t.cmp)}</h2>${kinds || `<p class="muted">${esc(t.none)}</p>`}
+<p class="btn-row"><a class="btn ghost" href="/admin/printify">${esc(t.pyList)} →</a> <a class="btn ghost" href="/admin/printful">${esc(t.pfList)} →</a></p>`;
 }

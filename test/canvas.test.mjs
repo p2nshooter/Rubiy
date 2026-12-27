@@ -101,6 +101,11 @@ test('the owner sees every claim in /admin with the address and the print file, 
   assert.equal(dash.status, 200);
   const d = await dash.text();
   for (const x of ['id="menunggu"', 'id="pencetak"', 'href="/admin/produk"', 'class="cp-chip manual"', 'Printful · Webhook', 'data-filter-table="orders"', 'class="quick"']) assert.ok(d.includes(x), `dashboard shows ${x}`);
+  for (const [pg, must] of [['/admin/printify', 'pricing-printify'], ['/admin/printful', 'pricing-printful'], ['/admin/printful?land=FR&semua=1', 'name="land"'], ['/admin/produk', 'class="note"']]) {
+    const r2 = await req(pg, { headers: { cookie: `${admin}; rb_admin_lang=id` } });
+    assert.equal(r2.status, 200, pg);
+    assert.ok((await r2.text()).includes(must), `${pg} shows ${must}`);
+  }
   let html = await (await req('/admin/kanvas', { headers: { cookie: `${admin}; rb_admin_lang=id` } })).text();
   assert.match(html, /Klaim kanvas dari pemilik NFT/);
   assert.match(html, /Erika Mustermann<br>Hauptstr\. 1<br>10115 Berlin<br>Germany/);

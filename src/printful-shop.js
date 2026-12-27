@@ -21,7 +21,7 @@ export const PF_PREFIX = 'pf';
 export const isPf = (key) => typeof key === 'string' && /^pf\d+$/.test(key);
 export const pfId = (key) => Number(String(key).slice(PF_PREFIX.length));
 export const shopOn = (env) => (PRINTFUL_SHOP || env?.PRINTFUL_SHOP === 'on') && printfulReady(env);
-const ORIGIN = 'LV'; // Printful's EU facilities (Latvia, Spain): an EU maker, so no import duty is added
+export const ORIGIN = 'LV'; // Printful's EU facilities (Latvia, Spain): an EU maker, so no import duty is added
 
 // The kind of product in the shop's languages.
 export const KIND_WORDS = {
@@ -81,8 +81,8 @@ const turn = (size) => { const m = String(size || '').match(/^(\d+(?:\.\d+)?)(\s
 // Printful's rate), with the owner's Printful factor for every Printful product.
 // Shipping of one variant: to Germany the rate Printful quotes for that very size; to the other EU countries the rate
 // for the product's largest variant (asked per country), so a smaller piece is never charged less than Printful bills.
-const shipOf = (p, v, country) => (country === 'DE' && p.shipDE?.[v.size || '']?.rate >= 0 ? p.shipDE[v.size || ''].rate : p.ship?.[country]?.[0]);
-const pfSettings = (env, rates) => { const s = settings(env, rates?.pricing); return { ...s, mult: s.printful, groups: {} }; };
+export const shipOf = (p, v, country) => (country === 'DE' && p.shipDE?.[v.size || '']?.rate >= 0 ? p.shipDE[v.size || ''].rate : p.ship?.[country]?.[0]);
+export const pfSettings = (env, rates) => { const s = settings(env, rates?.pricing); return { ...s, mult: s.printful, groups: {} }; };
 
 const STRICT = ['canvas', 'framed-canvas', 'poster', 'framed-poster', 'acrylic', 'tapestry'];
 function variantsOf(p, l, work, art, labelOf, lang) {
