@@ -8,7 +8,7 @@ import { getJSON, createJSON, update, putJSON } from './store.js';
 import { json, sign, verify, orderId, log, readJSON } from './util.js';
 import { loadCatalog, loadRates, loadWork, priceOf, bpFor } from './catalog.js';
 import { line, placement } from './lines.js';
-import { EU } from './pricing.js';
+import { EU, VAT_FALLBACK } from './pricing.js';
 import { summary } from './track.js';
 import * as paypal from './paypal.js';
 import * as printify from './printify.js';
@@ -65,7 +65,7 @@ async function priced(env, cart, country, lang) {
       image: `${cdn(env)}/t/${work.id}.webp`, url: `${site(env)}/werk/${work.id}`,
     });
   }
-  return { items, total: Math.round(items.reduce((n, i) => n + i.unit * i.qty, 0) * 100) / 100, rates: rates.date };
+  return { items, total: Math.round(items.reduce((n, i) => n + i.unit * i.qty, 0) * 100) / 100, rates: rates.date, vatRate: rates.vat?.[country] ?? VAT_FALLBACK[country] ?? null };
 }
 
 // POST /api/checkout { cart: [{work, line, variant, qty}], country, lang } → { id, paypal }
@@ -78,7 +78,7 @@ export async function checkout(request, env) {
   let p;
   try { p = await priced(env, b.cart, country, lang); } catch (e) { return json({ error: e.code || 'CART' }, 422); }
   const id = orderId();
-  const doc = push({ id, lang, country, created: new Date().toISOString(), items: p.items, total: p.total, rates: p.rates, history: [] }, 'created');
+  const doc = push({ id, lang, country, created: new Date().toISOString(), items: p.items, total: p.total, rates: p.rates, vatRate: p.vatRate, history: [] }, 'created');
   await createJSON(env.DATA, `orders/${id}.json`, doc);
   const k = await sign(env, 'order', id);
   const back = `${site(env)}${lang === 'de' ? '' : `/${lang}`}/bestellung/${id}?k=${k}`;
