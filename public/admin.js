@@ -30,3 +30,23 @@ if (secs.length) {
 document.querySelectorAll('[data-sync]').forEach((el) => el.addEventListener('input', () => {
   document.querySelectorAll(`[data-sync="${el.dataset.sync}"]`).forEach((x) => { if (x !== el) x.value = el.value; });
 }));
+// Orders: search and status filter, in the page (no reload).
+document.querySelectorAll('[data-filter]').forEach((bar) => {
+  const table = document.querySelector(`[data-filter-table="${bar.dataset.filter}"]`);
+  if (!table) return;
+  const q = bar.querySelector('[data-filter-q]');
+  const st = bar.querySelector('[data-filter-status]');
+  const none = bar.parentElement.querySelector('[data-filter-none]');
+  const run = () => {
+    const words = (q.value || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    table.querySelectorAll('tbody tr[data-status]').forEach((tr) => {
+      const ok = (!st.value || tr.dataset.status === st.value) && words.every((w) => tr.dataset.text.includes(w));
+      tr.hidden = !ok;
+      if (ok) shown += 1;
+    });
+    if (none) none.hidden = shown > 0;
+  };
+  q.addEventListener('input', run);
+  st.addEventListener('change', run);
+});

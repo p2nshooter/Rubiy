@@ -235,6 +235,25 @@ const T = {
 };
 
 export const fill = (s, v = {}) => String(s).replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m));
+// Added 27 Dec 2026 (owner: „Bikin portal admin rubiy lebih profesional, lebih banyak fitur2 nya, dan tetep nyaman d semua device“).
+const MORE = {
+  id: { gPrint: 'Percetakan', nAwait: 'Pesanan menunggu', nPrinters: 'Pencetak & webhook', nProducts: 'Produk & harga asli', modeManual: 'Mode manual', modeAuto: 'Mode otomatis',
+    kAwait: 'Menunggu dikirim', kRev7: 'Pendapatan 7 hari', kAov: 'Rata-rata pesanan', quick: 'Aksi cepat', qSend: 'Kirim pesanan menunggu', qPrices: 'Harga asli Printify & Printful', qHooks: 'Daftarkan webhook', qShop: 'Buka toko', qSales: 'Laporan penjualan',
+    awaitTitle: 'Pesanan yang menunggu dikirim ke percetakan', awaitNone: 'Tidak ada pesanan yang menunggu. Pesanan baru yang sudah dibayar akan muncul di sini.', awaitNote: 'Isi saldo di Printify atau Printful lebih dulu, lalu tekan Kirim. Pesanan langsung diproduksi dan ditagih di sana.',
+    send: 'Kirim', sendConfirm: 'Kirim pesanan ini ke percetakan sekarang? Saldo Anda di percetakan langsung ditagih.', open: 'Buka', hooksTitle: 'Koneksi & webhook', hookNow: 'Daftarkan semua webhook sekarang', hookNote: 'Webhook memberi tahu rubiy.de saat pembayaran masuk, pesanan diproduksi, dan paket dikirim (resi).',
+    splitTitle: 'Pencetak (30 hari)', items: 'barang', search: 'Cari nomor pesanan, negara, atau barang…', allStatus: 'Semua status', recent: 'Pesanan terbaru', thPrinter: 'Pencetak', thAction: 'Aksi', modeNow: 'Jalur pesanan saat ini', lastTry2: 'Percobaan terakhir {at}', noMatch: 'Tidak ada pesanan yang cocok.', productsNote: 'Harga dasar, bahan, pembuat, ongkir, dan perbandingan termurah per produk dan ukuran, langsung dari API Printify dan Printful.' },
+  en: { gPrint: 'Print shops', nAwait: 'Waiting orders', nPrinters: 'Print shops & webhooks', nProducts: 'Products & real prices', modeManual: 'Manual mode', modeAuto: 'Automatic mode',
+    kAwait: 'Waiting to send', kRev7: 'Revenue 7 days', kAov: 'Average order', quick: 'Quick actions', qSend: 'Send waiting orders', qPrices: 'Real Printify & Printful prices', qHooks: 'Register webhooks', qShop: 'Open the shop', qSales: 'Sales report',
+    awaitTitle: 'Orders waiting to be sent to the print shop', awaitNone: 'No orders are waiting. New paid orders appear here.', awaitNote: 'Top up your balance at Printify or Printful first, then press Send. The order goes into production at once and is charged there.',
+    send: 'Send', sendConfirm: 'Send this order to the print shop now? Your balance there is charged at once.', open: 'Open', hooksTitle: 'Connections & webhooks', hookNow: 'Register all webhooks now', hookNote: 'Webhooks tell rubiy.de when a payment arrives, an order is produced and a parcel ships (tracking).',
+    splitTitle: 'Print shops (30 days)', items: 'items', search: 'Search order number, country or item…', allStatus: 'All statuses', recent: 'Latest orders', thPrinter: 'Print shop', thAction: 'Action', modeNow: 'Current order path', lastTry2: 'Last attempt {at}', noMatch: 'No matching orders.', productsNote: 'Base price, material, maker, shipping and the cheaper option per product and size, straight from the Printify and Printful APIs.' },
+  de: { gPrint: 'Druckereien', nAwait: 'Wartende Aufträge', nPrinters: 'Druckereien & Webhooks', nProducts: 'Produkte & echte Preise', modeManual: 'Manueller Modus', modeAuto: 'Automatischer Modus',
+    kAwait: 'Warten auf Versand', kRev7: 'Umsatz 7 Tage', kAov: 'Ø Auftrag', quick: 'Schnellzugriff', qSend: 'Wartende Aufträge senden', qPrices: 'Echte Preise Printify & Printful', qHooks: 'Webhooks registrieren', qShop: 'Shop öffnen', qSales: 'Verkaufsbericht',
+    awaitTitle: 'Aufträge, die an die Druckerei gesendet werden müssen', awaitNone: 'Keine wartenden Aufträge. Neue bezahlte Aufträge erscheinen hier.', awaitNote: 'Laden Sie zuerst Guthaben bei Printify oder Printful auf und drücken Sie dann Senden. Der Auftrag geht sofort in Produktion und wird dort abgebucht.',
+    send: 'Senden', sendConfirm: 'Diesen Auftrag jetzt an die Druckerei senden? Ihr Guthaben dort wird sofort belastet.', open: 'Öffnen', hooksTitle: 'Verbindungen & Webhooks', hookNow: 'Alle Webhooks jetzt registrieren', hookNote: 'Webhooks melden rubiy.de Zahlungseingang, Produktion und Versand (Sendungsnummer).',
+    splitTitle: 'Druckereien (30 Tage)', items: 'Artikel', search: 'Auftragsnummer, Land oder Artikel suchen…', allStatus: 'Alle Status', recent: 'Neueste Aufträge', thPrinter: 'Druckerei', thAction: 'Aktion', modeNow: 'Aktueller Auftragsweg', lastTry2: 'Letzter Versuch {at}', noMatch: 'Keine passenden Aufträge.', productsNote: 'Grundpreis, Material, Hersteller, Versand und die günstigere Option je Produkt und Größe, direkt aus den APIs von Printify und Printful.' },
+};
+for (const l of Object.keys(MORE)) Object.assign(T[l], MORE[l]);
 export const textOf = (lang) => T[lang] || T.en;
 export const statusOf = (lang) => STATUS[lang] || STATUS.en;
 export const eurOf = (lang) => (n) => new Intl.NumberFormat(intlOf(lang), { style: 'currency', currency: 'EUR' }).format(Number(n) || 0);
