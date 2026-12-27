@@ -167,18 +167,23 @@ function goodsSvg(key, img) {
 // Printful layout template + the work in its print area (percent positions, so it scales with the box). Wall-like goods,
 // pillows, blankets and phone cases are covered edge to edge; garments, bags, mugs and bottles carry the motif fitted inside.
 const FILL = ['canvas', 'framed-canvas', 'poster', 'framed-poster', 'acrylic', 'tapestry', 'clock', 'pillow', 'blanket', 'phone-case'];
-function mockup(o, v, img, color) {
+function mockup(o, v, img, color, wk) {
   const tp = o.templates?.[v.tpl];
   if (!tp?.cdn || !tp.w || !tp.h || !Array.isArray(tp.area)) return goodsSvg(o.key, img);
-  const [l, top, w, h] = tp.area;
-  const pc = (a, b) => `${(a / b * 100).toFixed(3)}%`;
-  const fill = FILL.includes(o.kind);
+  // the work exactly where Printful prints it (same rule as the order: src/printful-shop.js pfPosition)
+  const [l, top, aw, ah] = tp.area;
+  const ia = (wk?.w || 1) / (wk?.h || 1);
+  let w, h;
+  if (FILL.includes(o.kind)) { if (aw / ah > ia) { w = aw; h = aw / ia; } else { h = ah; w = ah * ia; } }
+  else { const m = ['tshirt', 'hoodie', 'sweatshirt', 'tote'].includes(o.kind) ? 0.86 : 0.94; if (aw / ah > ia) { h = ah * m; w = h * ia; } else { w = aw * m; h = w / ia; } }
   const garment = ['tshirt', 'hoodie', 'sweatshirt'].includes(o.kind);
-  const art = `<div class="mk-art" style="left:${pc(l, tp.w)};top:${pc(top, tp.h)};width:${pc(w, tp.w)};height:${pc(h, tp.h)};background-image:url('${img}');background-size:${fill ? 'cover' : garment || o.kind === 'tote' ? '86% auto' : 'contain'};background-position:${garment ? 'center 12%' : 'center'}"></div>`;
+  const x = l + (aw - w) / 2, y = top + (garment ? Math.max(0, (ah - h) * 0.12) : (ah - h) / 2);
+  const pc = (a, b) => `${(a / b * 100).toFixed(3)}%`;
+  const clip = `<div class="mk-area" style="left:${pc(l, tp.w)};top:${pc(top, tp.h)};width:${pc(aw, tp.w)};height:${pc(ah, tp.h)}"><div class="mk-art" style="left:${pc(x - l, aw)};top:${pc(y - top, ah)};width:${pc(w, aw)};height:${pc(h, ah)};background-image:url('${img}')"></div></div>`;
   const pic = `<img class="mk-tpl" src="${CDN}/${tp.cdn}" alt="" loading="lazy" decoding="async">`;
   const bg = tp.cdnBg ? `<img class="mk-bg" src="${CDN}/${tp.cdnBg}" alt="" loading="lazy" decoding="async">` : '';
   const fillColor = /^#[0-9a-f]{3,8}$/i.test(tp.bgColor || '') ? tp.bgColor : /^#[0-9a-f]{3,8}$/i.test(color || '') ? color : 'transparent';
-  return `<div class="mockup" style="aspect-ratio:${tp.w}/${tp.h};background:${fillColor}">${bg}${tp.front ? art + pic : pic + art}</div>`;
+  return `<div class="mockup" style="aspect-ratio:${tp.w}/${tp.h};background:${fillColor}">${bg}${tp.front ? clip + pic : pic + clip}</div>`;
 }
 async function configurator() {
   const bootEl = $('#boot');
@@ -214,7 +219,8 @@ async function configurator() {
     const live = all.filter((o) => (o.provider || 'printify') === st.printer);
     el.empty.hidden = live.length > 0;
     el.add.disabled = !live.length;
-    const gs = [...new Map(live.map((o) => [o.group, o.groupName])).entries()];
+    const ORDER = ['wall', 'home', 'fashion', 'goods'];
+    const gs = [...new Map(live.map((o) => [o.group, o.groupName])).entries()].sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]));
     if (!st.offer || !live.includes(st.offer)) st.offer = live.find((o) => o.key === want) || live[0] || null;
     el.groups.innerHTML = gs.map(([g, n]) => `<button type="button" data-g="${g}" class="${st.offer?.group === g ? 'on' : ''}">${esc(n)}</button>`).join('');
     $$('button', el.groups).forEach((b) => b.addEventListener('click', () => { st.offer = live.find((o) => o.group === b.dataset.g); st.v = null; groups(); }));
@@ -260,7 +266,7 @@ async function configurator() {
       const own = o.provider === 'printful' ? [o, v] : null;
       const twin = own || similar(o);
       if (twin) {
-        el.goods.innerHTML = mockup(twin[0], twin[1], ART(work.id), own ? v.color : null);
+        el.goods.innerHTML = mockup(twin[0], twin[1], ART(work.id), own ? v.color : null, work);
         el.note.textContent = own ? UI.pf?.previewMock : UI.pf?.previewSimilar;
       } else {
         el.goods.innerHTML = goodsSvg(o.key, ART(work.id));
