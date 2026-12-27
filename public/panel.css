@@ -246,3 +246,7 @@ form.inline { display: inline; }
 }
 @media (max-width: 380px) { .cp-chip { font-size: 0; padding: 7px !important; } .cp-chip::before { width: 9px; height: 9px; } }
 .admin-table tr[hidden] { display: none !important; }
+.provider-card { display: block; text-decoration: none; color: inherit; } .provider-card:hover { border-color: var(--accent); box-shadow: 0 4px 14px rgba(16, 24, 40, .08); }
+.provider-card .big { font-size: 1.8rem; font-weight: 700; margin: 0 0 6px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.admin-card > summary { cursor: pointer; list-style: none; } .admin-card > summary::-webkit-details-marker { display: none; } .admin-card > summary::before { content: '▸ '; color: var(--muted); } .admin-card[open] > summary::before { content: '▾ '; } .admin-card[open] > summary { margin-bottom: 12px; }

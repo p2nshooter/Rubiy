@@ -26,6 +26,7 @@ import { workTitle } from './worktext.js';
 import { quote, settings, multOf, MULT_MIN, MULT_MAX } from './pricing.js';
 import { loadPrintful, productsPage, printfulReady } from './printful.js';
 import { ensurePfWebhook } from './printful-shop.js';
+import { printifyPage, printfulPage, providerData } from './admin-providers.js';
 
 const KEY_FILE = 'private/admin-key.txt';
 const COOKIE = 'rb_admin';
@@ -69,8 +70,10 @@ function shell(lang, title, body, here = '/admin', bare = false) {
     { href: '/admin/kanvas', label: t.kLink, icon: 'gem', on: here.startsWith('/admin/kanvas') },
     { group: t.gPrint },
     sec('menunggu', t.nAwait, 'orders'),
-    { href: '/admin/produk', label: t.nProducts, icon: 'tag', on: here.startsWith('/admin/produk') },
-    sec('pencetak', t.nPrinters, 'store'),
+    { href: '/admin/printify', label: 'Printify', icon: 'store', on: here.startsWith('/admin/printify') },
+    { href: '/admin/printful', label: 'Printful', icon: 'store', on: here.startsWith('/admin/printful') },
+    { href: '/admin/produk', label: t.nCompare, icon: 'chart', on: here.startsWith('/admin/produk') },
+    sec('pencetak', t.nPrinters, 'card'),
     { group: t.gShop },
     sec('harga', t.pricing, 'tag'), sec('katalog', t.gallery, 'image'), sec('pembayaran', t.payments, 'card'), sec('nft', 'NFT', 'hex'),
     { group: t.gSystem },
@@ -323,13 +326,8 @@ ${waiting.map((o) => `<tr><td data-label="${esc(t.thNo)}"><a href="/admin/bestel
 ${sec('pesanan', t.latest, `<div class="admin-card"><h2>${esc(t.latest)}</h2>
 <div class="admin-filter" data-filter="orders"><input type="search" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}" data-filter-q><select data-filter-status aria-label="${esc(t.thStatus)}"><option value="">${esc(t.allStatus)}</option>${[...new Set(orders.map((o) => o.status))].map((k) => `<option value="${esc(k)}">${esc(ST[k] || k)}</option>`).join('')}</select></div>
 ${orderTable(orders.slice(0, 50), true)}<p class="muted small" data-filter-none hidden>${esc(t.noMatch)}</p></div>`)}
-${sec('harga', t.pricing, `<form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="pricing"><h2>${esc(t.priceTitle)}</h2>
-<p class="note">${esc(t.priceNote)}</p>
-<label class="field"><span>${esc(t.factorAll)} · ${esc(fill(t.range, { a: MULT_MIN, b: MULT_MAX }))}</span><span class="range-row"><input type="range" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${ps.mult}" data-sync="mult" aria-label="${esc(t.factorAll)}"><input type="number" name="mult" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${ps.mult}" required data-sync="mult"></span></label>
-<h3>${esc(t.perGroup)}</h3><div class="fields">${Object.keys(GROUPS).map((g) => `<label class="field"><span>${esc(GROUPS[g][lang] || GROUPS[g].en)}</span><input type="number" name="g_${g}" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${esc(cfg.groups?.[g] ?? '')}" placeholder="${ps.mult}"></label>`).join('')}</div>
-<h3>Printful</h3><label class="field"><span>${esc(t.factorPrintful || 'Printful')} · ${esc(fill(t.range, { a: MULT_MIN, b: MULT_MAX }))}</span><input type="number" name="printful" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${esc(cfg.printful ?? '')}" placeholder="${ps.mult}"></label>
-<p><a class="btn ghost" href="/admin/produk">${esc(t.productsLink || 'Printify · Printful')} →</a></p>
-<button class="btn gold">${esc(t.save)}</button>${cfg.updated ? ` <span class="small muted">${esc(t.current)}: ${esc(stamp(cfg.updated, lang))}</span>` : ''}</form>
+${sec('harga', t.pricing, `<div class="admin-grid"><a class="admin-card provider-card" href="/admin/printify"><h2>Printify</h2><p class="big">× ${String(ps.mult).replace('.', lang === 'en' ? '.' : ',')}</p><p class="small muted">${esc(t.pyCard)}</p><span class="btn ghost">${esc(t.manage)} →</span></a>
+<a class="admin-card provider-card" href="/admin/printful"><h2>Printful</h2><p class="big">× ${String(ps.printful).replace('.', lang === 'en' ? '.' : ',')}</p><p class="small muted">${esc(t.pfCard)}</p><span class="btn ghost">${esc(t.manage)} →</span></a></div>
 <div class="admin-card"><h2>${esc(t.exTitle)}</h2>${examples.length ? `<div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.exLine)}</th><th class="num">${esc(t.exCost)}</th><th class="num">×</th><th class="num">${esc(t.exItem)}</th><th class="num">${esc(t.exShip)}</th><th class="num">${esc(t.exTotal)}</th><th class="num">${esc(t.exProfit)}</th></tr></thead><tbody>
 ${examples.map(({ l, v, q, prod }) => `<tr><td>${esc(l.name[lang] || l.name.en)}<br><small class="muted">${esc(v.title)}</small></td><td class="num">${eur(prod)}</td><td class="num">${multOf(ps, l.group)}</td><td class="num">${eur(q.item)}</td><td class="num">${eur(q.shipping)}</td><td class="num"><b>${eur(q.total)}</b></td><td class="num">${eur(q.margin)}</td></tr>`).join('')}
 </tbody></table></div><p class="small muted">${esc(t.exNote)}</p>` : `<p class="muted">${esc(t.missing)}</p>`}</div>`)}
@@ -498,6 +496,28 @@ async function signedIn(request, env, path, method, url, lang, t) {
       await putJSON(env.DATA, MODE_KEY, { mode, updated: new Date().toISOString() });
       return back('fSaved', 'pencetak');
     }
+    if (type === 'pricing-printify' || type === 'pricing-printful') {
+      // Printify and Printful each keep their own factor; saving one leaves the other as it is.
+      const num = (k) => { const r = String(form.get(k) || '').trim().replace(',', '.'); return r === '' ? null : Number(r); };
+      const okM = (x) => x >= MULT_MIN && x <= MULT_MAX;
+      const cur = (await getJSON(env.DATA, 'config/pricing.json')) || {};
+      const to = type === 'pricing-printify' ? '/admin/printify' : '/admin/printful';
+      const bad = () => new Response(null, { status: 303, headers: { ...H, location: `${to}?m=priceBad` } });
+      let next = { ...cur };
+      if (type === 'pricing-printify') {
+        const mult = num('mult');
+        const groups = {};
+        for (const g of Object.keys(GROUPS)) { const v = num(`g_${g}`); if (v !== null) groups[g] = Math.round(v * 10) / 10; }
+        if (!okM(mult) || !Object.values(groups).every(okM)) return bad();
+        next = { ...next, mult: Math.round(mult * 10) / 10, groups };
+      } else {
+        const pf = num('printful');
+        if (pf === null || !okM(pf)) return bad();
+        next = { ...next, printful: Math.round(pf * 10) / 10, mult: next.mult ?? settings(env, cur).mult };
+      }
+      await putJSON(env.DATA, 'config/pricing.json', { ...next, updated: new Date().toISOString() });
+      return new Response(null, { status: 303, headers: { ...H, location: `${to}?m=priceSaved` } });
+    }
     if (type === 'pricing') {
       const num = (k) => { const r = String(form.get(k) || '').trim().replace(',', '.'); return r === '' ? null : Number(r); };
       const ok = (x) => x >= MULT_MIN && x <= MULT_MAX;
@@ -527,6 +547,15 @@ async function signedIn(request, env, path, method, url, lang, t) {
   if (path === '/admin/status.json') return json(await nftStatus(env), 200, H);
   if (path === '/admin/reklamationen') return html(shell(lang, t.complaints, await complaintsAdmin(env, lang), path), 200, H);
   if (path === '/admin/kanvas') return html(shell(lang, t.kTitle, await canvasPage(env, lang), path), 200, H);
+  if (path === '/admin/printify' || path === '/admin/printful') {
+    const [catalog, rates, [pyHooks, pfHook, pfStore]] = await Promise.all([loadCatalog(env), loadRates(env), providerData(env)]);
+    const q = url.searchParams.get('m');
+    const msg = q === 'priceSaved' ? `<p class="admin-msg">${esc(t.priceSaved)}</p>` : q === 'priceBad' ? `<p class="admin-msg warn">${esc(t.priceBad)}</p>` : '';
+    const body = path === '/admin/printify'
+      ? await printifyPage(env, lang, url, { catalog, rates, ready: printifyReady(env), hooks: pyHooks })
+      : await printfulPage(env, lang, url, { catalog, rates, ready: printfulReady(env), hook: pfHook, store: pfStore });
+    return html(shell(lang, path === '/admin/printify' ? 'Printify' : 'Printful', msg + body, path), 200, H);
+  }
   if (path === '/admin/produk') {
     const [catalog, pf, rates] = await Promise.all([loadCatalog(env), loadPrintful(env), loadRates(env)]);
     return html(shell(lang, t.productsLink || 'Printify · Printful', productsPage(lang, catalog, pf, rates), path), 200, H);
