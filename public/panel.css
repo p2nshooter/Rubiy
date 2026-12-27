@@ -97,7 +97,7 @@ body.cp-bare { --text: #efe6d6; --muted: #a99c86; --line: rgba(200, 164, 93, .26
 .cp code { font: .82rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: #f0f2f6; padding: 2px 6px; border-radius: 5px; word-break: break-all; }
 .span2 { grid-column: 1 / -1; }
 .kpis, .kpi-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 14px; margin: 0 0 18px; }
-.kpis > div { background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 15px 17px; border-inline-start: 4px solid var(--accent); }
+.kpis > * { background: #fff; color: inherit; text-decoration: none; border: 1px solid var(--line); border-radius: var(--r); padding: 15px 17px; border-inline-start: 4px solid var(--accent); }
 .kpis span { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
 .kpis b { display: block; font-size: 1.5rem; margin-top: 3px; font-weight: 700; }
 .kpis small { color: var(--muted); }
@@ -200,3 +200,49 @@ details summary { cursor: pointer; }
 /* Paid orders waiting for the owner to send them to the print shop (manual path) */
 .admin-notice { background: #fff4d6; color: #5a4300; border: 1px solid #e6c766; border-radius: 12px; padding: 12px 16px; margin: 0 0 18px; font-size: .92rem; line-height: 1.5; }
 .admin-notice a { color: #5a4300; font-weight: 600; margin-left: 4px; }
+
+/* 27 Dec 2026 (owner: „lebih profesional, lebih banyak fitur2 nya, dan tetep nyaman d semua device“) */
+a.kpis-a, .kpis > a:hover { box-shadow: 0 4px 14px rgba(16, 24, 40, .08); }
+.kpis > * { transition: box-shadow .15s ease, transform .15s ease; }
+.kpis > a:hover { transform: translateY(-1px); }
+.cp-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 11px !important; border-radius: 999px !important; font-weight: 650; font-size: .76rem; margin-inline-end: 6px; white-space: nowrap; }
+.cp-chip::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.cp-chip.manual { background: #fff4d6 !important; color: #7a5a00 !important; } .cp-chip.auto { background: #e7f6ec !important; color: #17663a !important; }
+.quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; }
+.quick a { display: flex; align-items: center; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; text-decoration: none; color: var(--text); font-weight: 600; font-size: .9rem; background: #fafbfc; min-height: 56px; }
+.quick a:hover { border-color: var(--accent); color: var(--accent); background: #fff; }
+.quick svg { width: 20px; height: 20px; flex: none; color: var(--accent); }
+.quick .badge { margin-inline-start: auto; background: var(--accent); color: #fff; font-size: .72rem; font-weight: 700; border-radius: 10px; padding: 1px 8px; font-style: normal; }
+.bar-row { display: grid; grid-template-columns: 80px 1fr auto; align-items: center; gap: 10px; margin-bottom: 10px; font-size: .88rem; }
+.bar-row i { display: block; height: 10px; background: #eef0f4; border-radius: 6px; overflow: hidden; }
+.bar-row i b { display: block; height: 100%; background: linear-gradient(90deg, var(--accent), var(--gold)); border-radius: 6px; }
+.bar-row em { font-style: normal; color: var(--muted); font-size: .82rem; }
+.pill { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: .76rem; font-weight: 600; background: #eef0f4; color: #3b4352; white-space: nowrap; }
+.pill.st-paid, .pill.st-submitting { background: #fff4d6; color: #7a5a00; }
+.pill.st-submitted, .pill.st-in_production { background: #e8f0fe; color: #1b4fa8; }
+.pill.st-shipped, .pill.st-delivered { background: #e7f6ec; color: #17663a; }
+.pill.st-payment_failed, .pill.st-cancelled, .pill.st-refunded { background: #fdecec; color: #9b1c31; }
+.admin-filter { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 14px; }
+.admin-filter input { flex: 1 1 240px; } .admin-filter select { flex: 0 1 220px; width: auto; }
+form.inline { display: inline; }
+.check.choice { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 10px; cursor: pointer; font-size: .9rem; }
+.check.choice.on, .check.choice:has(input:checked) { border-color: var(--accent); background: #fdf6f7; }
+.check.choice input { margin-top: 3px; accent-color: var(--accent); }
+.admin-notice { box-shadow: 0 2px 10px rgba(122, 90, 0, .08); }
+/* phones: wide tables become one card per row, each value with its label */
+@media (max-width: 720px) {
+  .admin-table.stack thead { display: none; }
+  .admin-table.stack, .admin-table.stack tbody, .admin-table.stack tr, .admin-table.stack td { display: block; width: 100%; }
+  .admin-table.stack tr { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; background: #fff; }
+  .admin-table.stack td { border: 0; padding: 6px 0; display: grid; grid-template-columns: 38% minmax(0, 1fr); gap: 10px; text-align: start !important; white-space: normal; }
+  .admin-table.stack td::before { content: attr(data-label); font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding-top: 2px; }
+  .admin-table.stack td[colspan] { display: block; } .admin-table.stack td[colspan]::before { content: none; }
+  .admin-table.stack tbody tr:hover td { background: transparent; }
+  .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .kpis b { font-size: 1.22rem; }
+  .quick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cp-tools a:not(.cp-chip) { padding: 5px 6px; }
+  .btn { padding: 12px 16px; }
+}
+@media (max-width: 380px) { .cp-chip { font-size: 0; padding: 7px !important; } .cp-chip::before { width: 9px; height: 9px; } }
+.admin-table tr[hidden] { display: none !important; }

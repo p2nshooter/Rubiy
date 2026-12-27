@@ -97,6 +97,10 @@ test('the owner sees every claim in /admin with the address and the print file, 
   const { secret } = await env.DATA.get('private/admin-totp.json').then((o) => o.json());
   r = await form('/admin/2fa', { t, code: await totp(secret, Math.floor(Date.now() / 30_000)) });
   const admin = r.headers.get('set-cookie').split(';')[0];
+  const dash = await req('/admin', { headers: { cookie: `${admin}; rb_admin_lang=id` } });
+  assert.equal(dash.status, 200);
+  const d = await dash.text();
+  for (const x of ['id="menunggu"', 'id="pencetak"', 'href="/admin/produk"', 'class="cp-chip manual"', 'Printful · Webhook', 'data-filter-table="orders"', 'class="quick"']) assert.ok(d.includes(x), `dashboard shows ${x}`);
   let html = await (await req('/admin/kanvas', { headers: { cookie: `${admin}; rb_admin_lang=id` } })).text();
   assert.match(html, /Klaim kanvas dari pemilik NFT/);
   assert.match(html, /Erika Mustermann<br>Hauptstr\. 1<br>10115 Berlin<br>Germany/);
