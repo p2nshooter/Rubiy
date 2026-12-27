@@ -389,6 +389,19 @@ test('Printful: paid → one Printful order sent to production with the private 
   // capturing again (browser + webhook) orders nothing twice
   assert.equal((await post('/api/checkout/capture', { paypal })).status, 200);
   assert.equal(pful.orders.filter((x) => x.external_id === id).length, 1);
+  // the buyer's invoice shows what they paid to rubiy.de, never what Printful bills
+  const { sign } = await import('../src/util.js');
+  const k = await sign(env, 'order', id);
+  const inv = await req(`/bestellung/${id}/rechnung?k=${k}`);
+  assert.equal(inv.status, 200);
+  const ih = await inv.text();
+  const paidOrder = JSON.parse(env.DATA.m.get(`orders/${id}.json`).body);
+  assert.match(ih, /Rechnung/);
+  assert.ok(ih.includes(`RE-${id.slice(3)}`));
+  assert.ok(ih.includes(new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(paidOrder.total)), 'the total the buyer paid');
+  for (const cost of ['12,50', '12.50', '5,95', '5.95', '4,99', '4.99', '9001', 'Printful ↗']) assert.ok(!ih.includes(cost), `no print-shop figure on the buyer's invoice (${cost})`);
+  assert.equal((await req(`/bestellung/${id}/rechnung?k=wrong`)).status, 404);
+  assert.ok((await (await req(`/bestellung/${id}?k=${k}`)).text()).includes(`/bestellung/${id}/rechnung?k=`), 'the order page links the invoice');
 });
 
 test('Printful + Printify in one cart: each print shop gets its own items, once', async () => {

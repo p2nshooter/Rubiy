@@ -27,6 +27,7 @@ import { quote, settings, multOf, MULT_MIN, MULT_MAX } from './pricing.js';
 import { loadPrintful, productsPage, printfulReady } from './printful.js';
 import { ensurePfWebhook } from './printful-shop.js';
 import { printifyPage, printfulPage, providerData } from './admin-providers.js';
+import { customerInvoice } from './invoice.js';
 
 const KEY_FILE = 'private/admin-key.txt';
 const COOKIE = 'rb_admin';
@@ -562,6 +563,13 @@ async function signedIn(request, env, path, method, url, lang, t) {
   }
   if (path === '/admin/verkaeufe') return html(shell(lang, t.sales, await salesPage(env, url, lang), path), 200, H);
   if (path === '/admin/verkaeufe.csv') return salesCsv(env, url, lang);
+  const im = path.match(/^\/admin\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})\/rechnung$/);
+  if (im) {
+    // the customer's invoice as the customer sees it (sale prices only), in the admin's language
+    const o = await getJSON(env.DATA, `orders/${im[1]}.json`);
+    if (!o) return html(shell(lang, t.error, `<p class="warn">${esc(t.orderNotFound)}</p>`, path), 404, H);
+    return html(customerInvoice(o, await getJSON(env.DATA, 'config/impressum.json'), lang, { orderUrl: `/admin/bestellung/${o.id}` }), 200, H);
+  }
   const m = path.match(/^\/admin\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})$/);
   if (m) {
     if (method === 'POST') {

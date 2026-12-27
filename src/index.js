@@ -19,6 +19,7 @@ import { refreshRates } from './rates.js';
 import { paypalReady } from './paypal.js';
 import { getJSON } from './store.js';
 import { summary } from './track.js';
+import { customerInvoice } from './invoice.js';
 import * as M from './member.js';
 import { chat } from './chat.js';
 import { buildKB } from './kb.js';
@@ -115,6 +116,15 @@ async function routePage(request, env, url, lang, rest) {
     return pageRes(env, P.workPage(env, lang, work, ctx), 200, { vary: 'cf-ipcountry' });
   }
   if (rest === '/warenkorb') return privateRes(env, P.cartPage(env, lang, { country: countryOf(request, url), clientId: paypalReady(env) ? env.PAYPAL_CLIENT_ID : '' }));
+  m = rest.match(/^\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})\/rechnung$/);
+  if (m) {
+    // the buyer's invoice: only what they paid to rubiy.de, never the print shops' costs
+    const k = url.searchParams.get('k') || '';
+    const o = await O.view(env, m[1], k);
+    if (!o) return notFound();
+    const orderUrl = `${lang === 'de' ? '' : `/${lang}`}/bestellung/${o.id}?k=${encodeURIComponent(k)}`;
+    return privateRes(env, customerInvoice(o, await C.loadImpressum(env), lang, { orderUrl }));
+  }
   m = rest.match(/^\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})$/);
   if (m) {
     const k = url.searchParams.get('k') || '';

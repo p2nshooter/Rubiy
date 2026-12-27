@@ -2,7 +2,8 @@
 // (gross sales, PayPal fees, Printify production + shipping cost, result), a day-by-day chart, best-selling works and
 // product lines, CSV export, and a detail page per order with its full history, payments, shipments and notes.
 import { getJSON } from './store.js';
-import { esc } from './util.js';
+import { esc, sign } from './util.js';
+import { printBill } from './invoice.js';
 import { textOf, statusOf, eurOf, fill, intlOf } from './admin-text.js';
 
 const PAID = ['paid', 'submitting', 'submitted', 'in_production', 'shipped', 'delivered'];
@@ -115,6 +116,16 @@ export async function salesCsv(env, url, lang = 'de') {
 }
 
 export async function orderDetail(env, id, lang = 'de') {
+  const base = await orderDetailBase(env, id, lang);
+  if (!base) return null;
+  const o = await getJSON(env.DATA, `orders/${id}.json`);
+  const rates = await getJSON(env.DATA, 'rates/current.json');
+  const k = await sign(env, 'order', id);
+  const pre = o.lang && o.lang !== 'de' ? `/${o.lang}` : '';
+  return base + printBill(o, lang, { usd: Number(rates?.usd) || 0, invoiceUrl: `/admin/bestellung/${id}/rechnung`, trackUrl: `${pre}/bestellung/${id}?k=${k}` });
+}
+
+async function orderDetailBase(env, id, lang = 'de') {
   const t = textOf(lang); const ST = statusOf(lang); const eur = eurOf(lang);
   const o = await getJSON(env.DATA, `orders/${id}.json`);
   if (!o) return null;

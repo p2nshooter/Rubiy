@@ -1,4 +1,5 @@
 // Server-rendered pages of rubiy.de (German at the root, every other language under /<code>, see src/langs.js). Styles: public/rubiy.css, behaviour: public/rubiy.js.
+import { invoiceWord } from './invoice.js';
 import { esc } from './util.js';
 import { T, COUNTRIES, LANGS } from './i18n.js';
 import { META, dirOf } from './langs.js';
@@ -231,6 +232,7 @@ ${ctx.justPaid && paid ? `<p class="okay big">${esc(t.thanks)}</p>` : ''}
 <div class="status-card ${sad ? 'sad' : ''}"><p class="eyebrow">${esc(t.status)}</p><p class="status-now">${esc(t.statuses[o.status] || o.status)}</p>${etaLine}
 ${sad ? '' : `<ol class="track">${steps}</ol>`}${ship ? `<div class="parcels">${ship}</div>` : paid && !sad ? `<p class="muted small">${esc(t.trackSoon)}</p>` : ''}</div>
 <ul class="order-items">${items}</ul><p class="total">${esc(t.total)}: ${eur(o.total, lang)}</p>
+${paid ? `<p><a class="btn ghost" href="${p}/bestellung/${esc(o.id)}/rechnung?k=${encodeURIComponent(ctx.k)}" target="_blank" rel="noopener">${esc(invoiceWord(lang))} (PDF)</a></p>` : ''}
 <span hidden data-order-memo data-order="${esc(o.id)}" data-k="${esc(ctx.k)}"></span><p class="muted small">${esc(t.keepLink)} · <a href="${p}/vertrag-widerrufen?bestellung=${esc(o.id)}">${esc(t.withdrawLink)}</a></p></section>`;
   return page(env, lang, { path: `/bestellung/${o.id}`, title: `${t.orderTitle} ${o.id} · Rubiy`, body, extraHead: '<meta name="robots" content="noindex">' });
 }
