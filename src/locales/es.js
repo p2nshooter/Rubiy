@@ -118,7 +118,7 @@ export default {
     "withdrawLink": "Desistir del contrato",
     "chatOpen": "Abrir el chat de atención al cliente",
     "chatFab": "¿Preguntas?",
-    "ui": {
+    "ui": { "pf": {"title": "Su imprenta", "printifyLine": "Imprentas asociadas en toda Europa", "printfulLine": "Producción propia de Printful en la UE", "note": "Cada precio cubre la impresión, los materiales y el envío de la imprenta que elija. Lo que va más allá es el reconocimiento a una obra original de Rubiy, una obra que no encontrará en ningún otro sitio. Las dos imprentas usan materiales distintos y tienen costes distintos; por eso sus precios difieren.", "homeTitle": "Dos imprentas, una obra original", "homeText": "Elija quién crea su pieza: la red europea de socios de Printify o la producción propia de Printful en la UE. Su elección vale para cada obra, y puede cambiarla en cualquier producto.", "chosen": "Elegida", "choose": "Elegir", "previewMock": "Vista previa de esta obra en el producto elegido; los colores en pantalla pueden variar ligeramente.", "previewSimilar": "Vista previa en un producto similar; el corte de esta imprenta puede variar ligeramente.", "byPrintful": "estimación de Printful", "madeIn": "en sus talleres de la UE", "none": "Esta imprenta aún no ofrece productos para esta obra."},
       "itemPrice": "Obra {p}",
       "shipTo": "Envío a {c} {p}",
       "shipToShort": "Envío a {c}",

@@ -111,6 +111,7 @@ export function home(env, lang, index, extra = {}) {
 <div class="hero-copy"><p class="kicker">${esc(t.heroKicker)}</p><h1 class="display split">${esc(t.heroTitle)}</h1><p class="lead">${esc(t.heroText)}</p>
 <p class="ctas"><a class="btn gold" href="${p}/#hallen">${esc(t.heroCta)}</a>${hero ? `<a class="btn ghost" href="${p}/werk/${hero.id}">${esc(t.heroCta2)}</a>` : ''}</p></div></section>
 ${tally}
+${extra.printful ? `<section class="printers-wrap reveal" id="pencetak"><header class="section-head"><h2 class="display">${esc(t.ui.pf.homeTitle)}</h2><p class="lead">${esc(t.ui.pf.homeText)}</p></header>${printerChoice(t, true)}</section>` : ''}
 <section class="band promise reveal"><h2 class="eyebrow">${esc(t.promiseTitle)}</h2><ul>${t.promise.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>
 <section class="halls-wrap" id="hallen"><header class="section-head reveal"><p class="kicker">I – X</p><h2 class="display">${esc(t.hallsTitle)}</h2><p class="lead">${esc(t.hallsText)}</p></header>
 <div class="halls">${halls}</div>${extra.stock || ''}</section>
@@ -150,6 +151,14 @@ export function worksPage(env, lang, index) {
   return page(env, lang, { path: '/werke', title: `${t.allWorks} · Rubiy`, body, active: 'works' });
 }
 
+// The buyer's choice of print shop (owner, 26 Dec 2026), with the honest word on why a print costs more than its printing.
+function printerChoice(t, home = false) {
+  const pf = t.ui.pf;
+  const btn = (who, line) => `<button type="button" data-printer="${who}" aria-pressed="false"><b>${who === 'printify' ? 'Printify' : 'Printful'}</b><small>${esc(line)}</small></button>`;
+  return `<div class="printers${home ? ' home' : ''}" data-printers${home ? '' : ' hidden'} role="group" aria-label="${esc(pf.title)}"><p class="printers-head">${esc(pf.title)}</p>
+<div class="printer-choice">${btn('printify', pf.printifyLine)}${btn('printful', pf.printfulLine)}</div><p class="appreciation">${esc(pf.note)}</p></div>`;
+}
+
 // ---------- Work ----------
 export function workPage(env, lang, w, ctx) {
   const t = T[lang];
@@ -157,7 +166,7 @@ export function workPage(env, lang, w, ctx) {
   const p = pre(lang);
   const paras = workStory(w, lang).split(/\n\n+/).map((x) => `<p>${esc(x)}</p>`).join('');
   const countries = EU.map((c) => `<option value="${c}" ${c === ctx.country ? 'selected' : ''}>${esc(COUNTRIES[c][lang])}</option>`).sort((a, b) => a.localeCompare(b, lang)).join('');
-  const boot = { work: { id: w.id, title: workTitle(w, lang), w: w.w, h: w.h, orient: w.orient, gallery: w.gallery }, country: ctx.country, offers: ctx.boot || ctx.offers, lang };
+  const boot = { work: { id: w.id, title: workTitle(w, lang), w: w.w, h: w.h, orient: w.orient, gallery: w.gallery }, country: ctx.country, offers: ctx.boot || ctx.offers, lang, printful: Boolean(ctx.printful) };
   const body = `<article class="work" style="--hall:${g.color}">
 <div class="work-art"><figure class="frame gilded zoomable">${img(env, w, 'w', '', true, lang)}</figure>
 <p class="work-tools"><span>${esc(t.format[w.orient])}</span><span>${esc(t.hall)} ${g.hall} · ${esc(g.name[lang])}</span></p></div>
@@ -170,6 +179,7 @@ export function workPage(env, lang, w, ctx) {
 <span>${esc(t.furniture)}</span><button data-furn="sofa">${esc(t.sofa)}</button><button data-furn="sideboard">${esc(t.sideboard)}</button><button data-furn="bed">${esc(t.bed)}</button></div></div>
 <div class="conf-panel"><h2 class="display small">${esc(t.configure)}</h2>
 <label class="field"><span>${esc(t.country)}</span><select data-country>${countries}</select></label>
+${printerChoice(t)}
 <div class="groups" data-groups></div><div class="products" data-products></div>
 <label class="field"><span>${esc(t.chooseVariant)}</span><select data-variant></select></label>
 <label class="field qty"><span>${esc(t.qty)}</span><select data-qty>${[1, 2, 3, 4, 5].map((n) => `<option>${n}</option>`).join('')}</select></label>

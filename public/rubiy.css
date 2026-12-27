@@ -603,3 +603,22 @@ img[src*="cdn.rubiy.de/"] { -webkit-user-drag: none; -webkit-touch-callout: none
 .tally-sub b { color: var(--gold2); font-weight: 600; margin-right: .35em; }
 .tally-sub li + li::before { content: '◆'; color: var(--gold); font-size: .7em; margin-right: 28px; vertical-align: middle; }
 .hall-total { font: 500 .72rem/1 var(--caps); letter-spacing: .28em; text-transform: uppercase; color: var(--hall); }
+
+/* Print shop choice (Printify / Printful) and product mockups from Printful's templates */
+.printers { margin: 18px 0 6px; }
+.printers-head { font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: var(--muted, #b9ad9c); margin: 0 0 8px; }
+.printer-choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.printer-choice button { text-align: left; padding: 12px 14px; border-radius: 12px; border: 1px solid rgba(201, 169, 110, .28); background: rgba(255, 255, 255, .03); color: inherit; cursor: pointer; display: grid; gap: 3px; transition: border-color .2s, background .2s, box-shadow .2s; }
+.printer-choice button b { font-size: 1rem; letter-spacing: .02em; }
+.printer-choice button small { font-size: .78rem; opacity: .75; line-height: 1.35; }
+.printer-choice button:hover { border-color: rgba(201, 169, 110, .6); }
+.printer-choice button.on { border-color: var(--gold, #c9a96e); background: rgba(201, 169, 110, .12); box-shadow: inset 0 0 0 1px var(--gold, #c9a96e); }
+.printer-choice button:focus-visible { outline: 2px solid var(--gold, #c9a96e); outline-offset: 2px; }
+.appreciation { font-size: .84rem; line-height: 1.55; opacity: .82; margin: 10px 0 0; font-style: italic; }
+.printers-wrap { max-width: 860px; margin: 0 auto; padding: 56px 20px 8px; }
+.printers.home .printer-choice button { padding: 18px 20px; }
+.printers.home .printer-choice button b { font-size: 1.15rem; }
+.goods .mockup { position: relative; height: 92%; width: auto; max-width: 92%; overflow: hidden; border-radius: 6px; }
+.goods .mockup .mk-bg, .goods .mockup .mk-tpl { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.goods .mockup .mk-art { position: absolute; background-repeat: no-repeat; }
+@media (max-width: 560px) { .printer-choice { grid-template-columns: 1fr; } }

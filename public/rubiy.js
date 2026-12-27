@@ -164,6 +164,22 @@ function goodsSvg(key, img) {
   };
   return `<svg viewBox="0 0 260 260" role="img" aria-label="">${S[key] || S.decke}</svg>`;
 }
+// Printful layout template + the work in its print area (percent positions, so it scales with the box). Wall-like goods,
+// pillows, blankets and phone cases are covered edge to edge; garments, bags, mugs and bottles carry the motif fitted inside.
+const FILL = ['canvas', 'framed-canvas', 'poster', 'framed-poster', 'acrylic', 'tapestry', 'clock', 'pillow', 'blanket', 'phone-case'];
+function mockup(o, v, img, color) {
+  const tp = o.templates?.[v.tpl];
+  if (!tp?.cdn || !tp.w || !tp.h || !Array.isArray(tp.area)) return goodsSvg(o.key, img);
+  const [l, top, w, h] = tp.area;
+  const pc = (a, b) => `${(a / b * 100).toFixed(3)}%`;
+  const fill = FILL.includes(o.kind);
+  const garment = ['tshirt', 'hoodie', 'sweatshirt'].includes(o.kind);
+  const art = `<div class="mk-art" style="left:${pc(l, tp.w)};top:${pc(top, tp.h)};width:${pc(w, tp.w)};height:${pc(h, tp.h)};background-image:url('${img}');background-size:${fill ? 'cover' : garment || o.kind === 'tote' ? '86% auto' : 'contain'};background-position:${garment ? 'center 12%' : 'center'}"></div>`;
+  const pic = `<img class="mk-tpl" src="${CDN}/${tp.cdn}" alt="" loading="lazy" decoding="async">`;
+  const bg = tp.cdnBg ? `<img class="mk-bg" src="${CDN}/${tp.cdnBg}" alt="" loading="lazy" decoding="async">` : '';
+  const fillColor = /^#[0-9a-f]{3,8}$/i.test(tp.bgColor || '') ? tp.bgColor : /^#[0-9a-f]{3,8}$/i.test(color || '') ? color : 'transparent';
+  return `<div class="mockup" style="aspect-ratio:${tp.w}/${tp.h};background:${fillColor}">${bg}${tp.front ? art + pic : pic + art}</div>`;
+}
 async function configurator() {
   const bootEl = $('#boot');
   if (!bootEl) return;
@@ -173,9 +189,13 @@ async function configurator() {
     country: $('[data-country]'), groups: $('[data-groups]'), products: $('[data-products]'), variant: $('[data-variant]'), qty: $('[data-qty]'),
     price: $('[data-price]'), split: $('[data-price-split]'), add: $('[data-add]'), eta: $('[data-eta]'), material: $('[data-material]'), empty: $('[data-empty]'),
     room: $('[data-room]'), art: $('[data-room-art]'), furn: $('[data-furniture]'), goods: $('[data-goods]'), note: $('[data-preview-note]'),
+    printers: $('[data-printers]'),
   };
-  const want = new URLSearchParams(location.search).get('linie');
-  const st = { cc: await country(), table: {}, offer: null, v: null, furn: 'sofa' };
+  const qs = new URLSearchParams(location.search);
+  const want = qs.get('linie');
+  // The buyer's print shop (owner, 26 Dec 2026): Printify or Printful, remembered across works (also chosen on the home page).
+  const pfShown = Boolean(boot.printful) || qs.get('printful') === '1';
+  const st = { cc: await country(), table: {}, offer: null, v: null, furn: 'sofa', printer: /^pf\d+$/.test(want || '') ? 'printful' : store.get('rubiy-printer', 'printify') };
   el.country.value = st.cc;
   // st.table: { "<line>:<bp>": { "<variant>": [product price, shipping to the country] } }
   const cell = (o, v) => st.table[`${o.key}:${o.bp}`]?.[v.id];
@@ -183,7 +203,15 @@ async function configurator() {
   const priceOf = (o, v) => { const c = cell(o, v); return Math.round((c[0] + c[1]) * 100) / 100; };
 
   function groups() {
-    const live = offers.filter((o) => avail(o).length);
+    const all = offers.filter((o) => avail(o).length && (o.provider !== 'printful' || pfShown));
+    const has = (who) => all.some((o) => (o.provider || 'printify') === who);
+    const both = has('printify') && has('printful');
+    if (!has(st.printer)) st.printer = has('printify') ? 'printify' : 'printful';
+    if (el.printers) {
+      el.printers.hidden = !both;
+      $$('[data-printer]', el.printers).forEach((b) => { const on = b.dataset.printer === st.printer; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    }
+    const live = all.filter((o) => (o.provider || 'printify') === st.printer);
     el.empty.hidden = live.length > 0;
     el.add.disabled = !live.length;
     const gs = [...new Map(live.map((o) => [o.group, o.groupName])).entries()];
@@ -214,10 +242,11 @@ async function configurator() {
     if (el.split) el.split.textContent = `${t(UI.itemPrice, { p: eur(item * q) })} + ${t(UI.shipTo, { c: el.country.selectedOptions[0]?.textContent || st.cc, p: eur(ship * q) })}`;
     const d = o.delivery?.[st.cc];
     const make = Number(o.handling?.value) || 0;
-    el.eta.textContent = [make ? t(UI.makeDays, { d: make }) : '', d ? t(UI.shipDays, { a: d[0], b: d[1] }) : '', t(UI.deliveryTo, { c: el.country.selectedOptions[0]?.textContent || st.cc })].filter(Boolean).join(' · ') + (make || d ? ` (${UI.byPrintify})` : '');
+    const pful = o.provider === 'printful';
+    el.eta.textContent = [make ? t(UI.makeDays, { d: make }) : '', d ? t(UI.shipDays, { a: d[0], b: d[1] }) : '', t(UI.deliveryTo, { c: el.country.selectedOptions[0]?.textContent || st.cc })].filter(Boolean).join(' · ') + (make || d ? ` (${pful ? UI.pf?.byPrintful : UI.byPrintify})` : '');
     const m = o.maker || {};
     el.material.innerHTML = `<h3 class="eyebrow">${esc(UI.material)}</h3><p>${esc(o.facts)}</p>
-<p class="small muted">${esc(UI.madeBy)} ${esc(m.provider || '')}${m.city ? ` ${esc(UI.in)} ${esc(m.city)}` : ''}${m.country ? `, ${esc(m.country)}` : ''}</p>`;
+<p class="small muted">${esc(UI.madeBy)} ${esc(m.provider || '')}${pful ? ` ${esc(UI.pf?.madeIn || '')}` : `${m.city ? ` ${esc(UI.in)} ${esc(m.city)}` : ''}${m.country ? `, ${esc(m.country)}` : ''}`}</p>`;
     preview();
   }
   function preview() {
@@ -226,8 +255,17 @@ async function configurator() {
     el.room.hidden = !wall;
     el.goods.hidden = wall;
     if (!wall) {
-      el.goods.innerHTML = goodsSvg(o.key, ART(work.id));
-      el.note.textContent = UI.previewGoods;
+      // The product itself with this work on it: Printful's layout template of the chosen variant; a Printify product is shown
+      // on the template of the same kind of Printful product (said so below it); the drawing only when neither exists.
+      const own = o.provider === 'printful' ? [o, v] : null;
+      const twin = own || similar(o);
+      if (twin) {
+        el.goods.innerHTML = mockup(twin[0], twin[1], ART(work.id), own ? v.color : null);
+        el.note.textContent = own ? UI.pf?.previewMock : UI.pf?.previewSimilar;
+      } else {
+        el.goods.innerHTML = goodsSvg(o.key, ART(work.id));
+        el.note.textContent = UI.previewGoods;
+      }
       return;
     }
     el.note.textContent = UI.previewNote;
@@ -251,6 +289,19 @@ async function configurator() {
     el.furn.style.height = `${furnH * k}px`;
     el.furn.style.bottom = `${floor}px`;
   }
+  $$('[data-printer]', el.printers || document.createElement('i')).forEach((b) => b.addEventListener('click', () => {
+    if (st.printer === b.dataset.printer) return;
+    st.printer = b.dataset.printer;
+    store.set('rubiy-printer', st.printer);
+    st.offer = null; st.v = null;
+    groups();
+  }));
+  // A Printify product of a kind Printful also makes: the Printful template of that kind, for a realistic preview.
+  function similar(o) {
+    if (!o.kind) return null;
+    const p = offers.find((x) => x.provider === 'printful' && x.kind === o.kind && x.variants?.length);
+    return p ? [p, p.variants[0]] : null;
+  }
   el.country.addEventListener('change', async () => { st.cc = el.country.value; store.set('rubiy-country', st.cc); st.table = await prices(st.cc); groups(); });
   el.variant.addEventListener('change', () => { st.v = st.offer.variants.find((v) => v.id === Number(el.variant.value)); show(); });
   el.qty.addEventListener('change', show);
@@ -260,6 +311,7 @@ async function configurator() {
   el.add.addEventListener('click', () => {
     const o = st.offer, v = st.v;
     if (!o || !v) return;
+    if (o.provider === 'printful' && !boot.printful) return; // ?printful=1 is a look only, until the shop sells Printful
     const items = cart();
     const qty = Number(el.qty.value) || 1;
     const same = items.find((i) => i.work === work.id && i.line === o.key && i.variant === v.id);
@@ -560,8 +612,18 @@ function chatUi() {
   }
 }
 
+// Home page: the print shop chosen there becomes the default on every work (it can be changed on each product).
+function homePrinters() {
+  const box = $('.printers.home');
+  if (!box) return;
+  const mark = () => { const cur = store.get('rubiy-printer', 'printify'); $$('[data-printer]', box).forEach((b) => { b.classList.toggle('on', b.dataset.printer === cur); b.setAttribute('aria-pressed', String(b.dataset.printer === cur)); }); };
+  $$('[data-printer]', box).forEach((b) => b.addEventListener('click', () => { store.set('rubiy-printer', b.dataset.printer); mark(); }));
+  mark();
+}
+
 intro();
 chrome();
+homePrinters();
 configurator();
 cartPage();
 forms();

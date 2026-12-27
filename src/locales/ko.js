@@ -118,7 +118,7 @@ export default {
     "withdrawLink": "계약 철회하기",
     "chatOpen": "고객 서비스 채팅 열기",
     "chatFab": "문의하기",
-    "ui": {
+    "ui": { "pf": {"title": "인쇄소 선택", "printifyLine": "유럽 전역의 제휴 인쇄소", "printfulLine": "EU에 있는 Printful 자체 생산", "note": "모든 가격에는 선택하신 인쇄소의 인쇄, 소재, 배송 비용이 포함되어 있습니다. 그 이상은 Rubiy 원작에 대한 존중입니다. 다른 어떤 사이트에서도 만날 수 없는 작품이니까요. 두 인쇄소는 소재와 비용이 달라 가격도 다릅니다.", "homeTitle": "두 인쇄소, 하나의 원작", "homeText": "작품을 만들어 줄 곳을 고르세요. 유럽 전역의 Printify 제휴 네트워크, 또는 EU의 Printful 자체 생산. 선택은 모든 작품에 적용되며 상품마다 바꿀 수 있습니다.", "chosen": "선택됨", "choose": "선택", "previewMock": "선택하신 상품에 이 작품을 담은 미리보기입니다. 화면 색상은 실제와 조금 다를 수 있습니다.", "previewSimilar": "비슷한 상품으로 보는 미리보기입니다. 이 인쇄소의 재단은 조금 다를 수 있습니다.", "byPrintful": "Printful 예상", "madeIn": "EU 내 자체 시설에서", "none": "이 인쇄소에는 아직 이 작품을 위한 상품이 없습니다."},
       "itemPrice": "작품 {p}",
       "shipTo": "{c}까지 배송비 {p}",
       "shipToShort": "{c}까지 배송비",

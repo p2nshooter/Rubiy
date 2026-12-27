@@ -113,6 +113,7 @@ jobs:
       - name: Sync Worker secrets (values never printed)
         env:
           PF: ${{ secrets.PRINTIFY_API_KEY }}
+          PFUL: ${{ secrets.PRINTFUL_API_KEY || secrets.PRINTFUL_TOKEN || secrets.PRINTFUL_ACCESS_TOKEN || secrets.PRINTFUL_API_TOKEN || secrets.PRINTFUL_KEY || secrets.PRINTFUL }}
           PP_ID: ${{ secrets.PAYPAL_LIVE_CLIENT_ID }}
           PP_SECRET: ${{ secrets.PAYPAL_LIVE_CLIENT_SECRET }}
           ADMIN_EMAIL: ${{ secrets.RUBIY_ADMIN_EMAIL }}
@@ -127,6 +128,7 @@ jobs:
           J='{}'
           add() { [ -n "$2" ] && J=$(echo "$J" | jq --arg k "$1" --arg v "$2" '. + {($k): $v}'); return 0; }
           add PRINTIFY_API_KEY "$(clean "$PF")"
+          add PRINTFUL_API_KEY "$(clean "$PFUL")"
           add PAYPAL_CLIENT_ID "$(clean "$PP_ID")"
           add PAYPAL_SECRET "$(clean "$PP_SECRET")"
           add ADMIN_EMAIL "$(clean "$ADMIN_EMAIL")"
