@@ -620,5 +620,6 @@ img[src*="cdn.rubiy.de/"] { -webkit-user-drag: none; -webkit-touch-callout: none
 .printers.home .printer-choice button b { font-size: 1.15rem; }
 .goods .mockup { position: relative; height: 92%; width: auto; max-width: 92%; overflow: hidden; border-radius: 6px; }
 .goods .mockup .mk-bg, .goods .mockup .mk-tpl { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
-.goods .mockup .mk-art { position: absolute; background-repeat: no-repeat; }
+.goods .mockup .mk-area { position: absolute; overflow: hidden; }
+.goods .mockup .mk-art { position: absolute; background-repeat: no-repeat; background-size: 100% 100%; }
 @media (max-width: 560px) { .printer-choice { grid-template-columns: 1fr; } }

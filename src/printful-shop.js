@@ -79,6 +79,9 @@ const turn = (size) => { const m = String(size || '').match(/^(\d+(?:\.\d+)?)(\s
 
 // Printful prices: the same quote as Printify (production cost × factor + VAT + currency buffer + PayPal fee; shipping at
 // Printful's rate), with the owner's Printful factor for every Printful product.
+// Shipping of one variant: to Germany the rate Printful quotes for that very size; to the other EU countries the rate
+// for the product's largest variant (asked per country), so a smaller piece is never charged less than Printful bills.
+const shipOf = (p, v, country) => (country === 'DE' && p.shipDE?.[v.size || '']?.rate >= 0 ? p.shipDE[v.size || ''].rate : p.ship?.[country]?.[0]);
 const pfSettings = (env, rates) => { const s = settings(env, rates?.pricing); return { ...s, mult: s.printful, groups: {} }; };
 
 const STRICT = ['canvas', 'framed-canvas', 'poster', 'framed-poster', 'acrylic', 'tapestry'];
@@ -134,7 +137,7 @@ export function pfOffers(env, catalog, rates, country, work, art, labelOf, lang)
     const variants = [];
     for (const v of variantsOf(p, l, work, art, labelOf, lang)) {
       const pv = p.variants.find((x) => x.id === v.id);
-      const q = quote({ cost: pv.price, ship: ship[0], country, origin: ORIGIN, wall: l.wall, group: l.group }, rates, s);
+      const q = quote({ cost: pv.price, ship: shipOf(p, pv, country), country, origin: ORIGIN, wall: l.wall, group: l.group }, rates, s);
       if (q) variants.push({ ...v, price: q.total, item: q.item, ship: q.shipping });
     }
     if (!variants.length) continue;
@@ -160,7 +163,7 @@ export function pfPriceRows(env, catalog, rates, country, split) {
     if (!l || !ship) continue;
     const row = {};
     for (const v of p.variants) {
-      const q = quote({ cost: v.price, ship: ship[0], country, origin: ORIGIN, wall: l.wall, group: l.group }, rates, s);
+      const q = quote({ cost: v.price, ship: shipOf(p, v, country), country, origin: ORIGIN, wall: l.wall, group: l.group }, rates, s);
       if (q) row[v.id] = split ? [q.item, q.shipping] : q.total;
     }
     if (Object.keys(row).length) out[`${l.key}:${p.id}`] = row;
