@@ -173,6 +173,7 @@ async function routeApi(request, env, url, path) {
       if (path === '/api/checkout/capture') return await O.captureRoute(request, env);
       if (path === '/api/paypal/webhook') return await O.paypalWebhook(request, env);
       if (path === '/api/printify/webhook') return await O.printifyWebhook(request, env);
+      if (path === '/api/printful/webhook') return await O.printfulWebhook(request, env);
       if (path === '/api/bestellung/suche') return await O.lookup(request, env);
       if (path === '/api/widerruf') return await O.withdraw(request, env, await C.loadImpressum(env));
       if (path === '/api/track') return await O.track(request, env);

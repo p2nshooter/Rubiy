@@ -7,6 +7,8 @@
 import { line, GROUPS, suits } from './lines.js';
 import { quote, settings } from './pricing.js';
 import { KINDS, printfulReady } from './printful.js';
+import { hmac, same } from './util.js';
+import { putJSON } from './store.js';
 
 export { printfulReady };
 
@@ -213,3 +215,16 @@ export const cancelPfOrder = (env, id, fetcher) => pfApi(env, `/orders/@${encode
 // Printful order status → Rubiy order status.
 export const PFUL_STATUS = { draft: 'submitted', pending: 'in_production', failed: 'submitted', inprocess: 'in_production', onhold: 'in_production', partial: 'shipped', fulfilled: 'shipped', canceled: 'cancelled', archived: null };
 export const pfShipments = (o) => (o?.shipments || []).map((s) => ({ carrier: s.carrier || s.service || '', number: s.tracking_number || '', url: s.tracking_url || '', at: s.ship_date || s.shipped_at || null }));
+
+// ---------- Printful webhooks: order status and parcels (package_shipped …) ----------
+// Printful's v1 webhooks are not signed, so the URL carries a key derived from SIGNING_KEY; an event only tells the Worker
+// which order to look at, the facts are always read back from Printful's API.
+export const PF_TYPES = ['package_shipped', 'package_returned', 'order_failed', 'order_canceled', 'order_put_hold', 'order_remove_hold'];
+export const pfHookKey = (env) => hmac(env.SIGNING_KEY, 'printful-webhook-v1').then((h) => h.slice(0, 40));
+export const pfHookOk = async (env, k) => Boolean(k) && same(String(k), await pfHookKey(env));
+export async function ensurePfWebhook(env, url, fetcher) {
+  const full = `${url}?k=${await pfHookKey(env)}`;
+  const r = await pfApi(env, '/webhooks', { method: 'POST', body: { url: full, types: PF_TYPES }, fetcher });
+  await putJSON(env.DATA, 'config/printful-webhook.json', { ok: true, types: r?.types || PF_TYPES, at: new Date().toISOString() });
+  return r;
+}

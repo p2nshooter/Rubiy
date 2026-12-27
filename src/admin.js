@@ -8,7 +8,7 @@ import { esc, json, html, sign, verify, b64url, same, log } from './util.js';
 import { loadIndex, loadCatalog, loadRates } from './catalog.js';
 import { status as nftStatus, nftState, chainOf, estimate, planStep, deployState } from './nft.js';
 import { CHAINS, isAddress, checksum } from './eth.js';
-import { sync } from './orders.js';
+import { sync, fulfil, fulfilMode, awaiting, MODE_KEY } from './orders.js';
 import { refreshRates } from './rates.js';
 import { ensureWebhooks, printifyReady, shopId } from './printify.js';
 import { ensureWebhook, paypalReady } from './paypal.js';
@@ -24,7 +24,8 @@ import { trackLink } from './nft-pages.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { workTitle } from './worktext.js';
 import { quote, settings, multOf, MULT_MIN, MULT_MAX } from './pricing.js';
-import { loadPrintful, productsPage } from './printful.js';
+import { loadPrintful, productsPage, printfulReady } from './printful.js';
+import { ensurePfWebhook } from './printful-shop.js';
 
 const KEY_FILE = 'private/admin-key.txt';
 const COOKIE = 'rb_admin';
@@ -223,6 +224,7 @@ async function dashboard(env, lang, msg = '', warn = false) {
   const t = textOf(lang);
   const ST = statusOf(lang);
   const eur = eurOf(lang);
+  const mode = await fulfilMode(env);
   const [index, catalog, rates, nft, usage, orders, imp, ownerCfg, est, sold] = await Promise.all([
     loadIndex(env), loadCatalog(env), loadRates(env), nftStatus(env), getJSON(env.DATA, 'stats/usage.json'), recentOrders(env),
     getJSON(env.DATA, 'config/impressum.json'), getJSON(env.DATA, 'config/nft-owner.json'), estimate(env).catch(() => null),
@@ -306,7 +308,11 @@ ${sec('pembayaran', t.payments, `<div class="admin-card"><h2>${esc(t.payments)}<
 <dt>${esc(t.paypal)} · ${esc(t.webhook)}</dt><dd>${ppState}</dd>
 <dt>${esc(t.printify)}</dt><dd>${printifyReady(env) ? okS(t.connected) : warnS(t.noKey)}</dd>
 <dt>${esc(t.printify)} · ${esc(t.webhooks)}</dt><dd>${pfState}</dd></dl>
-<p class="small muted">${esc(t.autoReg)}${tryErr && !(ppHook?.id && pfCount) ? `<br>${esc(fill(t.lastTry, { at: stamp(hookTry.at, lang), err: tryErr }))}` : ''}</p></div>`)}
+<p class="small muted">${esc(t.autoReg)}${tryErr && !(ppHook?.id && pfCount) ? `<br>${esc(fill(t.lastTry, { at: stamp(hookTry.at, lang), err: tryErr }))}` : ''}</p></div>
+<form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="fulfil"><h2>${esc(t.fMode)}</h2>
+<label class="check"><input type="radio" name="mode" value="manual" ${mode === 'manual' ? 'checked' : ''}> ${esc(t.fManual)}</label>
+<label class="check"><input type="radio" name="mode" value="auto" ${mode === 'auto' ? 'checked' : ''}> ${esc(t.fAuto)}</label>
+<p class="note">${esc(t.fModeNote)}</p><dl class="kv"><dt>${esc(t.printful)}</dt><dd>${printfulReady(env) ? okS(t.connected) : warnS(t.noKey)}</dd></dl><button class="btn gold">${esc(t.save)}</button></form>`)}
 ${sec('nft', 'NFT', `<div class="admin-grid"><div class="admin-card"><h2>NFT · ${esc(chain.name)}</h2>
 <dl class="kv"><dt>${esc(t.contracts)}</dt><dd><b>${deployed}/10</b>${nft.pending.length ? ` · ${esc(fill(t.underway, { n: nft.pending.length }))}` : ''}</dd>
 <dt>${esc(t.ownerWallet)}</dt><dd>${nft.owner ? `<code>${esc(nft.owner)}</code>` : warnS(t.enterBelow)}</dd>
@@ -405,6 +411,22 @@ export async function admin(request, env, path) {
     return html(loginPage(env, lang), 200, H);
   }
   if (path === '/admin/logout') return new Response(null, { status: 303, headers: { ...H, location: '/admin', 'set-cookie': `${COOKIE}=; Path=/admin; Max-Age=0; HttpOnly; Secure; SameSite=Strict` } });
+  const res = await signedIn(request, env, path, method, url, lang, t);
+  // New paid orders waiting for the owner (manual path): a notice on every admin page, not only under Orders.
+  if (res.headers.get('content-type')?.includes('text/html')) {
+    const ids = await awaiting(env).catch(() => []);
+    if (ids.length) {
+      const page = await res.text();
+      const note = `<div class="admin-notice" role="status"><b>${esc(fill(t.fAwait, { n: ids.length }))}</b> ${ids.slice(0, 5).map((id) => `<a href="/admin/bestellung/${esc(id)}">${esc(id)}</a>`).join(' · ')}${ids.length > 5 ? ` · <a href="/admin/verkaeufe">${esc(t.fAwaitLink)}</a>` : ''}</div>`;
+      const at = page.search(/<main[^>]*>/);
+      const out = at >= 0 ? page.replace(/<main[^>]*>/, (x) => x + note) : page.replace(/<body[^>]*>/, (x) => x + note);
+      return new Response(out, { status: res.status, headers: res.headers });
+    }
+  }
+  return res;
+}
+
+async function signedIn(request, env, path, method, url, lang, t) {
   if (method === 'POST' && !sameOrigin(request)) return html(shell(lang, t.error, `<p class="warn">${esc(t.badRequest)}</p>`), 403, H);
   if (path === '/admin/save' && method === 'POST') {
     const form = await request.formData();
@@ -428,6 +450,11 @@ export async function admin(request, env, path) {
       if (!isAddress(a)) return html(await dashboard(env, lang, t.badAddr, true), 400, H);
       await putJSON(env.DATA, 'config/nft-owner.json', { address: checksum(a), updated: new Date().toISOString() });
       return back('ownerSaved', 'nft');
+    }
+    if (type === 'fulfil') {
+      const mode = form.get('mode') === 'auto' ? 'auto' : 'manual';
+      await putJSON(env.DATA, MODE_KEY, { mode, updated: new Date().toISOString() });
+      return back('fSaved', 'pembayaran');
     }
     if (type === 'pricing') {
       const num = (k) => { const r = String(form.get(k) || '').trim().replace(',', '.'); return r === '' ? null : Number(r); };
@@ -468,6 +495,15 @@ export async function admin(request, env, path) {
   if (m) {
     if (method === 'POST') {
       const form = await request.formData();
+      if (form.get('action') === 'fulfil') {
+        let msg = t.fSent, bad = false;
+        try {
+          const d = await fulfil(env, m[1]);
+          if (!d || ['paid', 'submitting'].includes(d.status)) { bad = true; msg = fill(t.fSendFail, { err: (d?.history || []).at(-1)?.note || d?.status || '?' }); }
+        } catch (e) { bad = true; msg = fill(t.fSendFail, { err: e.message.slice(0, 200) }); }
+        const body = await orderDetail(env, m[1], lang);
+        return html(shell(lang, m[1], `<p class="${bad ? 'warn' : 'ok'}">${esc(msg)}</p>${body || ''}`, path), bad ? 502 : 200, H);
+      }
       const note = String(form.get('note') || '').trim().slice(0, 2000);
       const doc = await getJSON(env.DATA, `orders/${m[1]}.json`);
       if (doc && note) { doc.notes = [...(doc.notes || []), { at: new Date().toISOString(), text: note }]; await putJSON(env.DATA, `orders/${m[1]}.json`, doc); }
@@ -507,12 +543,17 @@ export async function webhooks(env, force = false) {
     st.printify = r.topics ? { ok: true, n: Object.keys(r.topics).length } : { error: String(r.error).slice(0, 200) };
     parts.push((x) => `Printify: ${r.topics ? fill(x.nRegistered, { n: Object.keys(r.topics).length }) : `${x.error} (${r.error})`}`);
   }
+  if (printfulReady(env)) {
+    const r = await ensurePfWebhook(env, `${site}/api/printful/webhook`).then(() => ({ ok: true })).catch((e) => ({ error: e.message }));
+    st.printful = r.ok ? { ok: true } : { error: String(r.error).slice(0, 200) };
+    parts.push((x) => `Printful: ${r.ok ? x.registered : `${x.error} (${r.error})`}`);
+  }
   await putJSON(env.DATA, 'config/webhook-status.json', st);
   return say((x) => parts.map((p) => p(x)).join(' · ') || x.noCredsAll);
 }
 
 // Cron helper: are both webhooks registered?
 export async function webhooksMissing(env) {
-  const [pp, pf] = await Promise.all([getJSON(env.DATA, `config/paypal-webhook-${env.PAYPAL_MODE === 'sandbox' ? 'sandbox' : 'live'}.json`), getJSON(env.DATA, 'config/printify-webhooks.json')]);
-  return (paypalReady(env) && !pp?.id) || (printifyReady(env) && !Object.keys(pf?.topics || {}).length);
+  const [pp, pf, pful] = await Promise.all([getJSON(env.DATA, `config/paypal-webhook-${env.PAYPAL_MODE === 'sandbox' ? 'sandbox' : 'live'}.json`), getJSON(env.DATA, 'config/printify-webhooks.json'), getJSON(env.DATA, 'config/printful-webhook.json')]);
+  return (paypalReady(env) && !pp?.id) || (printifyReady(env) && !Object.keys(pf?.topics || {}).length) || (printfulReady(env) && !pful?.ok);
 }

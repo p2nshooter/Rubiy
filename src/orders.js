@@ -16,6 +16,23 @@ import { printFile } from './print.js';
 import * as PF from './printful-shop.js';
 
 const MAX_ITEMS = 10, MAX_QTY = 5;
+// Two paths for placing a paid order at the print shops (owner, 26 Dec 2026): 'manual' (default — the owner first tops up
+// her Printify/Printful balance, then presses "send to the print shop" in /admin) or 'auto' (sent as soon as PayPal has
+// captured the payment). Either way the buyer's payment is captured at once; nothing is charged at a print shop before
+// the order is sent there. A paid order waiting for the owner keeps a marker await/<id> (the admin notification).
+export const MODE_KEY = 'config/fulfil.json';
+export const fulfilMode = async (env) => ((await getJSON(env.DATA, MODE_KEY).catch(() => null))?.mode === 'auto' ? 'auto' : 'manual');
+const AWAIT = (id) => `await/${id}`;
+async function paidNext(env, id) {
+  if ((await fulfilMode(env)) === 'auto') return fulfil(env, id);
+  await createJSON(env.DATA, AWAIT(id), { at: new Date().toISOString() });
+  await log(env, 'awaiting-owner', { id });
+  return null;
+}
+export async function awaiting(env) {
+  const l = await env.DATA.list({ prefix: 'await/', limit: 200 });
+  return l.objects.map((o) => o.key.slice(6));
+}
 const OPEN = (id) => `open/${id}`;
 const site = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 const cdn = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
@@ -131,7 +148,7 @@ async function captureOrder(env, ppId) {
   }, c.status === 'PENDING' ? 'payment_pending' : 'paid') : null));
   await log(env, 'paid', { id: o.id, total: o.doc.total, capture: c.id, status: c.status });
   await rememberCustomer(env, o.id).catch(() => null);
-  if (c.status === 'COMPLETED') await fulfil(env, o.id).catch((e) => log(env, 'fulfil-error', { id: o.id, error: e.message }));
+  if (c.status === 'COMPLETED') await paidNext(env, o.id).catch((e) => log(env, 'fulfil-error', { id: o.id, error: e.message }));
   return { ok: true, id: o.id };
 }
 
@@ -169,6 +186,11 @@ export async function master(env, name, url) {
 // Paid → the order at each print shop the buyer chose: Printful items as one Printful order (sent to production at once),
 // Printify items as one Printify order (inline print files with exact placement, then sent to production).
 export async function fulfil(env, id, fetcher) {
+  const out = await place(env, id, fetcher);
+  if (out && !['paid', 'submitting'].includes(out.status)) await env.DATA.delete(AWAIT(id));
+  return out;
+}
+async function place(env, id, fetcher) {
   const key = `orders/${id}.json`;
   const claimed = await update(env.DATA, key, (d) => {
     if (d.status === 'paid' || (d.status === 'submitting' && Date.now() - Date.parse(d.updated || 0) > 10 * 60_000)) return push(d, 'submitting');
@@ -275,13 +297,14 @@ export async function paypalWebhook(request, env) {
       const id = r.custom_id || r.invoice_id;
       if (id) {
         const d = await update(env.DATA, `orders/${id}.json`, (x) => (x.status === 'payment_pending' ? push(x, 'paid') : null));
-        if (d?.status === 'paid') await fulfil(env, id);
+        if (d?.status === 'paid') await paidNext(env, id);
       }
     }
     if (['PAYMENT.CAPTURE.REFUNDED', 'PAYMENT.CAPTURE.REVERSED', 'PAYMENT.CAPTURE.DENIED'].includes(ev.event_type)) {
       const id = r.custom_id || r.invoice_id;
       if (id) {
         const d = await update(env.DATA, `orders/${id}.json`, (x) => push(x, ev.event_type === 'PAYMENT.CAPTURE.DENIED' ? 'payment_failed' : 'refunded', ev.event_type));
+        await env.DATA.delete(AWAIT(id));
         if (d?.printify?.id && d.status === 'refunded') await printify.cancelOrder(env, d.printify.shop, d.printify.id).catch((e) => log(env, 'printify-cancel-failed', { id, error: e.message }));
         if (d?.printful?.id && d.status === 'refunded') await PF.cancelPfOrder(env, id).catch((e) => log(env, 'printful-cancel-failed', { id, error: e.message }));
       }
@@ -291,6 +314,21 @@ export async function paypalWebhook(request, env) {
     await log(env, 'paypal-webhook-error', { type: ev.event_type, error: e.message });
     return new Response('retry', { status: 500 });
   }
+  return new Response('ok');
+}
+
+// POST /api/printful/webhook?k=… — Printful says something changed on an order; the Worker reads the order back.
+export async function printfulWebhook(request, env) {
+  const url = new URL(request.url);
+  if (!(await PF.pfHookOk(env, url.searchParams.get('k')))) return new Response('invalid', { status: 400 });
+  let ev = {};
+  try { ev = JSON.parse(await request.text()); } catch { return new Response('invalid', { status: 400 }); }
+  const id = String(ev.data?.order?.external_id || '');
+  await log(env, 'printful-webhook', { type: ev.type, order: id });
+  if (!/^RB-\d{6}-[A-Z0-9]{6}$/.test(id)) return new Response('ok');
+  const d = await getJSON(env.DATA, `orders/${id}.json`);
+  if (!d?.printful?.id) return new Response('ok');
+  try { await syncPrintful(env, id, !d.printify?.id); } catch (e) { await log(env, 'printful-webhook-error', { id, error: e.message }); return new Response('retry', { status: 500 }); }
   return new Response('ok');
 }
 
@@ -359,7 +397,9 @@ export async function sync(env) {
           if (['APPROVED', 'COMPLETED'].includes(ppo?.status)) await captureOrder(env, d.paypal.id);
         }
       } else if (d.status === 'paid' || d.status === 'submitting') {
-        if (age > 2 * 60_000) await fulfil(env, id);
+        // a send the owner (or the automatic path) started is finished; a paid order waits for the owner in manual mode
+        if (age > 2 * 60_000 && (d.status === 'submitting' || (await fulfilMode(env)) === 'auto')) await fulfil(env, id);
+        else if (d.status === 'paid') await createJSON(env.DATA, AWAIT(id), { at: d.updated || new Date().toISOString() });
       } else if (d.status === 'submitted') {
         await sendOff(env, d);
       } else if (['in_production', 'shipped'].includes(d.status) && age > 6 * 3600_000 && d.printful?.id && !d.printify?.id) {

@@ -142,6 +142,8 @@ await env.DATA.put('master/moderne-90.jpg', new TextEncoder().encode('PRINT-MAST
 await env.DATA.put('nft/moderne-90.webp', new TextEncoder().encode('CLEAN-NFT-PICTURE'));
 await env.DATA.put('config/nft-8453.json', JSON.stringify({ contracts: { moderne: { address: CONTRACT, code: CODE } } }));
 
+// the automatic path (the owner switches it on in /admin; the default is manual, tested below)
+await env.DATA.put('config/fulfil.json', JSON.stringify({ mode: 'auto' }));
 const cart = [{ work: 'moderne-90', line: 'tasse', variant: 62327, qty: 2 }];
 
 test('PayPal: product price and shipping go to PayPal as separate lines that add up to the cent', async () => {
@@ -420,4 +422,45 @@ test('Printful: the cron reads the Printful order status and its parcels', async
   assert.equal(k.shipments[0].number, 'JD0001');
   assert.equal(k.shipments[0].url, 'https://dhl.de/t/JD0001');
   pful.status = 'pending';
+});
+
+test('manual path (default): the payment is captured, nothing is ordered until the owner sends it', async () => {
+  await env.DATA.delete('config/fulfil.json');
+  const { id, paypal } = await (await post('/api/checkout', { cart: [...cart, ...pfCart], country: 'DE', lang: 'de' })).json();
+  pp.orders.get(paypal).status = 'APPROVED';
+  const [py, pfl] = [pf.orders.length, pful.orders.length];
+  assert.equal((await post('/api/checkout/capture', { paypal })).status, 200);
+  let order = JSON.parse(env.DATA.m.get(`orders/${id}.json`).body);
+  assert.equal(order.status, 'paid', 'captured at PayPal, not held');
+  assert.equal(order.paypal.captureStatus, 'COMPLETED');
+  assert.deepEqual([pf.orders.length, pful.orders.length], [py, pfl], 'nothing ordered or charged at a print shop');
+  assert.ok(env.DATA.m.has(`await/${id}`), 'the owner is notified');
+  // the cron leaves it waiting
+  const { sync, fulfil, awaiting } = await import('../src/orders.js');
+  const d = JSON.parse(env.DATA.m.get(`orders/${id}.json`).body);
+  d.updated = new Date(Date.now() - 3600_000).toISOString();
+  await env.DATA.put(`orders/${id}.json`, JSON.stringify(d));
+  await sync(env);
+  assert.equal(JSON.parse(env.DATA.m.get(`orders/${id}.json`).body).status, 'paid');
+  assert.ok((await awaiting(env)).includes(id));
+  // the owner presses "send to the print shop"
+  await fulfil(env, id);
+  order = JSON.parse(env.DATA.m.get(`orders/${id}.json`).body);
+  assert.equal(order.status, 'in_production');
+  assert.deepEqual([pf.orders.length, pful.orders.length], [py + 1, pfl + 1]);
+  assert.ok(!env.DATA.m.has(`await/${id}`), 'notice cleared');
+  await env.DATA.put('config/fulfil.json', JSON.stringify({ mode: 'auto' }));
+});
+
+test('Printful webhook: only with the right key; it makes the Worker read the order back', async () => {
+  assert.equal((await req('/api/printful/webhook?k=wrong', { method: 'POST', body: '{}' })).status, 400);
+  const { pfHookKey } = await import('../src/printful-shop.js');
+  const k = await pfHookKey(env);
+  const id = pful.orders.at(-1).external_id;
+  pful.status = 'fulfilled';
+  const r = await req(`/api/printful/webhook?k=${k}`, { method: 'POST', body: JSON.stringify({ type: 'package_shipped', data: { order: { external_id: id } } }) });
+  pful.status = 'pending';
+  assert.equal(r.status, 200);
+  const o = JSON.parse(env.DATA.m.get(`orders/${id}.json`).body);
+  assert.equal(o.printful.shipments[0].number, 'JD0001');
 });
