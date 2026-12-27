@@ -21,7 +21,7 @@ const TX = {
     priceNote: 'Harga dasar dan ongkir di bawah persis dari API, dalam euro, sebelum PPN. Harga jual = yang dibayar pembeli di negara itu (termasuk PPN, pengali Anda, dan biaya PayPal).',
     maker: 'Mitra cetak', made: 'Dibuat di', material: 'Bahan', handling: 'Waktu produksi', delivery: 'Lama kirim', days: 'hari kerja',
     size: 'Ukuran / varian', base: 'Harga dasar', ship: 'Ongkir', sale: 'Harga jual', margin: 'Laba bersih', notShipped: 'tidak dikirim ke negara ini',
-    inShop: 'dijual di toko', notInShop: 'tidak dijual (data saja)', compare: 'Bandingkan dengan pencetak lain →', shopOnly: 'Hanya produk yang dijual di toko', all: 'Semua produk',
+    shipDE: 'Ongkir ke Jerman: tarif Printful per ukuran.', shipBig: 'Ongkir ke {land}: tarif Printful untuk ukuran terbesar produk ini, dipakai untuk semua ukuran supaya harga tidak pernah di bawah tagihan Printful. Tarif per ukuran saat ini hanya tersedia untuk Jerman.', inShop: 'dijual di toko', notInShop: 'tidak dijual (data saja)', compare: 'Bandingkan dengan pencetak lain →', shopOnly: 'Hanya produk yang dijual di toko', all: 'Semua produk',
   },
   en: {
     status: 'Status', connected: 'connected', noKey: 'no API key yet', webhook: 'Webhook', registered: 'registered', notRegistered: 'not registered',
@@ -33,7 +33,7 @@ const TX = {
     priceNote: 'Base price and shipping below exactly as the API gives them, in euros, before VAT. Sale price = what the buyer pays in that country (VAT, your factor and the PayPal fee included).',
     maker: 'Print partner', made: 'Made in', material: 'Material', handling: 'Production time', delivery: 'Delivery time', days: 'working days',
     size: 'Size / variant', base: 'Base price', ship: 'Shipping', sale: 'Sale price', margin: 'Net profit', notShipped: 'not shipped to this country',
-    inShop: 'sold in the shop', notInShop: 'not sold (data only)', compare: 'Compare with the other print shop →', shopOnly: 'Only products sold in the shop', all: 'All products',
+    shipDE: 'Shipping to Germany: Printful’s rate per size.', shipBig: 'Shipping to {land}: Printful’s rate for this product’s largest size, used for every size so a price is never below what Printful bills. Per-size rates are only available for Germany for now.', inShop: 'sold in the shop', notInShop: 'not sold (data only)', compare: 'Compare with the other print shop →', shopOnly: 'Only products sold in the shop', all: 'All products',
   },
   de: {
     status: 'Status', connected: 'verbunden', noKey: 'noch kein API-Schlüssel', webhook: 'Webhook', registered: 'registriert', notRegistered: 'nicht registriert',
@@ -45,7 +45,7 @@ const TX = {
     priceNote: 'Grundpreis und Versand unten genau wie von der API, in Euro, ohne MwSt. Verkaufspreis = was der Käufer in diesem Land zahlt (MwSt., Ihr Faktor und PayPal-Gebühr enthalten).',
     maker: 'Druckpartner', made: 'Hergestellt in', material: 'Material', handling: 'Produktionszeit', delivery: 'Lieferzeit', days: 'Werktage',
     size: 'Größe / Variante', base: 'Grundpreis', ship: 'Versand', sale: 'Verkaufspreis', margin: 'Reingewinn', notShipped: 'kein Versand in dieses Land',
-    inShop: 'im Shop', notInShop: 'nicht im Shop (nur Daten)', compare: 'Mit der anderen Druckerei vergleichen →', shopOnly: 'Nur Produkte im Shop', all: 'Alle Produkte',
+    shipDE: 'Versand nach Deutschland: Printful-Tarif je Größe.', shipBig: 'Versand nach {land}: Printful-Tarif der größten Größe dieses Produkts, für alle Größen verwendet, damit ein Preis nie unter der Printful-Rechnung liegt. Tarife je Größe gibt es bisher nur für Deutschland.', inShop: 'im Shop', notInShop: 'nicht im Shop (nur Daten)', compare: 'Mit der anderen Druckerei vergleichen →', shopOnly: 'Nur Produkte im Shop', all: 'Alle Produkte',
   },
 };
 const tx = (lang) => TX[lang] || TX.en;
@@ -136,7 +136,8 @@ ${row(t.catalog, pf ? `${pf.products?.length || 0} ${esc(t.products)} · ${varia
       return cells(t, [v.size, v.color].filter(Boolean).join(' / ') || v.name, money, eur, v.price, ship ?? -1, q);
     }).join('');
     return `<details class="admin-card"><summary><b>${esc(inShop ? pfName(p, lang) : p.title)}</b> <small class="muted">${esc([p.brand, p.model].filter(Boolean).join(' ') || p.title)} · ${esc(kn)} · ${p.variants.length} ${esc(t.variants)} · ${esc(inShop ? t.inShop : t.notInShop)}</small></summary>
-<dl class="kv">${row(t.maker, 'Printful')}${row(t.made, esc(t.pfService.match(/\(([^)]+)\)/)?.[1] || 'EU'))}${days ? row(`${t.delivery} ${land}`, esc(String(days))) : ''}</dl>
+<dl class="kv">${row(t.maker, 'Printful')}${row(t.made, esc(t.pfService.match(/\(([^)]+)\)/)?.[1] || 'EU'))}${days ? row(`${t.delivery} ${land}`, esc(Array.isArray(days) ? `${days[0]}–${days[1]} ${t.days}` : String(days))) : ''}</dl>
+<p class="small muted">${esc(land === 'DE' ? t.shipDE : fill(t.shipBig, { land }))}</p>
 ${p.text?.length ? `<p class="small"><b>${esc(t.material)}:</b> ${p.text.slice(0, 6).map(esc).join(' · ')}</p>` : ''}
 <div class="table-wrap"><table class="admin-table stack">${tableHead(t, land)}<tbody>${rows}</tbody></table></div></details>`;
   }).join('');

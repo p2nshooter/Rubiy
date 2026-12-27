@@ -250,3 +250,5 @@ form.inline { display: inline; }
 .provider-card .big { font-size: 1.8rem; font-weight: 700; margin: 0 0 6px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 .admin-card > summary { cursor: pointer; list-style: none; } .admin-card > summary::-webkit-details-marker { display: none; } .admin-card > summary::before { content: '▸ '; color: var(--muted); } .admin-card[open] > summary::before { content: '▾ '; } .admin-card[open] > summary { margin-bottom: 12px; }
+.kpis > a { color: var(--text); } .kpis > a b { color: var(--text); }
+.admin-table.stack td .pill { justify-self: start; }
