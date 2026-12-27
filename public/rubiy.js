@@ -216,10 +216,10 @@ async function configurator() {
       el.printers.hidden = !both;
       $$('[data-printer]', el.printers).forEach((b) => { const on = b.dataset.printer === st.printer; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     }
-    const live = all.filter((o) => (o.provider || 'printify') === st.printer);
+    const ORDER = ['wall', 'home', 'fashion', 'goods'];
+    const live = all.filter((o) => (o.provider || 'printify') === st.printer).sort((a, b) => ORDER.indexOf(a.group) - ORDER.indexOf(b.group));
     el.empty.hidden = live.length > 0;
     el.add.disabled = !live.length;
-    const ORDER = ['wall', 'home', 'fashion', 'goods'];
     const gs = [...new Map(live.map((o) => [o.group, o.groupName])).entries()].sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0]));
     if (!st.offer || !live.includes(st.offer)) st.offer = live.find((o) => o.key === want) || live[0] || null;
     el.groups.innerHTML = gs.map(([g, n]) => `<button type="button" data-g="${g}" class="${st.offer?.group === g ? 'on' : ''}">${esc(n)}</button>`).join('');
@@ -260,6 +260,8 @@ async function configurator() {
     const wall = o.wall && v.size;
     el.room.hidden = !wall;
     el.goods.hidden = wall;
+    const ctl = $('.room-controls');
+    if (ctl) ctl.hidden = !wall; // wall colour and furniture only mean something on the wall
     if (!wall) {
       // The product itself with this work on it: Printful's layout template of the chosen variant; a Printify product is shown
       // on the template of the same kind of Printful product (said so below it); the drawing only when neither exists.

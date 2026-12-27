@@ -16,7 +16,7 @@ export { printfulReady };
 
 // The shop shows Printful products once this is on (and the Worker has the Printful key to place the order). Until then
 // the product page shows them only with ?printful=1 (for checking), and checkout refuses them.
-export const PRINTFUL_SHOP = false;
+export const PRINTFUL_SHOP = true;
 export const PF_PREFIX = 'pf';
 export const isPf = (key) => typeof key === 'string' && /^pf\d+$/.test(key);
 export const pfId = (key) => Number(String(key).slice(PF_PREFIX.length));
@@ -122,7 +122,8 @@ export function pfStaticOffers(catalog, work, art, labelOf, lang) {
       templates, variants,
     });
   }
-  return out;
+  const rank = (o) => KINDS.findIndex((k) => k.key === o.kind);
+  return out.sort((a, b) => rank(a) - rank(b));
 }
 
 // Priced offers for one country (display + checkout use this same function).

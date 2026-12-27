@@ -623,3 +623,4 @@ img[src*="cdn.rubiy.de/"] { -webkit-user-drag: none; -webkit-touch-callout: none
 .goods .mockup .mk-area { position: absolute; overflow: hidden; }
 .goods .mockup .mk-art { position: absolute; background-repeat: no-repeat; background-size: 100% 100%; }
 @media (max-width: 560px) { .printer-choice { grid-template-columns: 1fr; } }
+.room-controls[hidden] { display: none; }
