@@ -14,8 +14,9 @@ export const printfulReady = (env) => Boolean(String(env.PRINTFUL_API_KEY || '')
 const said = (p) => `${p.typeName || ''} ${p.title || ''}`;
 const has = (p, re) => re.test(said(p));
 export const KINDS = [
-  { key: 'canvas', lines: ['leinwand-baumwolle', 'leinwand-galerie', 'leinwand-klassik'], pf: (p) => (/CANVAS/.test(p.type) || has(p, /canvas/i)) && !has(p, /frame|tote|bag|shoe|sneaker/i), size: 'wall' },
-  { key: 'framed-canvas', lines: ['leinwand-rahmen'], pf: (p) => has(p, /canvas/i) && has(p, /framed/i), size: 'wall' },
+  // 'Canvas' is also a garment brand (Bella + Canvas) and a fabric: only Printful's CANVAS type is a canvas print
+  { key: 'canvas', lines: ['leinwand-baumwolle', 'leinwand-galerie', 'leinwand-klassik'], pf: (p) => /^CANVAS$/.test(p.type) && !has(p, /frame/i), size: 'wall' },
+  { key: 'framed-canvas', lines: ['leinwand-rahmen'], pf: (p) => has(p, /framed canvas|canvas[^|]*framed/i) && !has(p, /bella|shirt|tee\b|hoodie|bag/i), size: 'wall' },
   { key: 'poster', lines: ['poster'], pf: (p) => (/^POSTER$/.test(p.type) || has(p, /poster/i)) && !has(p, /frame|hanger/i), size: 'wall' },
   { key: 'framed-poster', lines: ['poster-rahmen'], pf: (p) => /FRAMED-POSTER/.test(p.type) || (has(p, /poster/i) && has(p, /framed/i)), size: 'wall' },
   { key: 'acrylic', lines: ['acryl'], pf: (p) => has(p, /acrylic/i) && !has(p, /keychain|magnet|ornament/i), size: 'wall' },
@@ -27,7 +28,7 @@ export const KINDS = [
   { key: 'hoodie', lines: ['hoodie'], pf: (p) => has(p, /hoodie/i) && !has(p, /kids|youth|baby|toddler|all-over|zip/i), size: 'apparel' },
   { key: 'sweatshirt', lines: ['sweatshirt'], pf: (p) => has(p, /sweatshirt|crewneck/i) && !has(p, /hoodie|kids|youth|baby|toddler|all-over/i), size: 'apparel' },
   { key: 'tote', lines: ['tasche'], pf: (p) => has(p, /tote/i), size: 'any' },
-  { key: 'phone-case', lines: ['huelle'], pf: (p) => /PHONE-CASE/.test(p.type) || has(p, /(iphone|samsung|phone) case/i), size: 'phone' },
+  { key: 'phone-case', lines: ['huelle'], pf: (p) => (/PHONE-CASE/.test(p.type) || has(p, /(iphone|samsung|phone) case/i)) && !has(p, /airpods|wallet|watch|tablet|ipad/i), size: 'phone' },
   { key: 'mug', lines: ['tasse'], pf: (p) => /^MUG$/.test(p.type) || has(p, /\bmug\b/i), size: 'mug' },
   { key: 'bottle', lines: ['flasche'], pf: (p) => has(p, /bottle|tumbler/i), size: 'mug' },
 ];
@@ -42,6 +43,16 @@ export const KIND_NAMES = {
   bottle: { id: 'Botol', en: 'Bottle', de: 'Flasche' },
 };
 
+// Printful writes metric paper sizes as "21×30 cm" or "A1 (59.4×84.1 cm)": the same sides in inches, so the size checks
+// (format of the work, 100 dpi) and the label read them like every other size.
+export function pfSize(size) {
+  const t = String(size || '');
+  const inch = t.match(/(\d+(?:\.\d+)?)\s*[″"”]\s*[x×]\s*(\d+(?:\.\d+)?)\s*[″"”]/);
+  if (inch) return `${inch[1]}″×${inch[2]}″`;
+  const cm = t.match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)\s*cm/i);
+  if (cm) return `${+(cm[1] / 2.54).toFixed(2)}″×${+(cm[2] / 2.54).toFixed(2)}″`;
+  return t;
+}
 const APPAREL = /\b(XS|S|M|L|XL|2XL|3XL|4XL|5XL)\b/;
 // A size both services can be compared on: wall formats by their two sides in inches (portrait and landscape alike),
 // apparel by the size letter, mugs by ounces, phone cases by the model.
@@ -82,7 +93,7 @@ export function compareKind(kind, catalog, pf) {
     for (const v of p.variants) {
       const ship = p.shipDE?.[v.size || '']?.rate;
       if (!(ship >= 0)) continue;
-      put('printful', sizeKey(kind, v.size || v.name), { product: p.id, name: p.title, maker: [p.brand, p.model].filter(Boolean).join(' ') || 'Printful', variant: v.name, cost: v.price, ship, total: v.price + ship });
+      put('printful', sizeKey(kind, pfSize(v.size) || v.name), { product: p.id, name: p.title, maker: [p.brand, p.model].filter(Boolean).join(' ') || 'Printful', variant: v.name, cost: v.price, ship, total: v.price + ship });
     }
   }
   return [...best].map(([size, r]) => ({ size, ...r, cheaper: r.printify && r.printful ? (r.printify.total <= r.printful.total ? 'printify' : 'printful') : null }))

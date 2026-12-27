@@ -6,7 +6,9 @@
 // to every EU country, asked for the product's largest variant so a price never charges less than Printful bills.
 import { line, GROUPS, suits } from './lines.js';
 import { quote, settings } from './pricing.js';
-import { KINDS, printfulReady } from './printful.js';
+import { KINDS, kindOf, printfulReady, pfSize } from './printful.js';
+
+export { pfSize };
 import { hmac, same } from './util.js';
 import { putJSON } from './store.js';
 
@@ -45,7 +47,8 @@ export const LINE_KIND = Object.fromEntries(KINDS.flatMap((k) => k.lines.map((l)
 const kindWord = (k, lang) => KIND_WORDS[k]?.[lang] || KIND_WORDS[k]?.en || k;
 
 // The Printful products the shop may sell (the catalog's own pick: a kind, a template, EU shipping).
-export const pfProducts = (catalog) => (catalog?.printful?.products || []).filter((p) => p.kind && p.template && p.ship && KINDS.some((k) => k.key === p.kind));
+// The kind is read again from the product's own name and type, so a product the catalog filed under the wrong kind is left out.
+export const pfProducts = (catalog) => (catalog?.printful?.products || []).filter((p) => p.kind && p.template && p.ship && kindOf(p)?.key === p.kind);
 
 // The Rubiy line a Printful product behaves like (group, wall preview, which colours/sizes/models suit), under its own key.
 export function pfLine(p) {
@@ -55,7 +58,7 @@ export function pfLine(p) {
   return { ...base, key: `${PF_PREFIX}${p.id}`, bp: p.id, bpLandscape: undefined, provider: 'printful', kind: kind.key };
 }
 // The variant as the shared helpers read it: "<size> / <colour>" (wall: '12″×16″', apparel: 'M / Black', mug: '11 oz / White').
-export const pfTitle = (v) => [v.size, v.color].filter(Boolean).join(' / ') || v.name || '';
+export const pfTitle = (v) => [pfSize(v.size), v.color].filter(Boolean).join(' / ') || v.name || '';
 const short = (p) => (p.brand && p.model ? `${p.brand} ${p.model}` : String(p.title || '').replace(/\s*\|.*$/, '').replace(/\s*\((in|cm)\)\s*$/i, '').trim());
 export const pfName = (p, lang) => `${kindWord(p.kind, lang)} · ${short(p)}`;
 
@@ -64,9 +67,12 @@ export const pfName = (p, lang) => `${kindWord(p.kind, lang)} · ${short(p)}`;
 export function pfTemplate(p, variantId, orient) {
   const m = p.template?.variants?.[variantId];
   if (!m) return null;
-  const id = orient === 'L' && m[2] ? m[2] : m[1];
-  const t = p.template.templates?.[id];
-  return t ? { placement: m[0], id, turned: id === m[2], ...t } : null;
+  const T = (id) => (id && p.template.templates?.[id] ? { placement: m[0], id, ...p.template.templates[id] } : null);
+  const a = T(m[1]), b = T(m[2]);
+  const flat = (t) => t?.orient === 'horizontal';
+  // a landscape work: the landscape template; a portrait or square work: a template that is not landscape-only
+  const t = orient === 'L' ? (flat(b) ? b : flat(a) ? a : a) : (!flat(a) ? a : !flat(b) && b ? b : null);
+  return t ? { ...t, turned: flat(t) } : null;
 }
 // "<w>″×<h>″" read the other way round (a landscape print of the same paper).
 const turn = (size) => { const m = String(size || '').match(/^(\d+(?:\.\d+)?)(\s*[″"”]?\s*[x×]\s*)(\d+(?:\.\d+)?)(\s*[″"”].*)$/); return m ? `${m[3]}${m[2]}${m[1]}${m[4]}` : size; };
@@ -75,12 +81,20 @@ const turn = (size) => { const m = String(size || '').match(/^(\d+(?:\.\d+)?)(\s
 // Printful's rate), with the owner's Printful factor for every Printful product.
 const pfSettings = (env, rates) => { const s = settings(env, rates?.pricing); return { ...s, mult: s.printful, groups: {} }; };
 
+const STRICT = ['canvas', 'framed-canvas', 'poster', 'framed-poster', 'acrylic', 'tapestry'];
 function variantsOf(p, l, work, art, labelOf, lang) {
   const out = [];
   for (const v of p.variants || []) {
     const t = pfTemplate(p, v.id, art?.orient);
     if (!t) continue;
-    const title = pfTitle({ ...v, size: t.turned ? turn(v.size) : v.size });
+    const sz = pfSize(v.size);
+    const d = sz.match(/^(\d+(?:\.\d+)?)″×(\d+(?:\.\d+)?)″$/);
+    const title = pfTitle({ ...v, size: t.turned && d && Number(d[1]) < Number(d[2]) ? turn(sz) : sz });
+    // wall art is printed on the whole area: the area must have the work's format (±12 %), so nothing is cut away
+    if (art && STRICT.includes(p.kind) && art.w && art.h) {
+      const aa = t.area[2] / t.area[3], wa = art.w / art.h;
+      if (Math.abs(aa - wa) / wa > 0.12) continue;
+    }
     if (art && !suits(l, { title }, art)) continue;
     const { size, label } = labelOf(l, { title }, lang);
     out.push({ id: v.id, label, size, title, tone: null, tpl: t.id, color: v.colorCode || null });

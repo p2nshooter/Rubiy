@@ -67,3 +67,26 @@ test('the Printful factor stays within 1.5–10 and follows the general factor w
   assert.equal(settings({}, { mult: 4, printful: 2.5 }).printful, 2.5);
   assert.equal(settings({}, { mult: 4, printful: 20 }).printful, 10);
 });
+
+test('shop: kinds from the product itself; metric sizes; a work only on a template of its own format', async () => {
+  const { kindOf } = await import('../src/printful.js');
+  const { pfStaticOffers, pfSize } = await import('../src/printful-shop.js');
+  const { variantLabel } = await import('../src/catalog.js');
+  assert.equal(kindOf({ type: 'T-SHIRT', typeName: 'T-Shirt', title: 'Unisex Staple T-Shirt | Bella + Canvas 3001' })?.key, 'tshirt');
+  assert.equal(kindOf({ type: 'PHONE-CASE', typeName: 'Case', title: 'Clear Case for AirPods' }), null);
+  assert.equal(kindOf({ type: 'EMBROIDERY', typeName: 'Hat', title: 'Dad hat' }), null);
+  assert.equal(pfSize('A1 (59.4×84.1 cm)'), '23.39″×33.11″');
+  const tpl = (id, orient, w, h) => [id, { cdn: `pf/t/${id}.png`, w: 1000, h: 1000, area: [0, 0, w, h], front: false, orient }];
+  const cat = { printful: { products: [{
+    id: 1, type: 'POSTER', typeName: 'Poster', title: 'Enhanced Matte Paper Poster (cm)', kind: 'poster', ship: { DE: [499, [3, 6]] },
+    variants: [{ id: 10, size: '30×40 cm', price: 900 }, { id: 11, size: '50×50 cm', price: 1200 }],
+    template: { templates: Object.fromEntries([tpl(1, 'vertical', 300, 400), tpl(2, 'horizontal', 400, 300), tpl(3, 'any', 500, 500)]), variants: { 10: ['default', 1, 2], 11: ['default', 3, null] } },
+  }] } };
+  const offer = (w, h, orient) => pfStaticOffers(cat, null, { w, h, mw: 9000, mh: 9000 * h / w, orient }, variantLabel, 'de')[0];
+  const portrait = offer(3000, 4000, 'P');
+  assert.deepEqual(portrait.variants.map((v) => [v.id, v.tpl]), [[10, 1]], 'portrait: the portrait template only');
+  const landscape = offer(4000, 3000, 'L');
+  assert.deepEqual(landscape.variants.map((v) => [v.id, v.tpl]), [[10, 2]], 'landscape: the landscape template, sides turned');
+  assert.match(landscape.variants[0].label, /^40 × 30 cm/);
+  assert.deepEqual(offer(4000, 4000, 'S').variants.map((v) => v.id), [11], 'square: the square format');
+});
