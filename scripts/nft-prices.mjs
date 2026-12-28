@@ -84,7 +84,7 @@ const rank = (vals) => {
 const nice = (x) => { if (x <= 10) return 10; const p = 10 ** (Math.floor(Math.log10(x)) - 1); return Math.round(x / p) * p; };
 
 const xml = await (await fetch(`${SITE}/sitemap.xml`)).text();
-const ids = [...new Set([...xml.matchAll(/\/werk\/([a-z-]+-\d{2,3})</g)].map((m) => m[1]))].sort();
+const ids = [...new Set([...xml.matchAll(/\/werk\/([a-z-]+-\d{2,4})</g)].map((m) => m[1]))].sort();
 if (!ids.length) throw new Error('no works in sitemap');
 const m = [];
 for (const id of ids) { m.push({ id, ...measure(await pixels(id)) }); process.stdout.write('.'); }

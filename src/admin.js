@@ -136,7 +136,7 @@ async function printPage(env, lang, slug) {
   const cdn = (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
   const rows = works.map((w) => {
     const [pw, ph] = printSize(w.mw || w.w, w.mh || w.h, DOWNLOAD_LONG);
-    return `<tr><td><img src="${cdn}/t/${esc(w.id)}.webp" alt="" width="56" height="56" loading="lazy"></td><td><b>${esc(titleOf(w, lang))}</b><br><code class="small">${esc(w.id)}</code>${sold.has(w.id) ? ` · <b>${esc(t.printSoldBadge)}</b>` : ''}</td><td class="small">${pw} × ${ph} px</td><td>${dlLinks(t, w.id)}</td></tr>`;
+    return `<tr><td><img src="${cdn}/t/${esc(w.id)}.webp?${WM}" alt="" width="56" height="56" loading="lazy"></td><td><b>${esc(titleOf(w, lang))}</b><br><code class="small">${esc(w.id)}</code>${sold.has(w.id) ? ` · <b>${esc(t.printSoldBadge)}</b>` : ''}</td><td class="small">${pw} × ${ph} px</td><td>${dlLinks(t, w.id)}</td></tr>`;
   }).join('');
   return `<p><a href="/admin#nft">← NFT</a></p><div class="admin-card"><h2>${esc(t.printTitle)} · ${esc(galleryName(gallery(slug), lang))}</h2><p class="small muted">${esc(t.printNote)} ${esc(t.printWait)}</p>
 ${works.length ? `<div class="table-wrap"><table class="admin-table"><tbody>${rows}</tbody></table></div>` : `<p class="muted">${esc(t.printNone)}</p>`}</div>`;

@@ -97,11 +97,6 @@ function chrome() {
       timer = setTimeout(() => { if (taps === 1) location.href = mark.getAttribute('href'); taps = 0; }, 420);
     });
   }
-  $$('.filters button').forEach((b) => b.addEventListener('click', () => {
-    $$('.filters button').forEach((x) => x.classList.toggle('on', x === b));
-    const f = b.dataset.filter;
-    $$('[data-filterable] .card').forEach((c) => c.classList.toggle('hide', f !== '*' && c.dataset.hall !== f));
-  }));
   $$('.zoomable').forEach((fig) => fig.addEventListener('click', () => {
     const img = $('img', fig);
     const box = document.createElement('div');
@@ -147,7 +142,24 @@ function badge(pulse = false) {
 
 // ---------- work page: configurator & wall preview ----------
 const TONE = { black: '#141210', white: '#f3f1ec', natural: '#c9a878', walnut: '#5b3b27', espresso: '#3b2a20', gold: '#b8954a', silver: '#bfc2c4' };
-const ART = (id) => `${CDN}/w/${id}.webp?wm=1`;
+const WM = 'wm=2'; // raise with studio/derive.mjs WATERMARK_VERSION: browsers keep the pictures for a year
+const ART = (id) => `${CDN}/w/${id}.webp?${WM}`;
+const THUMB = (id) => `${CDN}/t/${id}.webp?${WM}`;
+// Furniture of the wall preview, drawn in centimetres (a sofa of 210 cm, a sideboard of 160 cm, a bed of 180 cm), so the
+// work hangs at its true size beside something everybody knows.
+const FURNITURE = {
+  sofa: `<svg viewBox="0 0 210 85" aria-hidden="true"><defs><linearGradient id="fa" x2="0" y2="1"><stop stop-color="#a59a8b"/><stop offset="1" stop-color="#7d7365"/></linearGradient><linearGradient id="fb" x2="0" y2="1"><stop stop-color="#b5ab9d"/><stop offset="1" stop-color="#91877a"/></linearGradient></defs>
+<path d="M22 74h6v11h-4zM188 74h-6v11h4z" fill="#3a2a1d"/><rect x="16" y="6" width="178" height="56" rx="13" fill="url(#fa)"/><path d="M105 9v42" stroke="#6a6054" stroke-width=".9"/><rect x="22" y="42" width="82" height="24" rx="7" fill="url(#fb)"/><rect x="106" y="42" width="82" height="24" rx="7" fill="url(#fb)"/>
+<rect x="17" y="63" width="176" height="14" rx="5" fill="#756b5e"/><rect x="2" y="27" width="25" height="50" rx="11" fill="url(#fb)"/><rect x="183" y="27" width="25" height="50" rx="11" fill="url(#fb)"/>
+<rect x="33" y="20" width="31" height="29" rx="7" fill="#7d1a2c" transform="rotate(-9 48 35)"/><rect x="149" y="21" width="30" height="28" rx="7" fill="#c8a45d" transform="rotate(8 164 35)"/></svg>`,
+  sideboard: `<svg viewBox="0 0 160 80" aria-hidden="true"><defs><linearGradient id="fc" x2="0" y2="1"><stop stop-color="#8d6646"/><stop offset="1" stop-color="#5f4129"/></linearGradient></defs>
+<path d="M14 70h5l-3 10h-3zM146 70h-5l3 10h3z" fill="#2e2016"/><rect x="4" y="24" width="152" height="48" rx="2.5" fill="url(#fc)"/><rect x="2" y="21" width="156" height="4.5" rx="1.6" fill="#a57a55"/><path d="M54 27v43M106 27v43" stroke="#4a3220" stroke-width="1"/><g fill="#d9b877"><circle cx="49" cy="47" r="1.5"/><circle cx="59" cy="47" r="1.5"/><circle cx="111" cy="47" r="1.5"/></g>
+<path d="M17 21c-4-7-4-13 0-17h8c4 4 4 10 0 17z" fill="#ece4d6"/><path d="M21 5c-2-9-8-13-9-19M21 5c0-10 2-15 5-21M21 5c3-7 8-9 11-15" stroke="#6b7d5a" stroke-width="1.1" fill="none"/><g fill="#8fa37c"><ellipse cx="12" cy="-13" rx="2" ry="4" transform="rotate(-22 12 -13)"/><ellipse cx="26" cy="-16" rx="2" ry="4" transform="rotate(14 26 -16)"/><ellipse cx="32" cy="-10" rx="2" ry="4" transform="rotate(38 32 -10)"/></g>
+<rect x="122" y="17" width="26" height="4" fill="#7d1a2c"/><rect x="124" y="13" width="22" height="4" fill="#c8a45d"/><rect x="123" y="9.5" width="24" height="3.5" fill="#39434d"/></svg>`,
+  bed: `<svg viewBox="0 0 180 100" aria-hidden="true"><defs><linearGradient id="fd" x2="0" y2="1"><stop stop-color="#8b7f73"/><stop offset="1" stop-color="#655b50"/></linearGradient></defs>
+<path d="M10 92h6v8h-5zM170 92h-6v8h5z" fill="#2e2016"/><rect x="4" y="2" width="172" height="74" rx="9" fill="url(#fd)"/><path d="M47 5v68M90 5v68M133 5v68" stroke="#574d43" stroke-width=".9"/><rect x="16" y="37" width="68" height="29" rx="11" fill="#f5f1ea"/><rect x="96" y="37" width="68" height="29" rx="11" fill="#f5f1ea"/><rect x="58" y="46" width="64" height="21" rx="9" fill="#7d1a2c"/>
+<path d="M6 62c30-7 138-7 168 0v32H6z" fill="#eee8dd"/><path d="M6 76c42-8 126-8 168 0v18H6z" fill="#c9b79a"/></svg>`,
+};
 function goodsSvg(key, img) {
   const pic = (x, y, w, h, r = 0) => `<clipPath id="c-${key}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}"/></clipPath><image href="${img}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" clip-path="url(#c-${key})"/>`;
   const S = {
@@ -235,7 +247,9 @@ async function configurator() {
     const o = st.offer;
     if (!o) { el.variant.innerHTML = ''; el.price.textContent = '—'; el.material.innerHTML = ''; el.eta.textContent = ''; return; }
     const vs = avail(o);
-    if (!st.v || !vs.includes(st.v)) st.v = vs[Math.min(1, vs.length - 1)] || vs[0];
+    // first choice on the wall: the size nearest to 70 cm on the long side; elsewhere the second variant
+    const near = (v) => Math.abs(Math.max(...v.size) - 70);
+    if (!st.v || !vs.includes(st.v)) st.v = (o.wall && vs.every((v) => v.size) ? [...vs].sort((x, y) => near(x) - near(y))[0] : vs[Math.min(1, vs.length - 1)]) || vs[0];
     el.variant.innerHTML = vs.map((v) => `<option value="${v.id}" ${v === st.v ? 'selected' : ''}>${esc(v.label)} – ${eur(priceOf(o, v))}</option>`).join('');
     show();
   }
@@ -277,25 +291,28 @@ async function configurator() {
       return;
     }
     el.note.textContent = UI.previewNote;
-    const W = el.room.clientWidth || 600;
-    const k = W / 400; // the wall shown is 400 cm wide, 250 cm high
+    const W = el.room.clientWidth || 600, H = el.room.clientHeight || W * 0.625;
     const [wc, hc] = v.size;
+    // the wall shown: 340 cm wide (260 on a phone); wider only when the work needs it
+    const k = W / Math.max(W < 560 ? 260 : 340, wc * 1.25);
     const a = el.art;
     a.className = `room-art ${o.canvas ? 'canvas' : 'paper'} ${o.framed ? 'framed' : ''} ${o.key === 'wanduhr' ? 'round' : ''}`;
     a.style.width = `${wc * k}px`;
     a.style.height = `${hc * k}px`;
-    a.style.left = `${(W - wc * k) / 2}px`;
-    const floor = W * (250 / 400) * 0.07;
+    a.style.left = '50%';
+    const floor = H * 0.07;
     const furnH = { sofa: 85, sideboard: 80, bed: 100 }[st.furn];
-    a.style.bottom = `${floor + (furnH + 22) * k}px`;
+    // hung 18 cm above the furniture; a tall work moves down behind it rather than off the top of the wall
+    a.style.bottom = `${Math.max(floor + 30 * k, Math.min(floor + (furnH + 18) * k, H * 0.96 - hc * k))}px`;
     a.style.backgroundImage = `url('${ART(work.id)}')`;
     a.style.setProperty('--depth', `${Math.max(2, (o.depthIn || (o.canvas ? 0.75 : 0.1)) * 2.54 * k)}px`);
     a.style.setProperty('--fc', TONE[v.tone] || '#141210');
     a.style.setProperty('--fw', o.framed ? `${Math.max(3, 2.5 * k)}px` : '0px');
+    if (el.furn.dataset.kind !== st.furn) { el.furn.innerHTML = FURNITURE[st.furn]; el.furn.dataset.kind = st.furn; }
     el.furn.className = `room-furniture ${st.furn}`;
     el.furn.style.width = `${{ sofa: 210, sideboard: 160, bed: 180 }[st.furn] * k}px`;
-    el.furn.style.height = `${furnH * k}px`;
-    el.furn.style.bottom = `${floor}px`;
+    el.furn.style.bottom = `${floor * 0.55}px`;
+    $$('[data-furn]').forEach((b) => { b.classList.toggle('on', b.dataset.furn === st.furn); b.setAttribute('aria-pressed', String(b.dataset.furn === st.furn)); });
   }
   $$('[data-printer]', el.printers || document.createElement('i')).forEach((b) => b.addEventListener('click', () => {
     if (st.printer === b.dataset.printer) return;
@@ -349,7 +366,7 @@ async function cartPage() {
   const setItems = (fn) => { const it = cart(); fn(it); store.set('rubiy-cart', it); badge(); };
   async function render(soft = false) {
     const items = cart();
-    if (!items.length) { list.innerHTML = `<p class="muted">${esc(UI.cartEmpty)}</p>`; tot.hidden = true; $('#paypal-buttons').hidden = true; return; }
+    if (!items.length) { list.innerHTML = `<div class="cart-empty"><p class="muted">${esc(UI.cartEmpty)}</p><a class="btn gold" href="${P}/werke">${esc(list.dataset.browse || '')}</a></div>`; tot.hidden = true; $('#paypal-buttons').hidden = true; return; }
     if (!soft) list.innerHTML = `<p class="muted">${esc(UI.loading)}</p>`;
     else tot.classList.add('busy');
     const my = ++seq;
@@ -360,7 +377,7 @@ async function cartPage() {
     if (!quote.ok) { list.innerHTML = `<p class="bad">${esc(quote.error === 'COUNTRY' ? UI.countryError : UI.error)}</p>`; return; }
     list.innerHTML = items.map((i, n) => {
       const r = quote.items[n] || {};
-      return `<div class="cart-item ${r.ok ? '' : 'bad'}" data-row="${n}"><img src="${CDN}/t/${esc(i.work)}.webp" alt="" width="88" height="88" loading="lazy">
+      return `<div class="cart-item ${r.ok ? '' : 'bad'}" data-row="${n}"><img src="${THUMB(esc(i.work))}" alt="" width="88" height="88" loading="lazy">
 <div><b>${esc(r.name || `${i.title} – ${i.name}`)}</b><span>${esc(r.detail || i.label)}</span>${r.ok ? '' : `<span class="bad">${esc(UI.unavailable)}</span>`}
 <label class="qty">${esc(UI.qty)} <select data-q="${n}">${[1, 2, 3, 4, 5].map((x) => `<option ${x === i.qty ? 'selected' : ''}>${x}</option>`).join('')}</select></label></div>
 <div class="right">${r.ok ? `<b>${eur(r.unit * r.qty)}</b><small>${eur(r.unit - (r.ship || 0))} + ${esc(UI.shipping)} ${eur(r.ship || 0)} ${esc(UI.perPiece)}</small>` : ''}<button type="button" class="link" data-rm="${n}">${esc(UI.remove)}</button></div></div>`;
@@ -544,7 +561,7 @@ function chatUi() {
         let pool = k.works.filter((w) => halls.includes(w.g));
         if (orient && pool.filter((w) => w.o === orient).length >= 3) pool = pool.filter((w) => w.o === orient);
         const picks = pool.sort(() => Math.random() - 0.5).slice(0, 3);
-        say(`${esc(t(C.result, { line: line?.name || '' }))}<div class="chat-works">${picks.map((w) => `<a href="${P}/werk/${esc(w.id)}?linie=${esc(line?.key || '')}#kaufen"><img src="${CDN}/t/${esc(w.id)}.webp" alt="" loading="lazy"><span>${esc(w.t)}</span></a>`).join('')}</div>`);
+        say(`${esc(t(C.result, { line: line?.name || '' }))}<div class="chat-works">${picks.map((w) => `<a href="${P}/werk/${esc(w.id)}?linie=${esc(line?.key || '')}#kaufen"><img src="${THUMB(esc(w.id))}" alt="" loading="lazy"><span>${esc(w.t)}</span></a>`).join('')}</div>`);
         setChips([['advise', C.again], ['menu', C.more]]);
       });
     }
@@ -584,7 +601,7 @@ function chatUi() {
     }
     const works = findWorks(k, q, 3);
     if (works.length && (!best || best.score < 1)) {
-      say(`${esc(C.found)}<div class="chat-works">${works.map((w) => `<a href="${P}/werk/${esc(w.id)}"><img src="${CDN}/t/${esc(w.id)}.webp" alt="" loading="lazy"><span>${esc(w.t)}</span></a>`).join('')}</div>`);
+      say(`${esc(C.found)}<div class="chat-works">${works.map((w) => `<a href="${P}/werk/${esc(w.id)}"><img src="${THUMB(esc(w.id))}" alt="" loading="lazy"><span>${esc(w.t)}</span></a>`).join('')}</div>`);
       return menu();
     }
     let cached = null;

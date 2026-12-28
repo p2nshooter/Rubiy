@@ -624,3 +624,37 @@ img[src*="cdn.rubiy.de/"] { -webkit-user-drag: none; -webkit-touch-callout: none
 .goods .mockup .mk-art { position: absolute; background-repeat: no-repeat; background-size: 100% 100%; }
 @media (max-width: 560px) { .printer-choice { grid-template-columns: 1fr; } }
 .room-controls[hidden] { display: none; }
+
+/* ---------- 28 Dec 2026: findings of the full check of the site (every page, phone and desktop, eleven languages) ---------- */
+[hidden] { display: none !important; } /* .goods and others set display, which beat the hidden attribute: a dark empty box under every wall preview */
+html, body { overflow-x: clip; }
+.printers-wrap .section-head, .stock .section-head { width: auto; padding: 0 0 26px; }
+.mark { min-width: 0; }
+.mark .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 860px) {
+  .top { gap: 1rem; padding-block: 14px; }
+  .mark { flex: 1 1 auto; }
+  .mark .sub { font-size: .5rem; letter-spacing: .16em; max-width: 58vw; }
+  .chat-fab { right: 14px; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); width: 54px; height: 54px; padding: 0; justify-content: center; }
+  .chat-fab span { display: none; }
+  .chat-hint { right: 14px; bottom: 80px; }
+}
+/* wall preview: a room of the right proportions, with furniture */
+.room-furniture { z-index: 2; pointer-events: none; }
+.room-furniture svg { overflow: visible; filter: drop-shadow(0 10px 10px rgba(0, 0, 0, .28)); }
+.room-art { z-index: 1; }
+@media (max-width: 560px) { .room { aspect-ratio: 1 / 1; } }
+/* tables that are wider than a phone scroll in their own box */
+.table-wrap { max-width: 100%; }
+@media (max-width: 560px) { .ship-table th, .ship-table td, .contracts th, .contracts td { padding: 9px 6px; } .ship-table { font-size: .82rem; } .ship-table th { font-size: .62rem; letter-spacing: .08em; } }
+/* page numbers of the collection */
+.pager { width: var(--wrap); margin: 46px auto 10px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px; }
+.pager a, .pager b, .pager i { min-width: 42px; padding: 12px 10px; text-align: center; font: 500 .72rem/1 var(--caps); letter-spacing: .12em; border: 1px solid var(--line); color: #d8cfbf; font-style: normal; }
+.pager a:hover { border-color: var(--gold); color: var(--gold2); }
+.pager b { border-color: var(--gold); background: rgba(200, 164, 93, .14); color: var(--gold2); }
+.pager i { border-color: transparent; min-width: 0; padding-inline: 2px; }
+.filters a { font: 500 .62rem/1 var(--caps); letter-spacing: .14em; text-transform: uppercase; border: 1px solid var(--line); color: #d8cfbf; padding: 10px 13px; }
+.filters a.on, .filters a:hover { border-color: var(--hall, var(--gold)); color: var(--ivory); background: color-mix(in srgb, var(--hall, var(--gold)) 18%, transparent); }
+.cart-empty { display: grid; justify-items: start; gap: 18px; padding: 26px 0 8px; }
+.err-code { font: 500 clamp(4rem, 16vw, 8rem)/1 var(--caps); letter-spacing: .08em; color: var(--gold); margin: 0 0 10px; }
+

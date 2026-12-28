@@ -30,7 +30,7 @@ export async function loadRates(env) {
   return { ...r, pricing: pricing || null };
 }
 export const loadIndex = (env) => cached(env.DATA, 'index.json', 2 * 60_000);
-export const loadWork = (env, id) => (/^[a-z-]+-\d{2,3}$/.test(id) ? cached(env.DATA, `works/${id}.json`, 10 * 60_000) : null);
+export const loadWork = (env, id) => (/^[a-z-]+-\d{2,4}$/.test(id) ? cached(env.DATA, `works/${id}.json`, 10 * 60_000) : null);
 
 const WORDS = {
   black: { de: 'Schwarz', fr: 'Noir' }, white: { de: 'Weiß', fr: 'Blanc' }, natural: { de: 'Natur', fr: 'Naturel' },
