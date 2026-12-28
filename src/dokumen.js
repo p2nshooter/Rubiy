@@ -4,7 +4,7 @@ import { esc, sleep } from './util.js';
 import { META, dirOf } from './langs.js';
 import { createJSON, getDoc } from './store.js';
 
-export const DOC_V = '20261228a';
+export const DOC_V = '20261228b';
 export const docIntl = (lang) => META[lang]?.intl || 'en-IE';
 export const docDay = (iso, lang) => (iso ? new Date(iso).toLocaleDateString(docIntl(lang), { dateStyle: 'long', timeZone: 'Europe/Berlin' }) : '');
 export const docMoney = (n, currency, lang) => new Intl.NumberFormat(docIntl(lang), { style: 'currency', currency }).format(Number(n) || 0);

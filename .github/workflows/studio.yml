@@ -64,3 +64,6 @@ jobs:
           MODELS_TOKEN: ${{ github.token }}
           STORAGE_CAP_GB: "9"
         run: node studio/paint.mjs
+      - name: Prices of new NFTs ($50,000 – $100,000,000 by rarity, set once per work)
+        if: ${{ !cancelled() }}
+        run: node studio/harga.mjs

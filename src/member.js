@@ -20,7 +20,10 @@ import { soldSet, holdings, saleOf } from './nft-sale.js';
 import { workTitle } from './worktext.js';
 import { nftInvoice } from './invoices.js';
 import { invoicePage, invoiceWord } from './invoice.js';
-import { claimCanvas, canvasOf, canvasChoices } from './kanvas.js';
+import { claimCanvas, canvasOf, canvasChoices, holderOf } from './kanvas.js';
+import { certificatePage } from './nft-cert.js';
+import { chainOf, nftState } from './nft.js';
+import { DOWNLOAD_LONG, printFile } from './print.js';
 import { challenge, proven } from './wallet.js';
 import { nt } from './nft-text.js';
 
@@ -263,6 +266,28 @@ export async function nftBill(request, env, lang, id) {
   if (!boughtBy(sale, doc?.wallets)) return null;
   const inv = await nftInvoice(env, sale, work ? workTitle(work, 'en') : '');
   return inv && invoicePage(inv, lang, { back: `${pre(lang)}/konto#nft`, title: work ? workTitle(work, lang) : '' });
+}
+
+// What only the owner of an NFT may open: the wallets of this account are asked on the contract, at this moment.
+async function heldBy(request, env, id) {
+  const key = await who(request, env);
+  const doc = key && (await getJSON(env.DATA, key));
+  return doc?.wallets?.length ? holderOf(env, doc.wallets, id) : null;
+}
+// /konto/zertifikat/<work>[?art=nft] – the two certificates (src/nft-cert.js)
+export async function certificate(request, env, lang, id, kind) {
+  const holder = await heldBy(request, env, id);
+  const work = holder && (await loadWork(env, id));
+  if (!work) return null;
+  const [sale, st, own] = await Promise.all([saleOf(env, id), nftState(env), getJSON(env.DATA, `nft/owners-${chainOf(env)}.json`)]);
+  return certificatePage(env, lang, work, kind, { holder, since: boughtBy(sale, [holder]) ? sale.at : '', mintTx: own?.works?.[id]?.mintTx || '', contract: st?.contracts?.[work.gallery]?.address || '' });
+}
+// GET /api/konto/master/<work>.jpg – the clean master without the watermark, enlarged while it downloads (src/print.js)
+export async function masterFile(request, env, id) {
+  if (!(await heldBy(request, env, id))) return null;
+  const res = await printFile(env, id, { long: DOWNLOAD_LONG });
+  if (res) { res.headers.set('content-disposition', `attachment; filename="rubiy-${id}.jpg"`); res.headers.set('cache-control', 'private, no-store'); }
+  return res;
 }
 
 // The wallet button (public/konto.js): asks the wallet for its address, the Worker for the text, the wallet for a free

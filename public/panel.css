@@ -262,3 +262,4 @@ form.inline { display: inline; }
 .admin-card > summary { cursor: pointer; list-style: none; } .admin-card > summary::-webkit-details-marker { display: none; } .admin-card > summary::before { content: '▸ '; color: var(--muted); } .admin-card[open] > summary::before { content: '▾ '; } .admin-card[open] > summary { margin-bottom: 12px; }
 .kpis > a { color: var(--text); } .kpis > a b { color: var(--text); }
 .admin-table.stack td .pill { justify-self: start; }
+.nft-docs { flex-wrap: wrap; } .nft-own .btn-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 0; } .nft-own .btn { white-space: normal; }

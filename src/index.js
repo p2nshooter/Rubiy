@@ -24,6 +24,7 @@ import { documentsOf } from './invoices.js';
 import * as M from './member.js';
 import { chat } from './chat.js';
 import { buildKB } from './kb.js';
+import { checkPage } from './nft-cert.js';
 import { LANGS, META, langForCountry } from './langs.js';
 
 const LEGACY = { '/legal/impressum.html': '/impressum', '/legal/agb.html': '/agb', '/legal/datenschutz.html': '/datenschutz', '/index.html': '/', '/legal': '/impressum' };
@@ -149,6 +150,9 @@ async function routePage(request, env, url, lang, rest) {
   if (rest === '/konto') return privateRes(env, await M.portal(request, env, lang));
   m = rest.match(/^\/konto\/rechnung\/([a-z-]+-\d{2,4})$/);
   if (m) { const inv = await M.nftBill(request, env, lang, m[1]); return inv ? privateRes(env, inv) : notFound(); }
+  m = rest.match(/^\/konto\/zertifikat\/([a-z-]+-\d{2,4})$/);
+  if (m) { const c = await M.certificate(request, env, lang, m[1], url.searchParams.get('art') === 'nft' ? 'nft' : 'own'); return c ? privateRes(env, c) : notFound(); }
+  if (rest === '/pruefen') return privateRes(env, await checkPage(env, lang, url, loadWork));
   if (rest === '/zertifikat') return pageRes(env, C.certificatePage(env, lang, await C.loadImpressum(env)));
   if (rest === '/ueber') return pageRes(env, C.aboutPage(env, lang, await loadIndex(env)));
   if (rest === '/nft') {
@@ -182,6 +186,8 @@ async function routeApi(request, env, url, path) {
     const [catalog, rates] = await Promise.all([loadCatalog(env), loadRates(env)]);
     return json({ country, offers: offers(env, work, catalog, rates, country, lang) }, 200, { 'cache-control': 'public, max-age=300' });
   }
+  m = path.match(/^\/api\/konto\/master\/([a-z-]+-\d{2,4})\.jpg$/);
+  if (m && method === 'GET') return (await M.masterFile(request, env, m[1])) || json({ error: 'NOT_OWNER' }, 403);
   if (method === 'POST') {
     if (request.headers.get('origin') && request.headers.get('origin') !== url.origin && !path.endsWith('/webhook')) return json({ error: 'ORIGIN' }, 403);
     try {
@@ -242,7 +248,7 @@ export async function knowledge(env, lang) {
 async function sitemap(env) {
   const site = P.siteOf(env);
   const index = await loadIndex(env);
-  const paths = ['/', '/werke', '/nft', '/ueber', '/versand', '/zertifikat', '/impressum', '/agb', '/widerruf', '/datenschutz', ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).flatMap((w) => [`/werk/${w.id}`, `/nft/${w.id}`])];
+  const paths = ['/', '/werke', '/nft', '/ueber', '/versand', '/zertifikat', '/pruefen', '/impressum', '/agb', '/widerruf', '/datenschutz', ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).flatMap((w) => [`/werk/${w.id}`, `/nft/${w.id}`])];
   const loc = (l, p) => `${site}${P.pre(l)}${p === '/' && l !== 'de' ? '' : p}`;
   const urls = paths.map((p) => `<url><loc>${esc(loc('de', p))}</loc>${LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${META[l].html}" href="${esc(loc(l, p))}"/>`).join('')}<xhtml:link rel="alternate" hreflang="x-default" href="${esc(loc('de', p))}"/></url>`).join('');
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
