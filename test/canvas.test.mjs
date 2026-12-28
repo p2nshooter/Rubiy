@@ -45,12 +45,18 @@ globalThis.fetch = async (input, init = {}) => {
   }
   throw new Error(`unexpected network call: ${b.method || input}`);
 };
-await env.DATA.put('index.json', JSON.stringify({ works: [{ id: 'moderne-07', gallery: 'moderne', token: 7, w: 768, h: 1024, mw: 768, mh: 1024, title: { en: 'Blue Hour', de: 'Blaue Stunde' } }, { id: 'moderne-08', gallery: 'moderne', token: 8, w: 768, h: 1024 }] }));
-await env.DATA.put('works/moderne-07.json', JSON.stringify({ id: 'moderne-07', gallery: 'moderne', token: 7, w: 768, h: 1024 }));
+await env.DATA.put('index.json', JSON.stringify({ works: [{ id: 'moderne-07', gallery: 'moderne', token: 7, w: 768, h: 1024, mw: 768, mh: 1024, orient: 'P', title: { en: 'Blue Hour', de: 'Blaue Stunde' } }, { id: 'moderne-08', gallery: 'moderne', token: 8, w: 768, h: 1024 }] }));
+await env.DATA.put('works/moderne-07.json', JSON.stringify({ id: 'moderne-07', gallery: 'moderne', token: 7, w: 768, h: 1024, mw: 768, mh: 1024, orient: 'P' }));
 await env.DATA.put('config/nft-8453.json', JSON.stringify({ contracts: { moderne: { address: CONTRACT, code: CODE } } }));
 await env.DATA.put('nft/owners-8453.json', JSON.stringify({ works: { 'moderne-07': { owner: WALLET } } }));
 await env.DATA.put('nft/sales/moderne-07.json', JSON.stringify({ id: 'moderne-07', usd: 150000 }));
 await env.DATA.put('master/moderne-07.jpg', 'small original');
+// the shop's cotton artist canvas: the sizes recommended for the free canvas come from it
+await env.DATA.put('rates/current.json', JSON.stringify({ usd: 1.07, vat: { DE: 0.19 }, date: new Date().toISOString().slice(0, 10) }));
+await env.DATA.put('catalog/current.json', JSON.stringify({ built: new Date().toISOString(), lines: { 'leinwand-baumwolle:555': {
+  title: 'Artist canvas', brand: 'Generic', text: ['100% cotton'], handling: { value: 3 }, delivery: { DE: [3, 6] }, provider: { title: 'Maker DE', country: 'DE', city: 'Berlin' },
+  variants: [['12″ x 16″', 1200], ['18″ x 24″', 1800], ['24″ x 32″', 2600]].map(([title, cost], i) => ({ id: 100 + i, title, cost, ship: { DE: [900, 300] } })),
+} } }));
 
 async function walletSession(key, cookie = '') {
   const c = await (await post('/api/konto/dompet/pesan', { address: addressOf(key), lang: 'en', link: Boolean(cookie) }, cookie)).json();
@@ -77,18 +83,28 @@ test('the member portal shows the NFT with the canvas claim; the address entered
   assert.match(html, /data-canvas-claim data-work="moderne-07"/);
   assert.match(html, /Shipping is free worldwide, with tracking; VAT and import duties of your country are paid by the buyer\./);
   assert.doesNotMatch(html, /data-work="moderne-08"/, 'only NFTs in the member’s own wallets');
+  // Our recommendation (canvas and size, on a wall to scale), the other sizes, and room for a wish.
+  assert.match(html, /<h3>Our recommendation for this work<\/h3><svg class="canvas-scene"/);
+  assert.match(html, /Cotton artist canvas, matte, stretched on a wooden frame/);
+  const sizes = [...html.matchAll(/<option value="([^"]+)" data-cm="(\d+),(\d+)">([^<]*)</g)];
+  assert.ok(sizes.length >= 2, 'more than one size to choose from');
+  assert.match(sizes[0][4], /our recommendation/);
+  assert.ok(sizes.every((x, i) => !i || +x[2] * +x[3] <= +sizes[i - 1][2] * +sizes[i - 1][3]), 'largest first');
+  assert.match(html, /<textarea name="wish"/);
   let r = await post('/api/konto/kanvas', { work: 'moderne-07', name: 'A', lang: 'en' }, cookie);
   assert.equal(r.status, 400);
   assert.equal((await r.json()).error, 'INPUT');
   const address = { name: 'Erika Mustermann', street: 'Hauptstr. 1', zip: '10115', city: 'Berlin', country: 'Germany', phone: '+49 30 1234567', email: 'erika@example.com' };
   assert.equal((await post('/api/konto/kanvas', { work: 'moderne-07', ...address })).status, 401, 'only signed in');
-  r = await post('/api/konto/kanvas', { work: 'moderne-07', ...address, lang: 'en' }, cookie);
+  r = await post('/api/konto/kanvas', { work: 'moderne-07', ...address, size: sizes[1][1], wish: 'Satin surface <b>please</b>', lang: 'en' }, cookie);
   assert.equal(r.status, 200);
   r = await post('/api/konto/kanvas', { work: 'moderne-07', ...address, lang: 'en' }, cookie);
   assert.equal(r.status, 409, 'one canvas per work');
   html = await (await req('/en/konto', { headers: { cookie } })).text();
   assert.match(html, /class="badge">Requested</);
   assert.doesNotMatch(html, /data-canvas-claim data-work="moderne-07"/);
+  assert.ok(html.includes(`Size: \u2066${sizes[1][1]}\u2069`), 'the size the member picked');
+  assert.match(html, /Your wish \(optional\): Satin surface &lt;b&gt;please&lt;\/b&gt;/);
 });
 
 test('the owner sees every claim in /admin with the address and the print file, and enters the tracking', async () => {
@@ -111,6 +127,7 @@ test('the owner sees every claim in /admin with the address and the print file, 
   assert.match(html, /Erika Mustermann<br>Hauptstr\. 1<br>10115 Berlin<br>Germany/);
   assert.match(html, /href="\/admin\/cetak\/moderne-07\.jpg"/, 'the print file, enlarged while downloading');
   assert.match(html, /\+49 30 1234567/);
+  assert.match(html, /<dt>Keinginan member<\/dt><dd><b>Satin surface &lt;b&gt;please&lt;\/b&gt;<\/b><\/dd>/);
   r = await form('/admin/save', { type: 'canvas', work: 'moderne-07', status: 'shipped', carrier: 'DHL Express', number: 'JD014600006281', url: '' }, admin);
   assert.equal(r.status, 303);
   html = await (await req('/en/konto', { headers: { cookie } })).text();

@@ -150,19 +150,34 @@ const short = (a) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 // A tracking page for the number when the owner gave no link: 17TRACK follows the postal services and couriers that carry
 // parcels out of Indonesia.
 export const trackLink = (c) => c.url || (c.number ? `https://t.17track.net/en#nums=${encodeURIComponent(c.number)}` : '');
+// The recommended canvas on a wall, to scale (everything in centimetres, the sofa is 210 cm wide); public/konto.js redraws
+// the picture when another size is picked.
+function canvasScene(env, lang, w, sizes) {
+  const top = Math.max(...sizes.map((s) => s.cm[1])) + 30, [cw, ch] = sizes[0].cm, W = Math.max(320, sizes[0].cm[0] + 60);
+  return `<svg class="canvas-scene" viewBox="0 0 ${W} ${top + 113}" role="img" aria-label="${esc(workTitle(w, lang))}" data-cx="${W / 2}" data-by="${top - 16}"><rect width="${W}" height="${top + 113}" fill="#ece5d9"/><rect y="${top + 85}" width="${W}" height="28" fill="#c3a886"/>
+<rect class="shade" x="${W / 2 - cw / 2 + 2}" y="${top - 13 - ch}" width="${cw}" height="${ch}" fill="#000" opacity=".16"/><image href="${cdnOf(env)}/t/${w.id}.webp?${WM}" x="${W / 2 - cw / 2}" y="${top - 16 - ch}" width="${cw}" height="${ch}" preserveAspectRatio="xMidYMid slice"/>
+<g transform="translate(${W / 2 - 105} ${top})"><rect x="8" y="6" width="194" height="56" rx="9" fill="#91877a"/><rect y="28" width="26" height="50" rx="9" fill="#7d7365"/><rect x="184" y="28" width="26" height="50" rx="9" fill="#7d7365"/><rect x="24" y="42" width="81" height="26" rx="6" fill="#b1a798"/><rect x="105" y="42" width="81" height="26" rx="6" fill="#b1a798"/><rect x="20" y="66" width="170" height="12" fill="#6f6558"/><rect x="18" y="78" width="6" height="7" fill="#4b4136"/><rect x="186" y="78" width="6" height="7" fill="#4b4136"/></g></svg>`;
+}
+// "122 × 81 cm" keeps its order in Arabic text.
+const cm = (s) => `\u2066${s}\u2069`;
 function canvasBox(env, lang, cfg, h, work) {
   const x = nt(lang);
   const c = h.canvas;
   if (c) {
     const tr = trackLink(c);
-    return `<div class="canvas-state"><p><span class="badge">${esc(x.cst[c.status] || c.status)}</span>${c.size?.label ? ` <span class="small muted">${esc(x.canvasSize)}: ${esc(c.size.label)}</span>` : ''}</p>
+    return `<div class="canvas-state"><p><span class="badge">${esc(x.cst[c.status] || c.status)}</span>${c.size?.label ? ` <span class="small muted">${esc(x.canvasPick)}: ${esc(cm(c.size.label))}</span>` : ''}</p>${c.wish ? `<p class="small muted">${esc(x.canvasWish)}: ${esc(c.wish)}</p>` : ''}
 ${c.number ? `<p class="small">${esc(x.tracking)}: ${esc(c.carrier || '')} <code>${esc(c.number)}</code>${tr ? ` <a href="${esc(tr)}" target="_blank" rel="noopener">↗</a>` : ''}</p>` : `<p class="small muted">${esc(x.canvasDone)}</p>`}
 <ol class="canvas-steps small">${(c.history || []).map((s) => `<li>${esc(x.cst[s.status] || s.status)} · ${esc(new Date(s.at).toLocaleDateString(lang))}</li>`).join('')}</ol></div>`;
   }
   const t = JSON.stringify({ ...x.err, BELOW_MIN: fill(x.err.BELOW_MIN, { min: usd(lang, cfg.canvasMin) }), done: x.canvasDone, fail: x.err.WALLET });
   const f = (k, type = 'text', req = true, extra = '') => `<label class="field"><span>${esc(x.f[k])}</span><input name="${k}" type="${type}" ${req ? 'required' : ''} ${extra}></label>`;
-  return `<details class="canvas-claim"><summary class="btn gold">${esc(x.canvasClaim)}</summary><p class="small muted">${esc(x.canvasOnce)}</p>
-<form data-canvas-claim data-work="${esc(work.id)}" data-lang="${lang}" data-t="${esc(t)}">${f('name', 'text', true, 'autocomplete="name" minlength="2" maxlength="80"')}${f('street', 'text', true, 'autocomplete="address-line1" minlength="3" maxlength="120"')}${f('extra', 'text', false, 'autocomplete="address-line2" maxlength="120"')}
+  const sizes = h.sizes || [];
+  const rec = sizes.length ? `<section class="canvas-rec"><h3>${esc(x.canvasRec)}</h3>${canvasScene(env, lang, work, sizes)}
+<dl><dt>${esc(x.canvasKind)}</dt><dd>${esc(x.canvasKindText)}</dd><dt>${esc(x.canvasSize)}</dt><dd><b>${esc(cm(sizes[0].label))}</b><br><span class="small muted">${esc(x.canvasWhy)}</span></dd></dl></section>` : '';
+  const pick = `${sizes.length ? `<label class="field size"><span>${esc(x.canvasPick)}</span><select name="size" data-canvas-size>${sizes.map((s) => `<option value="${esc(s.label)}" data-cm="${s.cm.join(',')}">${esc(cm(s.label))}${s.best ? ` – ${esc(x.canvasBest)}` : ''}</option>`).join('')}</select></label>` : ''}
+<label class="field wide"><span>${esc(x.canvasWish)}</span><textarea name="wish" rows="2" maxlength="300" placeholder="${esc(x.canvasWishPh)}"></textarea><span class="small muted">${esc(x.canvasWishNote)}</span></label>`;
+  return `<details class="canvas-claim"><summary class="btn gold">${esc(x.canvasClaim)}</summary><p class="small muted">${esc(x.canvasOnce)}</p>${rec}
+<form data-canvas-claim data-work="${esc(work.id)}" data-lang="${lang}" data-t="${esc(t)}">${pick}${f('name', 'text', true, 'autocomplete="name" minlength="2" maxlength="80"')}${f('street', 'text', true, 'autocomplete="address-line1" minlength="3" maxlength="120"')}${f('extra', 'text', false, 'autocomplete="address-line2" maxlength="120"')}
 ${f('zip', 'text', true, 'autocomplete="postal-code" minlength="2" maxlength="20"')}${f('city', 'text', true, 'autocomplete="address-level2" minlength="2" maxlength="80"')}${f('region', 'text', false, 'autocomplete="address-level1" maxlength="80"')}${f('country', 'text', true, 'autocomplete="country-name" minlength="2" maxlength="60"')}
 ${f('phone', 'tel', true, 'autocomplete="tel" pattern="[+0-9][0-9 ()/-]{4,}" maxlength="30"')}${f('email', 'email', true, 'autocomplete="email" maxlength="120"')}
 <button class="btn gold">${esc(x.canvasSend)}</button><p class="small" data-canvas-msg></p></form></details>`;

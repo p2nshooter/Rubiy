@@ -212,13 +212,19 @@ export async function holdings(env, wallets) {
 }
 
 // ---------- free canvas for NFTs from the admin's minimum price ----------
-// Recommended size: the largest artist canvas (cotton, unframed) offered for the work in the shop.
-export async function canvasSize(env, work, lang = 'de') {
+// The unframed artist canvas sizes (cotton) that fit the work, largest first; the largest is our recommendation. The member
+// takes it, picks another size or writes a wish (owner, 28 Dec 2026: „rekomendasi canvas terbaik dan ukuran terbaik atau
+// sesuai keinginan anda dengan rekomendasi kami yg muncul di portal anda“).
+export async function canvasSizes(env, work, lang = 'de') {
   const [catalog, rates] = await Promise.all([loadCatalog(env), loadRates(env)]);
   const line = offers(env, work, catalog, rates, 'DE', lang).find((o) => o.key === 'leinwand-baumwolle');
-  const v = (line?.variants || []).filter((x) => x.size).sort((a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1])[0];
-  return v ? { cm: v.size, label: `${v.size[0]} × ${v.size[1]} cm` } : null;
+  const seen = new Set();
+  return (line?.variants || []).filter((x) => x.size).sort((a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1])
+    .map((v) => ({ cm: v.size, label: `${v.size[0]} × ${v.size[1]} cm` }))
+    .filter((x) => !seen.has(x.label) && seen.add(x.label))
+    .map((x, i) => (i ? x : { ...x, best: true }));
 }
+export const pickSize = (sizes, want) => sizes.find((x) => x.label === String(want || '')) || sizes[0] || null;
 
 const clip = (v, max) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
 export function cleanAddress(b) {
@@ -247,7 +253,7 @@ export async function claimCanvas(env, wallets, b, lang = 'de') {
   const address = cleanAddress(b);
   if (!address) return { error: 'INPUT', status: 400 };
   const at = new Date().toISOString();
-  const doc = { work: id, wallet: holder, usd, size: await canvasSize(env, work, 'de'), address, lang, status: 'requested', at, history: [{ status: 'requested', at }] };
+  const doc = { work: id, wallet: holder, usd, size: pickSize(await canvasSizes(env, work, 'de'), b.size), wish: clip(b.wish, 300), address, lang, status: 'requested', at, history: [{ status: 'requested', at }] };
   if (!(await createJSON(env.DATA, `canvas/${id}.json`, doc))) return { error: 'TAKEN', status: 409 };
   await log(env, 'canvas-claim', { work: id });
   return { ok: true, doc };

@@ -87,3 +87,13 @@ document.querySelectorAll('[data-canvas-claim]').forEach((f) => f.addEventListen
   msg.className = r.ok ? 'okay small' : 'bad small';
   if (r.ok) setTimeout(() => location.reload(), 1500); else btn.disabled = false;
 }));
+// Another canvas size: the picture on the wall changes with it (centimetres, src/nft-pages.js canvasScene).
+document.querySelectorAll('[data-canvas-size]').forEach((sel) => sel.addEventListener('change', () => {
+  const svg = sel.closest('details')?.querySelector('.canvas-scene');
+  const [w, h] = String(sel.selectedOptions[0]?.dataset.cm || '').split(',').map(Number);
+  if (!svg || !w || !h) return;
+  const x = Number(svg.dataset.cx) - w / 2, y = Number(svg.dataset.by) - h;
+  for (const [el, d] of [[svg.querySelector('image'), 0], [svg.querySelector('.shade'), 3]]) {
+    for (const [k, v] of Object.entries({ x: x + (d ? 2 : 0), y: y + d, width: w, height: h })) el.setAttribute(k, v);
+  }
+}));

@@ -115,7 +115,7 @@ async function canvasPage(env, lang) {
     const tr = trackLink(c);
     return `<article class="admin-card"><h2>${esc(titleOf(byId.get(c.work), lang))} <code class="small">${esc(c.work)}</code></h2>
 <dl class="kv"><dt>${esc(t.kStatus)}</dt><dd><b>${esc(t.kSt[c.status] || c.status)}</b></dd><dt>${esc(t.kAt)}</dt><dd>${esc(String(c.at).slice(0, 16).replace('T', ' '))}</dd>
-<dt>${esc(t.kValue)}</dt><dd>${esc(new Intl.NumberFormat(intlOf(lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(c.usd) || 0))}</dd><dt>${esc(t.kSize)}</dt><dd>${esc(c.size?.label || '—')}</dd>
+<dt>${esc(t.kValue)}</dt><dd>${esc(new Intl.NumberFormat(intlOf(lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(c.usd) || 0))}</dd><dt>${esc(t.kSize)}</dt><dd>${esc(c.size?.label || '—')}${c.size?.best ? ` <span class="small muted">(${esc(t.kBest)})</span>` : ''}</dd>${c.wish ? `<dt>${esc(t.kWish)}</dt><dd><b>${esc(c.wish)}</b></dd>` : ''}
 <dt>${esc(t.kAddress)}</dt><dd>${addr}</dd><dt>${esc(t.kContact)}</dt><dd>${esc(a.phone || '')}<br>${esc(a.email || '')}</dd><dt>${esc(t.kWallet)}</dt><dd><code>${esc(c.wallet || '')}</code></dd>
 ${c.number ? `<dt>${esc(t.kNumber)}</dt><dd>${esc(c.carrier || '')} <code>${esc(c.number)}</code>${tr ? ` <a href="${esc(tr)}" target="_blank" rel="noopener">↗</a>` : ''}</dd>` : ''}</dl>
 <p>${dlLinks(t, c.work)}</p>
