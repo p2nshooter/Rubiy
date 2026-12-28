@@ -45,7 +45,7 @@ const cents = (v) => Math.round(Number(v) * 100);
 // ---------- fake servers ----------
 const pp = { orders: new Map(), n: 0, captureStatus: 'COMPLETED', tracks: [] };
 const pf = { orders: [], sent: [] };
-const pful = { orders: [], cancelled: [], status: 'pending' };
+const pful = { orders: [], cancelled: [], status: 'pending', pdf: '', asked: 0 };
 const CONTRACT = `0x${'11'.repeat(20)}`;
 const chain = { receipts: new Map() };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -55,6 +55,7 @@ globalThis.fetch = async (input, init = {}) => {
   const body = init.body ? JSON.parse(typeof init.body === 'string' && init.body.startsWith('{') ? init.body : '{}') : {};
   if (url.host === 'api-m.paypal.com') {
     if (url.pathname === '/v1/oauth2/token') return json({ access_token: 'T', expires_in: 3600 });
+    if (url.pathname === '/v1/notifications/verify-webhook-signature') return json({ verification_status: 'SUCCESS' });
     if (url.pathname === '/v2/checkout/orders' && method === 'POST') {
       const u = body.purchase_units[0];
       const items = u.items.reduce((n, i) => n + cents(i.unit_amount.value) * Number(i.quantity), 0);
@@ -95,6 +96,8 @@ globalThis.fetch = async (input, init = {}) => {
       pful.orders.push(body);
       return json({ code: 200, result: { id: 9000 + pful.orders.length, external_id: body.external_id, status: 'pending', costs: { subtotal: '5.95', shipping: '4.99', total: '12.50' } } });
     }
+    // API v2: Printful's invoice for an order as a base64 PDF, once it has one
+    if (/^\/v2\/orders\/\d+\/invoices$/.test(url.pathname)) { pful.asked += 1; return pful.pdf ? json({ data: { media_type: 'application/pdf', content: pful.pdf } }) : json({ status: 404, detail: 'Not found' }, 404); }
     const g = url.pathname.match(/^\/orders\/@(.+)$/);
     if (g) {
       const i = pful.orders.findIndex((o) => o.external_id === decodeURIComponent(g[1]));
@@ -397,7 +400,8 @@ test('Printful: paid → one Printful order sent to production with the private 
   const ih = await inv.text();
   const paidOrder = JSON.parse(env.DATA.m.get(`orders/${id}.json`).body);
   assert.match(ih, /Rechnung/);
-  assert.ok(ih.includes(`RE-${id.slice(3)}`));
+  const { invoiceOf } = await import('../src/invoices.js');
+  assert.ok(ih.includes((await invoiceOf(env, paidOrder)).no), 'the running invoice number');
   assert.ok(ih.includes(new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(paidOrder.total)), 'the total the buyer paid');
   for (const cost of ['12,50', '12.50', '5,95', '5.95', '4,99', '4.99', '9001', 'Printful ↗']) assert.ok(!ih.includes(cost), `no print-shop figure on the buyer's invoice (${cost})`);
   assert.equal((await req(`/bestellung/${id}/rechnung?k=wrong`)).status, 404);
@@ -490,4 +494,141 @@ test('Printful webhook registration names the store (account token) and keeps th
   assert.ok(pful.hook.types.includes('package_shipped'));
   assert.equal((await env.DATA.get('config/printful-store.json').then((o) => o.json())).id, '4242');
   assert.equal((await env.DATA.get('config/printful-webhook.json').then((o) => o.json())).ok, true);
+});
+
+// ---------- Invoices (owner, 28 Dec 2026): the buyer's from the price paid to rubiy.de, the print shops' bills apart ----------
+const DOC = (id) => JSON.parse(env.DATA.m.get(`orders/${id}.json`).body);
+const books = await import('../src/invoices.js');
+const { sign } = await import('../src/util.js');
+const buy = async (what = cart, lang = 'de') => {
+  const { id, paypal } = await (await post('/api/checkout', { cart: what, country: 'DE', lang })).json();
+  pp.orders.get(paypal).status = 'APPROVED';
+  assert.equal((await post('/api/checkout/capture', { paypal })).status, 200);
+  return { id, paypal, k: await sign(env, 'order', id) };
+};
+const paypalEvent = async (type, resource) => {
+  await env.DATA.put('config/paypal-webhook-live.json', JSON.stringify({ id: 'WH1' }));
+  return req('/api/paypal/webhook', { method: 'POST', body: JSON.stringify({ id: `EV${Math.random()}`, event_type: type, create_time: '2026-12-28T10:00:00Z', resource }), headers: { 'content-type': 'application/json' } });
+};
+const eurDe = (n) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n);
+const adminReq = async (path, init = {}) => {
+  const exp = Math.floor(Date.now() / 1000) + 3600;
+  return req(path, { ...init, headers: { ...(init.headers || {}), cookie: `rb_admin=${exp}.${await sign(env, 'admin', 'session', exp)}; rb_admin_lang=id`, origin: 'https://rubiy.de' } });
+};
+
+test('invoice: written once at payment with a running number, and later changes of the seller data do not touch it', async () => {
+  await env.DATA.put('config/impressum.json', JSON.stringify({ operator: 'Rubiy Studio', person: 'Erste Person', street: 'Weg 1', zip: '10115', city: 'Berlin', country: 'Deutschland', taxMode: 'vat', taxNo: '12/345/67890' }));
+  const a = await buy(), b = await buy();
+  const [ia, ib] = [await books.invoiceOf(env, DOC(a.id)), await books.invoiceOf(env, DOC(b.id))];
+  assert.match(ia.no, /^RE-\d{4}-\d{5}$/);
+  assert.equal(Number(ib.no.slice(-5)), Number(ia.no.slice(-5)) + 1, 'one after the other, no gap');
+  assert.ok(env.DATA.m.has(`invoices/${ia.at.slice(0, 7)}/${ia.no}.json`), 'written at payment, before anyone looks');
+  assert.equal(ia.total, DOC(a.id).total);
+  assert.equal(ia.tax.mode, 'vat');
+  assert.equal(cents(ia.tax.net) + cents(ia.tax.vat), cents(ia.total));
+  await env.DATA.put('config/impressum.json', JSON.stringify({ operator: 'Neuer Name', taxMode: 'small' }));
+  const page = await (await req(`/bestellung/${a.id}/rechnung?k=${a.k}`)).text();
+  for (const x of [ia.no, 'Rubiy Studio', 'Weg 1', '12/345/67890', 'Erika Mustermann', eurDe(ia.total), eurDe(ia.tax.vat), 'data-print', '/cetak.js']) assert.ok(page.includes(x), x);
+  assert.ok(!page.includes('Neuer Name') && !/onclick=/.test(page));
+  assert.equal((await books.invoiceOf(env, DOC(a.id))).no, ia.no, 'the same document again');
+  const many = await Promise.all([1, 2, 3].map(() => books.invoiceOf(env, { ...DOC(a.id), id: 'RB-261228-AAAAAA' })));
+  assert.equal(new Set(many.map((d) => d.no)).size, 1, 'asked for at the same moment: one number');
+  // small business: no VAT amount, the legal sentence instead
+  const c = await buy();
+  const small = await (await req(`/bestellung/${c.id}/rechnung?k=${c.k}`)).text();
+  assert.ok(small.includes('§ 19 UStG') && !small.includes('enthaltene MwSt.'));
+});
+
+test('invoice: every language renders, the arabic one from right to left, and a free canvas has none', async () => {
+  const { id, k } = await buy();
+  for (const l of ['', '/en', '/fr', '/id', '/es', '/pt', '/ar', '/hi', '/ja', '/zh', '/ko']) {
+    const r = await req(`${l}/bestellung/${id}/rechnung?k=${k}`);
+    assert.equal(r.status, 200, l);
+    const h = await r.text();
+    assert.ok(!/undefined|NaN|\{\w+\}/.test(h.replace(/<script[\s\S]*?<\/script>/g, '')), `${l}: complete`);
+    assert.equal(/dir="rtl"/.test(h), l === '/ar');
+  }
+  const { INVOICE } = await import('../src/invoice-text.js');
+  for (const l of Object.keys(INVOICE)) assert.deepEqual(Object.keys(INVOICE[l]).sort(), Object.keys(INVOICE.en).sort(), l);
+  const gift = { ...DOC(id), id: 'RB-261228-GGGGGG', gift: 'canvas' };
+  assert.equal(await books.invoiceOf(env, gift), null);
+  await env.DATA.put('orders/RB-261228-GGGGGG.json', JSON.stringify(gift));
+  assert.equal((await req(`/bestellung/RB-261228-GGGGGG/rechnung?k=${await sign(env, 'order', 'RB-261228-GGGGGG')}`)).status, 404);
+});
+
+test('refund: a part corrects the invoice and the order goes on; the whole amount cancels it and stops the print shops', async () => {
+  const { id, k } = await buy(pfCart);
+  const total = DOC(id).total, inv = await books.invoiceOf(env, DOC(id));
+  const refund = (rid, value) => paypalEvent('PAYMENT.CAPTURE.REFUNDED', { id: rid, custom_id: id, amount: { value: value.toFixed(2), currency_code: 'EUR' }, create_time: '2026-12-28T10:00:00Z' });
+  assert.equal((await refund('RF1', 5)).status, 200);
+  assert.equal(DOC(id).status, 'in_production', 'a part of the money back does not end the order');
+  assert.ok(!pful.cancelled.includes(id));
+  let docs = await books.documentsOf(env, DOC(id));
+  assert.deepEqual(docs.map((d) => [d.kind, d.total]), [['invoice', total], ['credit', 5]]);
+  assert.equal(docs[1].of.no, inv.no);
+  const credit = await (await req(`/bestellung/${id}/rechnung?k=${k}&nr=${docs[1].no}`)).text();
+  assert.ok(credit.includes('Rechnungskorrektur') && credit.includes(inv.no) && credit.includes(eurDe(-5)));
+  assert.equal((await req(`/bestellung/${id}/rechnung?k=${k}&nr=RE-2026-99999`)).status, 404, 'no one else\u2019s number');
+  assert.equal((await refund('RF2', total - 5)).status, 200);
+  assert.equal(DOC(id).status, 'refunded');
+  assert.ok(pful.cancelled.includes(id), 'the print shop is told to stop');
+  docs = await books.documentsOf(env, DOC(id));
+  assert.equal(cents(docs.slice(1).reduce((n, d) => n + d.total, 0)), cents(total));
+
+  const x = await buy(pfCart);
+  await paypalEvent('PAYMENT.CAPTURE.REFUNDED', { id: 'RF3', custom_id: x.id, amount: { value: DOC(x.id).total.toFixed(2), currency_code: 'EUR' } });
+  docs = await books.documentsOf(env, DOC(x.id));
+  assert.deepEqual(docs.map((d) => d.kind), ['invoice', 'cancel']);
+  assert.ok((await (await req(`/bestellung/${x.id}/rechnung?k=${x.k}&nr=${docs[1].no}`)).text()).includes('Stornorechnung'));
+  assert.match(await (await req(`/bestellung/${x.id}?k=${x.k}`)).text(), /rechnung\?k=/, 'a refunded order still links its documents');
+});
+
+test('print shops: their bills are filed apart, Printful with its own PDF, and only the owner sees them', async () => {
+  const { id, k } = await buy([...cart, ...pfCart]);
+  const { books: keep } = await import('../src/orders.js');
+  await keep(env, DOC(id));
+  const ym = DOC(id).created.slice(0, 7);
+  const py = JSON.parse(env.DATA.m.get(`supplier/${ym}/printify-${id}.json`).body);
+  assert.deepEqual([py.items, py.shipping, py.total, py.currency], [9, 4.5, 13.5, 'USD']);
+  assert.equal(py.eur, 12.62);
+  assert.ok(!JSON.parse(env.DATA.m.get(`supplier/${ym}/printful-${id}.json`).body).pdf, 'Printful has no file yet');
+  const asked = pful.asked;
+  await keep(env, DOC(id));
+  assert.equal(pful.asked, asked, 'not asked again within six hours');
+  pful.pdf = btoa(`%PDF-1.4 ${'x'.repeat(200)}`);
+  const file = await adminReq(`/admin/bestellung/${id}/rechnung-printful.pdf`);
+  assert.equal(file.headers.get('content-type'), 'application/pdf');
+  assert.equal(JSON.parse(env.DATA.m.get(`supplier/${ym}/printful-${id}.json`).body).pdf, true);
+  assert.ok((await req(`/admin/bestellung/${id}/rechnung-printful.pdf`)).headers.get('content-type') !== 'application/pdf', 'not without the owner\u2019s sign-in');
+  const rec = await (await adminReq(`/admin/bestellung/${id}/beleg-printify`)).text();
+  assert.ok(rec.includes('Catatan pembelian') && rec.includes('13,50'));
+
+  const inv = await books.invoiceOf(env, DOC(id));
+  const list = await (await adminReq(`/admin/rechnungen?bulan=${ym}`)).text();
+  for (const x of ['Buku invoice', inv.no, 'Printify', 'Printful', `/admin/bestellung/${id}/rechnung-printful.pdf`]) assert.ok(list.includes(x), x);
+  assert.match(list, /Data penjual untuk invoice belum lengkap/);
+  assert.ok((await (await adminReq(`/admin/rechnung/${inv.no}`)).text()).includes(inv.no));
+  const csvIn = await (await adminReq(`/admin/rechnungen.csv?bulan=${ym}&buku=cetak`)).text(), csvOut = await (await adminReq(`/admin/rechnungen.csv?bulan=${ym}`)).text();
+  assert.ok(csvIn.includes(`printify;PFO`) && csvIn.includes(';13.50;USD;12.62'));
+  assert.ok(csvOut.includes(inv.no) && !csvOut.includes('13.50'));
+  assert.notEqual((await req('/admin/rechnungen.csv')).headers.get('content-type'), 'text/csv; charset=utf-8', 'the books need the sign-in');
+  const page = await (await req(`/bestellung/${id}/rechnung?k=${k}`)).text();
+  for (const x of ['13,50', '12,50', '12,62', 'Printify ↗', 'supplier']) assert.ok(!page.includes(x), `nothing from the print shops for the buyer (${x})`);
+  pful.pdf = '';
+});
+
+test('NFT: the wallet that bought it finds its invoice in the account, nobody else does', async () => {
+  const buyer = '0x000000000000000000000000000000000000B0B5';
+  const sale = JSON.parse(env.DATA.m.get('nft/sales/moderne-07.json').body);
+  const inv = JSON.parse(env.DATA.m.get('invoices/of/nft-moderne-07.json').body);
+  assert.match(inv.no, /^RE-/, 'issued with the sale');
+  await env.DATA.put('customers/w-test.json', JSON.stringify({ orders: [], cart: [], wallets: [buyer] }));
+  await env.DATA.put('customers/w-other.json', JSON.stringify({ orders: [], cart: [], wallets: ['0x000000000000000000000000000000000000dEaD'] }));
+  const as = async (key) => { const exp = Math.floor(Date.now() / 1000) + 3600; return { cookie: `rb_konto=${encodeURIComponent(`${key}|${exp}|${await sign(env, 'member', key, exp)}`)}` }; };
+  const r = await req('/id/konto/rechnung/moderne-07', { headers: await as('customers/w-test.json') });
+  assert.equal(r.status, 200);
+  const h = await r.text();
+  assert.ok(h.includes(inv.no) && h.includes('ETH') && h.includes(sale.tx) && h.includes('USD') || h.includes('US$'));
+  assert.equal((await req('/id/konto/rechnung/moderne-07', { headers: await as('customers/w-other.json') })).status, 404);
+  assert.equal((await req('/id/konto/rechnung/moderne-07')).status, 404);
 });

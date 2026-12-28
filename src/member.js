@@ -17,6 +17,9 @@ import { loadIndex, loadWork } from './catalog.js';
 import { listPrice, saleConfig } from './nft-config.js';
 import { portalSection } from './nft-pages.js';
 import { soldSet, holdings, saleOf } from './nft-sale.js';
+import { workTitle } from './worktext.js';
+import { nftInvoice } from './invoices.js';
+import { invoicePage, invoiceWord } from './invoice.js';
 import { claimCanvas, canvasOf, canvasChoices } from './kanvas.js';
 import { challenge, proven } from './wallet.js';
 import { nt } from './nft-text.js';
@@ -212,7 +215,7 @@ export async function portal(request, env, lang) {
     const work = await loadWork(env, h.id);
     return work ? canvasChoices(env, work, lang, country) : [];
   }));
-  const my = { country, wallets, button: walletButton(lang, true), items: mine.map((h, i) => ({ ...h, canvas: canvases[i], choices: choices[i], usd: sales[i]?.usd })) };
+  const my = { country, wallets, button: walletButton(lang, true), items: mine.map((h, i) => ({ ...h, canvas: canvases[i], choices: choices[i], usd: sales[i]?.usd, bill: boughtBy(sales[i], wallets) ? `${p}/konto/rechnung/${h.id}` : '' })) };
   const orders = (await Promise.all(doc.orders.slice(0, 100).map((id) => getJSON(env.DATA, `orders/${id}.json`)))).filter(Boolean);
   const total = orders.reduce((n, o) => n + (['refunded', 'cancelled'].includes(o.status) ? 0 : o.total), 0);
   const step = (s) => `<li class="${s.done ? 'done' : ''}"><i></i><b>${esc(BASE[lang].statuses[s.key])}</b><span>${s.at ? esc(new Date(s.at).toLocaleDateString(lang, { day: 'numeric', month: 'short' })) : ''}</span></li>`;
@@ -228,7 +231,7 @@ export async function portal(request, env, lang) {
 <ul class="konto-items">${s.items.map((i) => `<li><img src="${esc(i.image)}" alt="" width="56" height="56" loading="lazy"><span>${esc(i.name)}<small>${esc(i.detail)} · × ${i.qty}</small></span></li>`).join('')}</ul>
 ${['refunded', 'cancelled', 'payment_failed'].includes(o.status) ? '' : `<ol class="track">${s.steps.map(step).join('')}</ol>`}
 ${s.shipments.map((x) => `<p class="small">${esc((x.carrier || '').toUpperCase())} <code>${esc(x.number)}</code>${x.url ? ` <a href="${esc(x.url)}" target="_blank" rel="noopener">↗</a>` : ''}</p>`).join('')}
-<p><a class="btn ghost" href="${p}/bestellung/${esc(o.id)}?k=${esc(k)}">${esc(t.open)} →</a></p>${form}</article>`;
+<p class="btn-row"><a class="btn ghost" href="${p}/bestellung/${esc(o.id)}?k=${esc(k)}">${esc(t.open)} →</a>${!o.gift && (o.history || []).some((h) => h.status === 'paid') ? ` <a class="btn ghost" href="${p}/bestellung/${esc(o.id)}/rechnung?k=${esc(k)}" target="_blank" rel="noopener">${esc(invoiceWord(lang))} (PDF)</a>` : ''}</p>${form}</article>`;
   }));
   const basket = (doc.cart || []).length
     ? `<ul class="konto-items" data-konto-cart>${doc.cart.map((i) => `<li><span>${esc(i.name || i.title || i.work)}<small>${esc(i.label || '')} · × ${i.qty}</small></span></li>`).join('')}</ul>`
@@ -249,6 +252,17 @@ ${sec('nft', nt(lang).title, portalSection(env, lang, index, cfg, sold, my))}`;
   ];
   const label = orders[0]?.payer?.email || orders[0]?.address?.email || (wallets[0] ? `${wallets[0].slice(0, 6)}…${wallets[0].slice(-4)}` : '');
   return frame(lang, t.title, body, nav, `<b>${esc(t.title)}</b>${esc(label)}`);
+}
+
+// The invoice of an NFT, for the wallet that bought it (a later owner did not pay rubiy.de).
+const boughtBy = (sale, wallets) => Boolean(sale?.to && (wallets || []).some((w) => w.toLowerCase() === sale.to.toLowerCase()));
+export async function nftBill(request, env, lang, id) {
+  const key = await who(request, env);
+  if (!key) return null;
+  const [doc, sale, work] = await Promise.all([getJSON(env.DATA, key), saleOf(env, id), loadWork(env, id)]);
+  if (!boughtBy(sale, doc?.wallets)) return null;
+  const inv = await nftInvoice(env, sale, work ? workTitle(work, 'en') : '');
+  return inv && invoicePage(inv, lang, { back: `${pre(lang)}/konto#nft`, title: work ? workTitle(work, lang) : '' });
 }
 
 // The wallet button (public/konto.js): asks the wallet for its address, the Worker for the text, the wallet for a free

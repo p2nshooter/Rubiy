@@ -28,7 +28,9 @@ import { quote, settings, multOf, MULT_MIN, MULT_MAX } from './pricing.js';
 import { loadPrintful, productsPage, printfulReady } from './printful.js';
 import { ensurePfWebhook } from './printful-shop.js';
 import { printifyPage, printfulPage, providerData } from './admin-providers.js';
-import { customerInvoice } from './invoice.js';
+import { invoicePage, noInvoicePage, parcelsOf } from './invoice.js';
+import { documentsOf, TAX_MODES } from './invoices.js';
+import { booksPage, booksCsv, booksWord, bookDoc, gapsNote, printfulFile, printifyRecord } from './admin-books.js';
 
 const KEY_FILE = 'private/admin-key.txt';
 const COOKIE = 'rb_admin';
@@ -68,6 +70,7 @@ function shell(lang, title, body, here = '/admin', bare = false) {
   const nav = bare ? [] : [
     ...SECTIONS.map(([id, k, ic]) => sec(id, t[k], ic)),
     { href: '/admin/verkaeufe', label: t.sales, icon: 'chart', on: here.startsWith('/admin/verkaeufe') },
+    { href: '/admin/rechnungen', label: booksWord(lang), icon: 'doc', on: here.startsWith('/admin/rechnung') },
     { href: '/admin/reklamationen', label: t.complaints, icon: 'alert', on: here.startsWith('/admin/reklamationen') },
     { href: '/admin/kanvas', label: t.kLink, icon: 'gem', on: here.startsWith('/admin/kanvas') },
     { group: t.gPrint },
@@ -372,10 +375,11 @@ ${deployed ? `<p class="small">${esc(t.alreadySet)}</p>` : `<p class="small mute
 ${sec('pemakaian', t.freeTier, `<div class="admin-card"><h2>${esc(t.freeTier)}</h2>${usageHtml}</div>`)}
 ${sec('widerruf', t.withdrawals, `<div class="admin-card"><h2>${esc(t.withdrawals)}</h2>${withdrawals.map((w) => `<p><b>${esc(w.order)}</b> · ${esc(w.name)} · ${esc(w.email)} · ${esc(stamp(w.at, lang))} · ${w.scope === 'part' ? `${esc(t.part)}: ${esc(w.note)}` : esc(t.whole)}${w.matched ? '' : ` · ${warnS(t.orderNotFound)}`}
 <br><a href="mailto:${esc(w.email)}?subject=${encodeURIComponent(`Eingangsbestätigung Ihres Widerrufs – ${w.order}`)}&body=${encodeURIComponent(w.receipt || '')}">${esc(t.sendReceipt)}</a> · ${esc(t.refundNote)}</p>`).join('') || `<p class="muted">${esc(t.none)}</p>`}</div>`)}
-${sec('impressum', t.impTitle, `<form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="impressum"><h2>${esc(t.impTitle)}</h2>
+${sec('impressum', t.impTitle, `${gapsNote(c, lang)}<form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="impressum"><h2>${esc(t.impTitle)}</h2>
 <p class="small muted">${esc(t.impNote)}</p><div class="fields">
 ${field('operator', t.fOperator)}${field('person', t.fPerson)}${field('street', t.fStreet)}${field('zip', t.fZip)}${field('city', t.fCity)}${field('country', t.fCountry)}
 ${field('email', t.fEmail, env.CONTACT_EMAIL || 'support@rubiy.de')}${field('phone', t.fPhone)}${field('vatId', t.fVat)}${field('register', t.fRegister)}
+${field('taxNo', t.fTaxNo)}<label class="field"><span>${esc(t.fTaxMode)}</span><select name="taxMode">${TAX_MODES.map((m) => `<option value="${m}"${(c.taxMode || '') === m ? ' selected' : ''}>${esc(t[`tm_${m || 'none'}`])}</option>`).join('')}</select></label>
 ${field('responsible', t.fResponsible)}${field('returnAddress', t.fReturn)}</div>
 <h3>${esc(t.certH)}</h3><div class="fields">${field('certTitle', t.fCertTitle, t.phCertTitle)}${field('certNumber', t.fCertNumber)}${field('certIssuer', t.fCertIssuer, t.phCertIssuer)}${field('certDate', t.fCertDate, t.phCertDate)}</div>
 <button class="btn gold">${esc(t.save)}</button></form>`)}
@@ -386,7 +390,7 @@ ${sec('pemeliharaan', t.maint, `<form class="admin-card" method="post" action="/
   return shell(lang, t.overview, body);
 }
 
-const IMPRESSUM_FIELDS = ['operator', 'person', 'street', 'zip', 'city', 'country', 'email', 'phone', 'vatId', 'register', 'responsible', 'returnAddress', 'certTitle', 'certNumber', 'certIssuer', 'certDate'];
+const IMPRESSUM_FIELDS = ['operator', 'person', 'street', 'zip', 'city', 'country', 'email', 'phone', 'vatId', 'register', 'responsible', 'returnAddress', 'certTitle', 'certNumber', 'certIssuer', 'certDate', 'taxNo', 'taxMode'];
 const back = (q, sec = '') => new Response(null, { status: 303, headers: { ...H, location: `/admin?m=${q}${sec ? `#${sec}` : ''}` } });
 
 export async function admin(request, env, path) {
@@ -484,6 +488,7 @@ async function signedIn(request, env, path, method, url, lang, t) {
     if (type === 'impressum') {
       const doc = Object.fromEntries(IMPRESSUM_FIELDS.map((k) => [k, String(form.get(k) || '').trim().slice(0, 300)]).filter(([, v]) => v));
       if (doc.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(doc.email)) return html(await dashboard(env, lang, t.emailInvalid, true), 400, H);
+      if (!TAX_MODES.includes(doc.taxMode || '')) delete doc.taxMode;
       await putJSON(env.DATA, 'config/impressum.json', { ...doc, updated: new Date().toISOString() });
       return back('impSaved', 'impressum');
     }
@@ -577,7 +582,21 @@ async function signedIn(request, env, path, method, url, lang, t) {
     // the customer's invoice as the customer sees it (sale prices only), in the admin's language
     const o = await getJSON(env.DATA, `orders/${im[1]}.json`);
     if (!o) return html(shell(lang, t.error, `<p class="warn">${esc(t.orderNotFound)}</p>`, path), 404, H);
-    return html(customerInvoice(o, await getJSON(env.DATA, 'config/impressum.json'), lang, { orderUrl: `/admin/bestellung/${o.id}` }), 200, H);
+    const docs = (await documentsOf(env, o)).map((d) => ({ ...d, href: `/admin/rechnung/${d.no}` })), back = `/admin/bestellung/${o.id}`;
+    return html(docs[0] ? invoicePage(docs[0], lang, { parcels: parcelsOf(o), back, docs }) : noInvoicePage(lang, back), 200, H);
+  }
+  // the invoice books: what buyers paid, and what Printify and Printful billed
+  if (path === '/admin/rechnungen') return html(shell(lang, booksWord(lang), await booksPage(env, url, lang), path), 200, H);
+  if (path === '/admin/rechnungen.csv') return booksCsv(env, url, lang);
+  const bd = path.match(/^\/admin\/rechnung\/(RE-\d{4}-\d{5,})$/);
+  if (bd) { const d = await bookDoc(env, bd[1], lang); return d ? html(d, 200, H) : html(shell(lang, t.error, `<p class="warn">${esc(t.orderNotFound)}</p>`, path), 404, H); }
+  const sb = path.match(/^\/admin\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})\/(rechnung-printful\.pdf|beleg-printify)$/);
+  if (sb) {
+    const o = await getJSON(env.DATA, `orders/${sb[1]}.json`);
+    const usd = Number((await loadRates(env))?.usd) || 0;
+    const out = o && (sb[2] === 'beleg-printify' ? printifyRecord(o, usd, lang) : o.printful?.id ? await printfulFile(env, o, usd, lang) : null);
+    if (!out) return html(shell(lang, t.error, `<p class="warn">${esc(t.orderNotFound)}</p>`, path), 404, H);
+    return out instanceof Response ? out : html(out, 200, H);
   }
   const m = path.match(/^\/admin\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})$/);
   if (m) {
