@@ -81,6 +81,14 @@ jobs:
             fi
           fi
           echo "ZONE=$Z" >> "$GITHUB_ENV"
+          # The privacy page says "no analytics": the measuring script Cloudflare adds to free zones by itself stays off
+          # (the page policy blocks it anyway and every visit would show an error in the browser).
+          if [ -n "$Z" ]; then
+            curl -sS "${H[@]}" -X PATCH "$API/zones/$Z/settings/rum" --data '{"value":"off"}' | jq -c '{rum_off: .success, errors: [.errors[]? | {code, message}]}'
+            curl -sS "${H[@]}" "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/rum/site_info/list?per_page=50" | jq -r --arg z "$Z" '.result[]? | select(.ruleset.zone_tag == $z and .auto_install == true) | .site_tag' | while read -r S; do
+              curl -sS "${H[@]}" -X PUT "$API/accounts/$CLOUDFLARE_ACCOUNT_ID/rum/site_info/$S" --data "{\"zone_tag\":\"$Z\",\"auto_install\":false}" | jq -c '{auto_install_off: .success, errors: [.errors[]? | {code, message}]}'
+            done
+          fi
       - name: Install and check
         run: |
           npm ci --no-audit --no-fund

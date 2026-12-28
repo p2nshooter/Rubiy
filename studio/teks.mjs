@@ -38,8 +38,9 @@ async function github(model, messages, maxTokens, temperature) {
       off.add(model); console.log(`  ${model}: 429, retry after ${wait || '?'} s`); return null;
     }
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { if ([400, 401, 403, 404].includes(r.status)) { off.add(model); console.log(`  ${model}: ${r.status} ${String(j?.error?.code || j?.error?.message || '').slice(0, 80)}`); } return null; }
+    if (!r.ok) { if (r.status < 500) off.add(model); console.log(`  ${model}: ${r.status} ${String(j?.error?.code || j?.error?.message || j?.message || '').slice(0, 80)}`); return null; }
     const t = j.choices?.[0]?.message?.content;
+    if (!t) console.log(`  ${model}: empty answer (${j.choices?.[0]?.finish_reason || Object.keys(j).slice(0, 4).join(',')})`);
     return t ? ok(model, t) : null;
   }
   return null;

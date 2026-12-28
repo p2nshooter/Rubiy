@@ -10,12 +10,15 @@ import { EU } from './pricing.js';
 const cdnOf = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 const siteOf = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 export const pre = (lang) => (lang === 'de' ? '' : `/${lang}`);
-export const VERSION = '20261227b';
+export const VERSION = '20261228a';
+// Version of the watermark on the public pictures (studio/derive.mjs WATERMARK_VERSION): part of their address, because
+// browsers and the CDN keep them for a year.
+export const WM = 'wm=2';
 
 export function img(env, w, size = 'w', cls = '', eager = false, lang = 'de') {
   const c = cdnOf(env);
   const alt = esc(workTitle(w, lang));
-  return `<img class="${cls}" src="${c}/${size}/${w.id}.webp?wm=1" ${size === 't' ? '' : `srcset="${c}/t/${w.id}.webp?wm=1 640w, ${c}/w/${w.id}.webp?wm=1 1600w" sizes="(max-width: 700px) 100vw, 60vw"`} width="${w.w}" height="${w.h}" alt="${alt}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" style="background-image:url('${w.lqip || ''}')">`;
+  return `<img class="${cls}" src="${c}/${size}/${w.id}.webp?${WM}" ${size === 't' ? '' : `srcset="${c}/t/${w.id}.webp?${WM} 640w, ${c}/w/${w.id}.webp?${WM} 1600w" sizes="(max-width: 700px) 100vw, 60vw"`} width="${w.w}" height="${w.h}" alt="${alt}" ${eager ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async" style="background-image:url('${w.lqip || ''}')">`;
 }
 // Title and story of a work in a language: the studio writes de/en/fr; other languages come from the hand-written
 // files in src/locales/works/, English while a work has no translation yet.
@@ -94,7 +97,7 @@ export function home(env, lang, index, extra = {}) {
   const latest = [...works].sort((a, b) => (b.created || '').localeCompare(a.created || '')).slice(0, 8);
   const halls = GALLERIES.map((g) => {
     const ws = works.filter((w) => w.gallery === g.slug);
-    const thumbs = ws.slice(0, 3).map((w) => `<img src="${cdnOf(env)}/t/${w.id}.webp?wm=1" alt="" loading="lazy" width="${w.w}" height="${w.h}" style="background-image:url('${w.lqip || ''}')">`).join('');
+    const thumbs = ws.slice(0, 3).map((w) => `<img src="${cdnOf(env)}/t/${w.id}.webp?${WM}" alt="" loading="lazy" width="${w.w}" height="${w.h}" style="background-image:url('${w.lqip || ''}')">`).join('');
     return `<a class="hall reveal" href="${p}/galerie/${g.slug}" style="--hall:${g.color}"><span class="numeral">${g.hall}</span>
 <span class="hall-thumbs">${thumbs || '<span class="hall-empty"></span>'}</span><span class="hall-name">${esc(g.name[lang])}</span>
 <span class="hall-line">${esc(g.line[lang])}</span><span class="hall-count">${ws.length} ${esc(t.works)} · ${ws.length} NFT</span></a>`;
@@ -120,10 +123,29 @@ ${latest.length ? `<section class="latest"><header class="section-head reveal"><
 <p class="center"><a class="btn ghost" href="${p}/werke">${esc(t.allWorks)}</a></p></section>` : ''}${extra.nft || ''}
 <section class="how"><header class="section-head reveal"><h2 class="display">${esc(t.howTitle)}</h2></header><ol class="steps">${t.how.map(([h, x], i) => `<li class="reveal"><span class="step-n">${['I', 'II', 'III', 'IV'][i]}</span><h3>${esc(h)}</h3><p>${esc(x)}</p></li>`).join('')}</ol></section>`;
   return page(env, lang, {
-    path: '/', body, intro: true, chatHint: true, bodyClass: 'home', image: hero ? `${cdnOf(env)}/og/${hero.id}.jpg?wm=1` : undefined,
+    path: '/', body, intro: true, chatHint: true, bodyClass: 'home', image: hero ? `${cdnOf(env)}/og/${hero.id}.jpg?${WM}` : undefined,
     jsonld: { '@context': 'https://schema.org', '@type': 'ArtGallery', name: 'Rubiy', url: siteOf(env), description: t.description },
   });
 }
+
+// ---------- Page numbers: the collection grows every day, so lists are cut into pages of PER works ----------
+export const PER = 48;
+export const pageNo = (url) => Math.max(1, Math.min(9999, Math.floor(Number(url?.searchParams?.get('seite'))) || 1));
+export function cut(list, n) {
+  const pages = Math.max(1, Math.ceil(list.length / PER)), at = Math.min(n, pages);
+  return { rows: list.slice((at - 1) * PER, at * PER), at, pages };
+}
+// `href(n)` gives the address of page n.
+export function pager({ at, pages }, href) {
+  if (pages < 2) return '';
+  const show = [...new Set([1, at - 2, at - 1, at, at + 1, at + 2, pages])].filter((n) => n >= 1 && n <= pages).sort((a, b) => a - b);
+  const link = (n, label, rel = '') => `<a href="${esc(href(n))}"${rel ? ` rel="${rel}"` : ''}>${label}</a>`;
+  let last = 0;
+  const nums = show.map((n) => { const gap = n - last > 1 ? '<i>…</i>' : ''; last = n; return `${gap}${n === at ? `<b aria-current="page">${n}</b>` : link(n, n)}`; }).join('');
+  return `<nav class="pager" aria-label="${at} / ${pages}">${at > 1 ? link(at - 1, '←', 'prev') : ''}${nums}${at < pages ? link(at + 1, '→', 'next') : ''}</nav>`;
+}
+const newest = (works) => [...works].sort((a, b) => (b.created || '').localeCompare(a.created || '') || a.id.localeCompare(b.id));
+const withPage = (path, n) => (n > 1 ? `${path}${path.includes('?') ? '&' : '?'}seite=${n}` : path);
 
 export function card(env, lang, w) {
   const g = gallery(w.gallery);
@@ -132,24 +154,29 @@ export function card(env, lang, w) {
 }
 
 // ---------- Gallery hall ----------
-export function hallPage(env, lang, g, works) {
+export function hallPage(env, lang, g, all, no = 1) {
   const t = T[lang];
   const i = GALLERIES.indexOf(g);
   const prev = GALLERIES[(i + 9) % 10], next = GALLERIES[(i + 1) % 10];
+  const works = newest(all), cutTo = cut(works, no), path = `/galerie/${g.slug}`;
   const body = `<section class="hall-head" style="--hall:${g.color}"><p class="numeral big">${g.hall}</p><p class="kicker">${esc(t.hall)} ${g.hall}</p>
 <h1 class="display">${esc(g.name[lang])}</h1><p class="lead">${esc(g.line[lang])}</p><p class="hall-total">${works.length} ${esc(t.works)} · ${works.length} NFT</p></section>
-<section class="wall-grid hall-grid" style="--hall:${g.color}">${works.map((w) => card(env, lang, w)).join('') || `<p class="center muted">${esc(t.soon)}</p>`}</section>
+<section class="wall-grid hall-grid" style="--hall:${g.color}">${cutTo.rows.map((w) => card(env, lang, w)).join('') || `<p class="center muted">${esc(t.soon)}</p>`}</section>${pager(cutTo, (n) => `${pre(lang)}${withPage(path, n)}`)}
 <nav class="hall-nav"><a href="${pre(lang)}/galerie/${prev.slug}">← ${prev.hall} · ${esc(prev.name[lang])}</a><a href="${pre(lang)}/galerie/${next.slug}">${next.hall} · ${esc(next.name[lang])} →</a></nav>`;
-  return page(env, lang, { path: `/galerie/${g.slug}`, title: `${g.name[lang]} – ${t.hall} ${g.hall} · Rubiy`, description: g.line[lang], body, active: 'halls', bodyClass: 'hall-page', image: works[0] ? `${cdnOf(env)}/og/${works[0].id}.jpg` : undefined });
+  return page(env, lang, { path: withPage(path, cutTo.at), title: `${g.name[lang]} – ${t.hall} ${g.hall} · Rubiy`, description: g.line[lang], body, active: 'halls', bodyClass: 'hall-page', image: works[0] ? `${cdnOf(env)}/og/${works[0].id}.jpg?${WM}` : undefined });
 }
 
-export function worksPage(env, lang, index) {
-  const t = T[lang];
-  const works = index?.works || [];
+export function worksPage(env, lang, index, url) {
+  const t = T[lang], p = pre(lang);
+  const works = newest(index?.works || []);
+  const g = gallery(url?.searchParams?.get('g') || '');
+  const path = g ? `/werke?g=${g.slug}` : '/werke';
+  const cutTo = cut(g ? works.filter((w) => w.gallery === g.slug) : works, pageNo(url));
+  const count = (slug) => works.filter((w) => w.gallery === slug).length;
   const body = `<section class="section-head"><h1 class="display">${esc(t.allWorks)}</h1><p class="lead count">${works.length} ${esc(t.works)} · ${works.length} NFT</p></section>
-<div class="filters" role="tablist">${['<button class="on" data-filter="*">∗</button>', ...GALLERIES.map((g) => `<button data-filter="${g.slug}" style="--hall:${g.color}">${g.hall} · ${esc(g.name[lang])} (${works.filter((w) => w.gallery === g.slug).length})</button>`)].join('')}</div>
-<section class="wall-grid" data-filterable>${works.map((w) => card(env, lang, w).replace('class="card reveal"', `class="card reveal" data-hall="${w.gallery}"`)).join('')}</section>`;
-  return page(env, lang, { path: '/werke', title: `${t.allWorks} · Rubiy`, body, active: 'works' });
+<nav class="filters" aria-label="${esc(t.nav.galleries)}"><a href="${p}/werke" class="${g ? '' : 'on'}">∗ ${works.length}</a>${GALLERIES.map((h) => `<a href="${p}/werke?g=${h.slug}" class="${g === h ? 'on' : ''}" style="--hall:${h.color}">${h.hall} · ${esc(h.name[lang])} (${count(h.slug)})</a>`).join('')}</nav>
+<section class="wall-grid">${cutTo.rows.map((w) => card(env, lang, w)).join('') || `<p class="center muted">${esc(t.soon)}</p>`}</section>${pager(cutTo, (n) => `${p}${withPage(path, n)}`)}`;
+  return page(env, lang, { path: withPage(path, cutTo.at), title: `${t.allWorks}${g ? ` · ${g.name[lang]}` : ''}${cutTo.at > 1 ? ` · ${cutTo.at}` : ''} · Rubiy`, description: `${t.hallsText} ${works.length} ${t.works}.`, body, active: 'works' });
 }
 
 // The buyer's choice of print shop (owner, 26 Dec 2026), with the honest word on why a print costs more than its printing.
@@ -191,9 +218,9 @@ ${printerChoice(t)}
   const site = siteOf(env);
   return page(env, lang, {
     path: `/werk/${w.id}`, title: `${workTitle(w, lang)} – ${g.name[lang]} · Rubiy`, description: workStory(w, lang).split('\n')[0].slice(0, 155),
-    image: `${cdnOf(env)}/og/${w.id}.jpg?wm=1`, ogType: 'product', body, bodyClass: 'work-page', active: 'works',
+    image: `${cdnOf(env)}/og/${w.id}.jpg?${WM}`, ogType: 'product', body, bodyClass: 'work-page', active: 'works',
     jsonld: {
-      '@context': 'https://schema.org', '@type': 'VisualArtwork', name: workTitle(w, lang), image: `${cdnOf(env)}/w/${w.id}.webp?wm=1`, url: `${site}${p}/werk/${w.id}`,
+      '@context': 'https://schema.org', '@type': 'VisualArtwork', name: workTitle(w, lang), image: `${cdnOf(env)}/w/${w.id}.webp?${WM}`, url: `${site}${p}/werk/${w.id}`,
       artform: 'Painting (digital original)', creator: { '@type': 'Organization', name: 'Rubiy Studio' }, isPartOf: { '@type': 'Collection', name: g.name[lang] },
       offers: ctx.lowPrice ? { '@type': 'AggregateOffer', priceCurrency: 'EUR', lowPrice: ctx.lowPrice, highPrice: ctx.highPrice, offerCount: ctx.offers.reduce((n, o) => n + o.variants.length, 0), availability: 'https://schema.org/InStock' } : undefined,
     },
@@ -206,7 +233,7 @@ export function cartPage(env, lang, ctx) {
   const countries = EU.map((c) => `<option value="${c}" ${c === ctx.country ? 'selected' : ''}>${esc(COUNTRIES[c][lang])}</option>`).sort((a, b) => a.localeCompare(b, lang)).join('');
   const body = `<section class="narrow cart-page"><h1 class="display">${esc(t.cartTitle)}</h1>
 <label class="field"><span>${esc(t.country)}</span><select data-cart-country>${countries}</select></label>
-<div data-cart-list><p class="muted">${esc(t.cartEmpty)}</p></div><div class="total" data-cart-total hidden></div>
+<div data-cart-list data-browse="${esc(t.allWorks)}"><p class="muted">${esc(t.cartEmpty)}</p></div><div class="total" data-cart-total hidden></div>
 <div id="paypal-buttons" class="paypal" data-paypal="${esc(ctx.clientId || '')}"></div><p class="muted small" data-pay-msg>${ctx.clientId ? '' : esc(t.payOff)}</p>
 <p class="small muted">${esc(t.checkoutNote)}</p></section>`;
   return page(env, lang, { path: '/warenkorb', title: `${t.cartTitle} · Rubiy`, body, bodyClass: 'cart-body' });
@@ -247,7 +274,7 @@ export function lookupPage(env, lang) {
 
 export function notFound(env, lang) {
   const t = T[lang];
-  return page(env, lang, { path: '/404', title: '404 · Rubiy', body: `<section class="narrow center"><p class="numeral big">404</p><p class="lead">${esc(t.notFoundPage)}</p><p><a class="btn gold" href="${pre(lang) || '/'}">${esc(t.home)}</a></p></section>`, extraHead: '<meta name="robots" content="noindex">' });
+  return page(env, lang, { path: '/404', title: '404 · Rubiy', body: `<section class="narrow center"><h1 class="err-code">404</h1><p class="lead">${esc(t.notFoundPage)}</p><p><a class="btn gold" href="${pre(lang) || '/'}">${esc(t.home)}</a></p></section>`, extraHead: '<meta name="robots" content="noindex">' });
 }
 
 export function textPage(env, lang, path, title, html, opts = {}) {

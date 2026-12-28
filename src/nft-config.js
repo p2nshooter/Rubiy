@@ -28,7 +28,7 @@ export const traitsOf = (id) => PRICES[id] || null;
 
 export const workOf = (slug, n) => `${slug}-${String(n).padStart(2, '0')}`;
 export function tokenOf(id) {
-  const m = /^([a-z-]+)-(\d{2,3})$/.exec(String(id || ''));
+  const m = /^([a-z-]+)-(\d{2,4})$/.exec(String(id || ''));
   return m && gallery(m[1]) ? { slug: m[1], n: Number(m[2]) } : null;
 }
 

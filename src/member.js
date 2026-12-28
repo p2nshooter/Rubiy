@@ -33,8 +33,8 @@ export const TX = {
     open: 'Bestellung öffnen', basket: 'Ihr Warenkorb', basketEmpty: 'Ihr Warenkorb ist leer.', toBasket: 'Zum Warenkorb', spent: 'Bestellungen gesamt',
     complain: 'Problem mit der Lieferung melden', kind: 'Worum geht es?', kinds: { damaged: 'Ware beschädigt angekommen', wrong: 'Falscher Artikel oder falsche Größe', quality: 'Druckqualität', missing: 'Sendung nicht angekommen', other: 'Etwas anderes' },
     describe: 'Beschreibung (bitte mit Fotos per E-Mail nachreichen, falls vorhanden)', send: 'Reklamation senden',
-    printify: 'Unsere Werke werden von unserem Druckpartner Printify im Lieferland gedruckt und versendet. Druck- und Versandmängel klärt der Printify-Kundendienst: Wir leiten Ihre Meldung sofort dorthin weiter und melden uns mit dem Ergebnis – in der Regel kostenloser Neudruck oder Erstattung.',
-    sent: 'Danke – Ihre Meldung ist eingegangen und wird an den Printify-Kundendienst weitergeleitet.', already: 'Für diese Bestellung liegt bereits eine Meldung vor.',
+    printify: 'Unsere Werke werden von dem Druckpartner gedruckt und versendet, den Sie gewählt haben (Printify oder Printful). Druck- und Versandmängel klärt dessen Kundendienst: Wir leiten Ihre Meldung sofort dorthin weiter und melden uns mit dem Ergebnis – in der Regel kostenloser Neudruck oder Erstattung.',
+    sent: 'Danke – Ihre Meldung ist eingegangen und wird an den Kundendienst der Druckerei weitergeleitet.', already: 'Für diese Bestellung liegt bereits eine Meldung vor.',
     wrong: 'Bestellnummer oder E-Mail-Adresse stimmen nicht.', error: 'Das hat nicht geklappt. Bitte später erneut versuchen.',
   },
   en: {
@@ -43,8 +43,8 @@ export const TX = {
     open: 'Open order', basket: 'Your basket', basketEmpty: 'Your basket is empty.', toBasket: 'Go to basket', spent: 'Orders in total',
     complain: 'Report a problem with the delivery', kind: 'What is it about?', kinds: { damaged: 'Arrived damaged', wrong: 'Wrong item or size', quality: 'Print quality', missing: 'Parcel did not arrive', other: 'Something else' },
     describe: 'Description (please send photos by e-mail if you have any)', send: 'Send complaint',
-    printify: 'Our works are printed and shipped in your country by our print partner Printify. Print and shipping defects are handled by Printify’s customer service: we forward your report there at once and come back to you with the result – usually a free reprint or a refund.',
-    sent: 'Thank you – your report has been received and is being forwarded to Printify’s customer service.', already: 'There is already a report for this order.',
+    printify: 'Our works are printed and shipped by the print partner you chose (Printify or Printful). Print and shipping defects are handled by its customer service: we forward your report there at once and come back to you with the result – usually a free reprint or a refund.',
+    sent: 'Thank you – your report has been received and is being forwarded to the print shop’s customer service.', already: 'There is already a report for this order.',
     wrong: 'Order number or e-mail address do not match.', error: 'That did not work. Please try again later.',
   },
   fr: {
@@ -53,8 +53,8 @@ export const TX = {
     open: 'Ouvrir la commande', basket: 'Votre panier', basketEmpty: 'Votre panier est vide.', toBasket: 'Aller au panier', spent: 'Total des commandes',
     complain: 'Signaler un problème de livraison', kind: 'De quoi s’agit-il ?', kinds: { damaged: 'Arrivé endommagé', wrong: 'Mauvais article ou format', quality: 'Qualité d’impression', missing: 'Colis non reçu', other: 'Autre chose' },
     describe: 'Description (envoyez les photos par e-mail si possible)', send: 'Envoyer la réclamation',
-    printify: 'Nos œuvres sont imprimées et expédiées dans votre pays par notre partenaire d’impression Printify. Les défauts d’impression et de livraison sont traités par le service client de Printify : nous lui transmettons votre signalement immédiatement et revenons vers vous avec le résultat – en général une réimpression gratuite ou un remboursement.',
-    sent: 'Merci – votre signalement a été reçu et est transmis au service client de Printify.', already: 'Un signalement existe déjà pour cette commande.',
+    printify: 'Nos œuvres sont imprimées et expédiées par le partenaire d’impression que vous avez choisi (Printify ou Printful). Les défauts d’impression et de livraison sont traités par son service client : nous lui transmettons votre signalement immédiatement et revenons vers vous avec le résultat – en général une réimpression gratuite ou un remboursement.',
+    sent: 'Merci – votre signalement a été reçu et est transmis au service client de l’imprimeur.', already: 'Un signalement existe déjà pour cette commande.',
     wrong: 'Le numéro de commande ou l’adresse e-mail ne correspondent pas.', error: 'Cela n’a pas fonctionné. Veuillez réessayer plus tard.',
   },
 };// Other languages: the hand-written locale file (src/locales/<lang>.js, key `account`), English where missing.
@@ -192,7 +192,7 @@ export async function portal(request, env, lang) {
   const p = pre(lang);
   const key = await who(request, env);
   if (!key) {
-    const body = `<section class="admin-card narrow"><p class="kicker">Rubiy</p><h2>${esc(t.title)}</h2><p class="muted">${esc(t.intro)}</p>
+    const body = `<section class="admin-card narrow"><h1>${esc(t.title)}</h1><p class="muted">${esc(t.intro)}</p>
 <form class="lookup" data-konto-login data-msg-wrong="${esc(t.wrong)}" data-msg-error="${esc(t.error)}"><label class="field"><span>${esc(BASE[lang].orderNumber)}</span><input name="id" required pattern="[Rr][Bb]-\\d{6}-[A-Za-z0-9]{6}" placeholder="RB-261221-ABC234" autocomplete="off"></label>
 <label class="field"><span>${esc(BASE[lang].email)}</span><input name="email" type="email" required autocomplete="email"></label><button class="btn gold">${esc(t.login)}</button><p class="muted" data-konto-msg></p></form>
 <div class="wallet-in"><p class="muted">${esc(nt(lang).or)}</p>${walletButton(lang, false)}</div>

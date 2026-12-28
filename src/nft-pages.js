@@ -8,7 +8,7 @@ import { esc } from './util.js';
 import { T } from './i18n.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { CHAINS } from './eth.js';
-import { page, img, pre, cdnOf, siteOf, workTitle, workStory, VERSION } from './pages.js';
+import { page, img, pre, cdnOf, siteOf, workTitle, workStory, cut, pageNo, pager, VERSION, WM } from './pages.js';
 import { nt, fill } from './nft-text.js';
 import { listPrice, traitsOf, tokenOf, usd, num } from './nft-config.js';
 
@@ -59,6 +59,7 @@ export function listPage(env, lang, index, cfg, url, { sold = new Set(), live = 
   const price = (w) => listPrice(cfg, w.id);
   const ws = all.filter((w) => (!g || w.gallery === g) && (f === 'all' || (f === 'sold') === sold.has(w.id)))
     .sort(sort === 'low' ? (a, b) => price(a) - price(b) || a.id.localeCompare(b.id) : sort === 'hall' ? (a, b) => hallNo(a) - hallNo(b) || a.id.localeCompare(b.id) : (a, b) => price(b) - price(a) || a.id.localeCompare(b.id));
+  const cutTo = cut(ws, pageNo(url));
   const href = (o) => { const s = new URLSearchParams({ ...(sort !== 'high' && { sort }), ...(g && { g }), ...(f !== 'all' && { f }), ...o }); for (const [k, v] of [...s]) if (!v) s.delete(k); const z = s.toString(); return `${p}/nft${z ? `?${z}` : ''}`; };
   const link = (o, on, label, style = '') => `<a href="${esc(href(o))}" class="${on ? 'on' : ''}"${style}>${esc(label)}</a>`;
   const min = usd(lang, cfg.canvasMin);
@@ -69,7 +70,7 @@ ${stockBlock(lang, all, sold)}
 <nav class="nft-tools" aria-label="${esc(x.sort)}"><p><span>${esc(x.sort)}</span>${link({ sort: '' }, sort === 'high', x.sortHigh)}${link({ sort: 'low' }, sort === 'low', x.sortLow)}${link({ sort: 'hall' }, sort === 'hall', x.sortHall)}</p>
 <p>${link({ f: '' }, f === 'all', x.all)}${link({ f: 'avail' }, f === 'avail', x.avail)}${link({ f: 'sold' }, f === 'sold', x.sold)}</p>
 <p class="nft-halls">${link({ g: '' }, !g, '∗')}${GALLERIES.map((h) => link({ g: h.slug }, g === h.slug, `${h.hall} · ${h.name[lang]} (${all.filter((w) => w.gallery === h.slug).length})`, ` style="--hall:${h.color}"`)).join('')}</p></nav>
-<section class="wall-grid nft-grid">${ws.map((w) => nftCard(env, lang, w, cfg, sold.has(w.id))).join('') || `<p class="center muted">${esc(t.soon)}</p>`}</section>
+<section class="wall-grid nft-grid" id="nft">${cutTo.rows.map((w) => nftCard(env, lang, w, cfg, sold.has(w.id))).join('') || `<p class="center muted">${esc(t.soon)}</p>`}</section>${pager(cutTo, (n) => `${href({ seite: n > 1 ? String(n) : '' })}#nft`)}
 <section class="nft-how reveal"><h2 class="display small">${esc(x.howTitle)}</h2><ol class="steps">${x.how.map(([h, s], i) => `<li><span class="step-n">${['I', 'II', 'III', 'IV'][i]}</span><h3>${esc(h)}</h3><p>${esc(s)}</p></li>`).join('')}</ol></section>
 <section class="nft-canvas reveal"><h2 class="display small">${esc(fill(x.canvasTitle, { min }))}</h2><p>${esc(fill(x.canvas, { min }))}</p></section>
 <section class="nft-rules"><p class="muted small">${esc(x.rules)}</p></section>`;
@@ -114,9 +115,9 @@ ${row(x.contract, contract ? `<a href="${chain.explorer}/address/${esc(contract)
 ${story ? `<h2 class="display small">${esc(x.about)}</h2><p class="story">${esc(story)}</p>` : ''}</div></section>`;
   return page(env, lang, {
     path: `/nft/${w.id}`, title: `${title} – NFT 1/1 · Rubiy`, scripts: live && !sold ? `<script type="module" src="/nft.js?v=${VERSION}"></script>` : '', description: `${fill(x.workSale, { price: usd(lang, price) })} ${x.benefits[0]}`, body, active: 'nft', bodyClass: 'nft-page',
-    image: `${cdnOf(env)}/og/${w.id}.jpg?wm=1`,
+    image: `${cdnOf(env)}/og/${w.id}.jpg?${WM}`,
     jsonld: {
-      '@context': 'https://schema.org', '@type': 'Product', name: `${title} – NFT 1/1`, sku: `nft-${w.id}`, image: `${cdnOf(env)}/og/${w.id}.jpg?wm=1`, brand: { '@type': 'Brand', name: 'Rubiy' },
+      '@context': 'https://schema.org', '@type': 'Product', name: `${title} – NFT 1/1`, sku: `nft-${w.id}`, image: `${cdnOf(env)}/og/${w.id}.jpg?${WM}`, brand: { '@type': 'Brand', name: 'Rubiy' },
       description: story.slice(0, 300), url: `${siteOf(env)}${p}/nft/${w.id}`,
       offers: { '@type': 'Offer', price: String(price), priceCurrency: 'USD', url: `${siteOf(env)}${p}/nft/${w.id}`, availability: sold ? 'https://schema.org/SoldOut' : live ? 'https://schema.org/InStock' : 'https://schema.org/PreOrder' },
     },
@@ -174,7 +175,7 @@ function mineCards(env, lang, cfg, index, my) {
   const list = items.map((h) => {
     const w = byId.get(h.id);
     const price = h.usd ?? listPrice(cfg, h.id);
-    return `<article class="nft-own"><a href="${p}/nft/${w.id}"><img src="${cdnOf(env)}/t/${w.id}.webp?wm=1" alt="" loading="lazy" width="${w.w}" height="${w.h}"></a><div><b>${esc(workTitle(w, lang))}</b><span class="small muted">${esc(usd(lang, price))}</span>
+    return `<article class="nft-own"><a href="${p}/nft/${w.id}"><img src="${cdnOf(env)}/t/${w.id}.webp?${WM}" alt="" loading="lazy" width="${w.w}" height="${w.h}"></a><div><b>${esc(workTitle(w, lang))}</b><span class="small muted">${esc(usd(lang, price))}</span>
 ${price >= cfg.canvasMin ? canvasBox(env, lang, cfg, h, w) : ''}</div></article>`;
   }).join('');
   return `<div class="admin-card"><h2>${esc(x.wallets)}</h2>${wallets.length ? `<ul class="wallet-list">${wallets.map((a) => `<li><code title="${esc(a)}">${esc(short(a))}</code></li>`).join('')}</ul>` : `<p class="muted">${esc(x.walletNone)}</p>`}${my?.button || ''}</div>
@@ -191,7 +192,7 @@ export function portalSection(env, lang, index, cfg, sold = new Set(), my = null
   }).join('');
   return `<div class="kpis"><div><span>${esc(x.totalWorks)}</span><b>${num(lang, works.length)}</b></div><div><span>${esc(x.totalNfts)}</span><b>${num(lang, works.length)}</b></div><div class="hl"><span>${esc(x.avail)}</span><b>${num(lang, works.length - soldN)}</b></div><div><span>${esc(x.sold)}</span><b>${num(lang, soldN)}</b></div></div>
 ${mineCards(env, lang, cfg, index, my)}
-<div class="admin-card"><h2>${esc(x.title)}</h2><div class="nft-mini">${top.map((w) => `<a href="${p}/nft/${w.id}"><img src="${cdnOf(env)}/t/${w.id}.webp?wm=1" alt="" loading="lazy" width="${w.w}" height="${w.h}"><b>${esc(workTitle(w, lang))}</b><span>${usd(lang, listPrice(cfg, w.id))} · 1/1</span></a>`).join('')}</div>
+<div class="admin-card"><h2>${esc(x.title)}</h2><div class="nft-mini">${top.map((w) => `<a href="${p}/nft/${w.id}"><img src="${cdnOf(env)}/t/${w.id}.webp?${WM}" alt="" loading="lazy" width="${w.w}" height="${w.h}"><b>${esc(workTitle(w, lang))}</b><span>${usd(lang, listPrice(cfg, w.id))} · 1/1</span></a>`).join('')}</div>
 <p><a class="btn gold" href="${p}/nft">${esc(x.viewAll)} →</a></p></div>
 <div class="admin-card"><h2>${esc(x.perHall)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.hall)}</th><th>${esc(x.totalWorks)}</th><th>${esc(x.totalNfts)}</th><th>${esc(x.avail)}</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }

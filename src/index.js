@@ -90,15 +90,15 @@ async function routePage(request, env, url, lang, rest) {
     const [index, cfg, sold] = await Promise.all([loadIndex(env), saleConfig(env), S.soldSet(env)]);
     return pageRes(env, P.home(env, lang, index, { printful: shopOn(env), stock: NP.stockBlock(lang, index?.works || [], sold, { halls: false }), nft: NP.homeSection(env, lang, index, cfg, sold) }));
   }
-  if (rest === '/werke') return pageRes(env, P.worksPage(env, lang, await loadIndex(env)));
+  if (rest === '/werke') return pageRes(env, P.worksPage(env, lang, await loadIndex(env), url));
   let m = rest.match(/^\/galerie\/([a-z-]+)$/);
   if (m) {
     const g = gallery(m[1]);
     if (!g) return notFound();
     const index = await loadIndex(env);
-    return pageRes(env, P.hallPage(env, lang, g, (index?.works || []).filter((w) => w.gallery === g.slug)));
+    return pageRes(env, P.hallPage(env, lang, g, (index?.works || []).filter((w) => w.gallery === g.slug), P.pageNo(url)));
   }
-  m = rest.match(/^\/werk\/([a-z-]+-\d{2,3})$/);
+  m = rest.match(/^\/werk\/([a-z-]+-\d{2,4})$/);
   if (m) {
     const work = await loadWork(env, m[1]);
     if (!work) return notFound();
@@ -147,7 +147,7 @@ async function routePage(request, env, url, lang, rest) {
     const [index, cfg, sold, st] = await Promise.all([loadIndex(env), saleConfig(env), S.soldSet(env), N.nftState(env)]);
     return pageRes(env, NP.listPage(env, lang, index, cfg, url, { sold, live: Boolean(env.NFT_SIGNER_KEY && Object.keys(st?.contracts || {}).some((s) => N.saleContract(st, s))) }));
   }
-  m = rest.match(/^\/nft\/([a-z-]+-\d{2,3})$/);
+  m = rest.match(/^\/nft\/([a-z-]+-\d{2,4})$/);
   if (m) {
     const [work, cfg, st, sold] = await Promise.all([loadWork(env, m[1]), saleConfig(env), N.nftState(env), S.soldSet(env)]);
     if (!work) return notFound();
@@ -165,7 +165,7 @@ async function routePage(request, env, url, lang, rest) {
 
 async function routeApi(request, env, url, path) {
   const method = request.method;
-  let m = path.match(/^\/api\/offers\/([a-z-]+-\d{2,3})$/);
+  let m = path.match(/^\/api\/offers\/([a-z-]+-\d{2,4})$/);
   if (m && method === 'GET') {
     const work = await loadWork(env, m[1]);
     if (!work) return json({ error: 'WORK' }, 404);
@@ -290,7 +290,7 @@ async function backup(env) {
   const day = new Date().toISOString().slice(0, 10);
   const since = Date.now() - 26 * 3600_000;
   let copied = 0;
-  for (const prefix of ['orders/', 'withdrawals/', 'config/', 'events/']) {
+  for (const prefix of ['orders/', 'withdrawals/', 'config/', 'events/', 'customers/', 'wallets/', 'canvas/', 'complaints/', 'invoices/', 'supplier/', 'partners/', 'ledger/', 'payouts/', 'nft/owners', 'nft/sales']) {
     let cursor;
     do {
       const l = await env.DATA.list({ prefix, cursor, limit: 1000 });

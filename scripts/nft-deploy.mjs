@@ -121,7 +121,7 @@ async function renew() {
   if (!Array.isArray(index?.works)) throw new Error('The list of works cannot be read – no older contract is replaced.');
   for (const g of old) {
     const c = st.contracts[g.slug];
-    const ids = index.works.map((w) => String(w?.id || '').match(/^([a-z-]+)-(\d{2,3})$/)).filter((m) => m && m[1] === g.slug).map((m) => Number(m[2]));
+    const ids = index.works.map((w) => String(w?.id || '').match(/^([a-z-]+)-(\d{2,4})$/)).filter((m) => m && m[1] === g.slug).map((m) => Number(m[2]));
     let sold = false;
     for (const n of ids) {
       const r = await read('eth_call', [{ to: c.address, data: call('totalSupply(uint256)', ['uint256'], [n]) }, 'latest']);

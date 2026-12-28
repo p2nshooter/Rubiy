@@ -65,6 +65,11 @@ body.cp-bare { --text: #efe6d6; --muted: #a99c86; --line: rgba(200, 164, 93, .26
 .cp-bare .btn.gold { width: 100%; padding: 14px 18px; border: 0; border-radius: 11px; font-family: 'Cinzel', Georgia, serif; font-weight: 600; letter-spacing: .2em; text-transform: uppercase;
   color: #1b140c; background: linear-gradient(135deg, #f1dba1, #c8a45d 52%, #93702f); box-shadow: 0 12px 34px rgba(200, 164, 93, .26); }
 .cp-bare .btn.gold:hover { filter: brightness(1.07); background: linear-gradient(135deg, #f6e3b0, #d0ad66 52%, #9c7834); }
+.cp-bare .btn.ghost { background: transparent; color: #ecd7a6; border: 1px solid rgba(200, 164, 93, .5); border-radius: 11px; width: 100%; padding: 13px 18px; }
+.cp-bare .btn.ghost:hover { background: rgba(200, 164, 93, .1); color: #f6e9c8; border-color: #c8a45d; }
+.cp-bare .cp-tools select { background: rgba(20, 16, 12, .8); color: #ecd7a6; border-color: rgba(200, 164, 93, .4); }
+.cp-bare .cp-tools select option { background: #17120e; color: #f1e6cf; }
+.cp-bare .wallet-in { margin-top: 18px; padding-top: 16px; border-top: 1px solid rgba(200, 164, 93, .24); } .cp-bare .wallet-in .small { margin-top: 10px; }
 .cp-bare .warn { color: #f2a990; text-align: center; margin-top: 14px; }
 .cp-bare .muted, .cp-bare .small.muted { color: var(--muted); }
 .cp-bare code, .cp-bare b, .cp-bare a { color: #ecd7a6; }
