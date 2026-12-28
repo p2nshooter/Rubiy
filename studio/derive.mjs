@@ -8,22 +8,29 @@
 import sharp from 'sharp';
 
 export const MARK = 'RUBIY.DE';
-export const WATERMARK_VERSION = 1; // raise when the watermark changes: studio/watermark.mjs then redoes every work
+export const WATERMARK_VERSION = 2; // raise when the watermark changes: studio/watermark.mjs then redoes every work
 
-// The watermark for an image of w×h pixels: wide-spaced capitals across the middle, white with a soft dark outline so it
-// reads on light and dark paintings alike, two hairlines framing it.
+// The watermark for an image of w×h pixels (version 2, owner, 28 Dec 2026: „tanda air yg masih blm muncul“ – version 1 was
+// too thin to notice on a phone): RUBIY.DE across two thirds of the width, white with a dark outline and a soft shadow so it
+// reads on light and dark paintings alike, two gold hairlines framing it, and the address small in the lower corner.
 export function markSvg(w, h) {
-  const fs = Math.round(Math.min(w * 0.072, h * 0.16));
+  const fs = Math.round(Math.min(w * 0.088, h * 0.2));
   const ls = Math.round(fs * 0.2);
-  const cx = Math.round(w / 2), base = Math.round(h / 2 + fs * 0.36);
-  const half = Math.round(fs * 3.9), gap = Math.round(fs * 0.95), hw = Math.max(1, Math.round(fs * 0.035));
-  const text = (extra) => `<text x="${cx}" y="${base}" text-anchor="middle" font-family="DejaVu Serif, Liberation Serif, Georgia, serif" font-weight="bold" font-size="${fs}" letter-spacing="${ls}" ${extra}>${MARK}</text>`;
-  const rule = (y) => `<rect x="${cx - half}" y="${y}" width="${half * 2}" height="${hw}" fill="#fff" fill-opacity="0.55"/>`;
+  const cx = Math.round(w / 2 + ls / 2), base = Math.round(h / 2 + fs * 0.36);
+  const half = Math.round(fs * 3.75), gap = Math.round(fs * 0.98), hw = Math.max(1, Math.round(fs * 0.045));
+  const font = 'font-family="DejaVu Serif, Liberation Serif, Georgia, serif" font-weight="bold"';
+  const text = (extra, dy = 0) => `<text x="${cx}" y="${base + dy}" text-anchor="middle" ${font} font-size="${fs}" letter-spacing="${ls}" ${extra}>${MARK}</text>`;
+  const rule = (y) => `<rect x="${Math.round(w / 2) - half}" y="${y + 1}" width="${half * 2}" height="${hw}" fill="#000" fill-opacity="0.35"/><rect x="${Math.round(w / 2) - half}" y="${y}" width="${half * 2}" height="${hw}" fill="#f4dfa8" fill-opacity="0.85"/>`;
+  const cs = Math.max(9, Math.round(w * 0.021)), pad = Math.round(cs * 0.9);
+  const corner = (extra) => `<text x="${w - pad}" y="${h - pad}" text-anchor="end" ${font} font-size="${cs}" letter-spacing="${Math.round(cs * 0.12)}" ${extra}>© ${MARK}</text>`;
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
-<g opacity="0.62">
-${text(`fill="none" stroke="#000" stroke-opacity="0.45" stroke-width="${Math.max(2, Math.round(fs * 0.07))}" stroke-linejoin="round"`)}
-${text('fill="#fff" fill-opacity="0.82"')}
+<defs><filter id="s" x="-10%" y="-60%" width="120%" height="220%"><feGaussianBlur stdDeviation="${(fs * 0.09).toFixed(1)}"/></filter></defs>
+<g opacity="0.8">
+${text('fill="#000" fill-opacity="0.6" filter="url(#s)"', Math.round(fs * 0.05))}
+${text(`fill="none" stroke="#000" stroke-opacity="0.5" stroke-width="${Math.max(2, Math.round(fs * 0.085))}" stroke-linejoin="round"`)}
+${text('fill="#fff" fill-opacity="0.92"')}
 ${rule(Math.round(h / 2 - gap))}${rule(Math.round(h / 2 + gap - hw))}
+${corner(`fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="${Math.max(2, Math.round(cs * 0.16))}" stroke-linejoin="round"`)}${corner('fill="#fff" fill-opacity="0.92"')}
 </g></svg>`);
 }
 
