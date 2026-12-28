@@ -3,7 +3,7 @@
 import { appendFileSync } from 'node:fs';
 import { ready, r2GetJSON } from './cf.mjs';
 
-const DAILY = Number(process.env.DAILY || 50);
+const DAILY = Number(process.env.DAILY || 100);
 const date = new Date().toISOString().slice(0, 10);
 let go = ready();
 let why = go ? '' : 'Cloudflare secrets missing';

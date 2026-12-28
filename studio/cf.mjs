@@ -62,6 +62,14 @@ export async function aiImage(model, prompt, width, height, seed) {
   return Buffer.from(j.result.image, 'base64');
 }
 
+// FLUX.1 [schnell] takes JSON and always paints 1024×1024; same answer shape.
+export async function aiSquare(model, prompt, steps) {
+  const r = await call(`/accounts/${ACC}/ai/run/${model}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prompt, steps }), timeout: 180_000 }, 2);
+  const j = await r?.json?.().catch(() => ({}));
+  if (!j?.result?.image) throw Object.assign(new Error(`image: ${JSON.stringify(j?.errors ?? j ?? {}).slice(0, 240)}`), { status: r?.status });
+  return Buffer.from(j.result.image, 'base64');
+}
+
 // A chat model's answer and the token counts Workers AI bills ({ prompt_tokens, completion_tokens }, or null). Older
 // models answer in result.response, newer ones (Gemma 4, GLM, …) in the OpenAI shape result.choices[0].message.content.
 export async function aiText(model, messages, opts = {}) {

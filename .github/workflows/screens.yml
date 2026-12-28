@@ -58,7 +58,9 @@ jobs:
               await p.waitForTimeout(name === 'home' ? 1200 : 600);
               await p.screenshot({ path: `shots/${tag}-${name}-top.png` });
               if (name === 'home') { await p.waitForTimeout(5000); await p.screenshot({ path: `shots/${tag}-home-after-intro.png` }); }
-              await p.screenshot({ path: `shots/${tag}-${name}-full.png`, fullPage: true });
+              // a picture has at most 16,384 pixels a side: long pages are cut there
+              const high = Math.min(await p.evaluate(() => document.documentElement.scrollHeight), mobile ? 8000 : 16000);
+              await p.screenshot({ path: `shots/${tag}-${name}-full.png`, fullPage: true, clip: { x: 0, y: 0, width: w, height: high } });
             }
             if (mobile) { await p.goto(base + '/'); await p.waitForTimeout(6000); await p.click('.burger').catch(() => {}); await p.waitForTimeout(600); await p.screenshot({ path: 'shots/phone-menu-open.png' }); }
             await ctx.close();
