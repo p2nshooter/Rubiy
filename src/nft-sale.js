@@ -4,10 +4,10 @@
 // wallet (valid 20 minutes) and the buyer's own transaction pays it in ETH or USDC on Base and mints the work
 // (RubiyGallery.buy). The buyer pays the gas. Who owns what is read back from the chain (Transfer events).
 //
-// Set in /admin (src/nft-config.js): the price of every work (default: src/nft-prices.js, $10 – $10 million) and the price
+// Set in /admin (src/nft-config.js): the price of every work (measured by studio/harga.mjs, $50,000 – $100 million) and the price
 // from which the owner of an NFT may claim a free unframed artist canvas, made by Printify or Printful (src/kanvas.js).
 import { cached, createJSON, getJSON, putJSON, remember, update } from './store.js';
-import { CANVAS_MIN, SALE_KEY, defaultPrice, listPrice, saleConfig, tokenOf, workOf } from './nft-config.js';
+import { CANVAS_MIN, NFT_MIN, SALE_KEY, defaultPrice, listPrice, saleConfig, tokenOf, workOf } from './nft-config.js';
 import { CHAINS, call, checksum, isAddress, keccak, rpc, saleDigest, signDigest, toHex } from './eth.js';
 import { chainOf, nftState, saleContract } from './nft.js';
 import { json, readJSON, log } from './util.js';
@@ -216,7 +216,7 @@ export async function holdings(env, wallets) {
 
 // Admin: save the canvas minimum and the prices (only what differs from the table is stored).
 export async function saveSale(env, form) {
-  const cur = (await getJSON(env.DATA, SALE_KEY)) || {};
+  const [cur, cfg] = await Promise.all([getJSON(env.DATA, SALE_KEY).then((x) => x || {}), saleConfig(env)]);
   const next = { ...cur, updated: new Date().toISOString() };
   if (form.canvasMin !== undefined) next.canvasMin = Math.max(1, Math.round(Number(form.canvasMin) || CANVAS_MIN));
   if (form.prices) {
@@ -224,8 +224,8 @@ export async function saveSale(env, form) {
     for (const [id, raw] of Object.entries(form.prices)) {
       if (!tokenOf(id)) continue;
       const v = Number(String(raw).replace(/[^\d.]/g, ''));
-      if (!raw || !v || v === defaultPrice(id)) delete prices[id];
-      else prices[id] = Math.min(1e9, Math.max(1, Math.round(v * 100) / 100));
+      if (!raw || !v || v === defaultPrice(cfg, id)) delete prices[id];
+      else prices[id] = Math.min(1e9, Math.max(NFT_MIN, Math.round(v * 100) / 100));
     }
     next.prices = prices;
   }

@@ -239,3 +239,63 @@ test('a wallet linked to one account cannot be linked to another', async () => {
   const { r } = await walletSession(KEY, otherCookie);
   assert.equal(r.status, 409);
 });
+
+// ---------- certificates of ownership (owner, 28 Dec 2026) ----------
+test('certificates: only the wallet that holds the NFT opens them, in every language', async () => {
+  const own = await req('/en/konto/zertifikat/moderne-07', { headers: { cookie } });
+  assert.equal(own.status, 200);
+  assert.match(own.headers.get('cache-control'), /private|no-store/);
+  const h = await own.text();
+  assert.ok(h.includes('Certificate of ownership') && h.includes(WALLET) && h.includes('Blue Hour') && h.includes('NFT 1/1'));
+  assert.match(h, /RZ-\d{2}-0007-[0-9A-F]{8}/);
+  assert.match(h, /<div class="c-qr"><svg/, 'the QR code to the public check page');
+  const nft = await (await req('/en/konto/zertifikat/moderne-07?art=nft', { headers: { cookie } })).text();
+  assert.ok(nft.includes(CONTRACT) && nft.includes('ERC-1155') && /<dd><bdi>7<\/bdi><\/dd>/.test(nft));
+  assert.equal((await req('/en/konto/zertifikat/moderne-08', { headers: { cookie } })).status, 404, 'an NFT in another wallet');
+  assert.equal((await req('/en/konto/zertifikat/moderne-07')).status, 404, 'not signed in');
+  for (const l of ['de', 'en', 'fr', 'id', 'ar', 'hi', 'ja', 'zh', 'ko', 'es', 'pt']) {
+    const p = l === 'de' ? '' : `/${l}`;
+    for (const art of ['', '?art=nft']) {
+      const page = await (await req(`${p}/konto/zertifikat/moderne-07${art}`, { headers: { cookie } })).text();
+      assert.ok(page.includes(WALLET) && !/undefined|\[object|\{[a-z]+\}/.test(page.replace(/<style[\s\S]*?<\/style>/g, '')), `${l}${art}`);
+      assert.equal(/<html[^>]*dir="rtl"/.test(page), l === 'ar', l);
+    }
+  }
+});
+
+test('anyone can check a certificate: genuine, moved on, invented', async () => {
+  const h = await (await req('/en/konto/zertifikat/moderne-07', { headers: { cookie } })).text();
+  const nr = h.match(/RZ-\d{2}-0007-[0-9A-F]{8}/)[0];
+  const check = async (n, w, p = '/en') => (await req(`${p}/pruefen?nr=${n}&w=${w}`)).text();
+  const ok = await check(nr, WALLET);
+  assert.ok(ok.includes('Genuine and current') && ok.includes('Blue Hour') && ok.includes('noindex'));
+  assert.ok((await check(nr.toLowerCase(), WALLET.toLowerCase())).includes('Genuine and current'), 'typed by hand, any case');
+  assert.ok((await check(nr, addressOf(OTHER))).includes('Not valid'), 'the number belongs to one wallet');
+  assert.ok((await check(`${nr.slice(0, -1)}${nr.endsWith('0') ? '1' : '0'}`, WALLET)).includes('Not valid'), 'a number cannot be invented');
+  assert.ok((await check('<script>', '"><b>')).includes('Not valid'));
+  assert.ok(!(await check('<script>alert(1)</script>', 'x')).includes('<script>alert'), 'the input is escaped');
+  const { certNumber } = await import('../src/nft-cert.js');
+  assert.ok((await check(await certNumber(env, 'moderne-08', WALLET), WALLET)).includes('no longer current'), 'the NFT is in another wallet now');
+  assert.match(await (await req('/pruefen')).text(), /<form class="lookup" method="get" action="\/pruefen">/);
+});
+
+test('the clean master is only for the holder, as a download', async () => {
+  const r = await req('/api/konto/master/moderne-07.jpg', { headers: { cookie } });
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-disposition'), /^attachment; filename="rubiy-moderne-07\.jpg"$/);
+  assert.match(r.headers.get('cache-control'), /no-store/);
+  assert.equal((await req('/api/konto/master/moderne-08.jpg', { headers: { cookie } })).status, 403);
+  assert.equal((await req('/api/konto/master/moderne-07.jpg')).status, 403);
+  const portal = await (await req('/en/konto', { headers: { cookie } })).text();
+  assert.ok(portal.includes('href="/en/konto/zertifikat/moderne-07"') && portal.includes('href="/api/konto/master/moderne-07.jpg"'));
+});
+
+test('NFT page: what comes with the work and its traits, with the canvas only from the minimum price', async () => {
+  const x = await (await req('/en/nft/moderne-07')).text();
+  assert.ok(x.includes('What comes with this work') && x.includes('Certificate of ownership') && x.includes('<div class="sifat-grid">'));
+  await env.DATA.put('config/nft-sale.json', JSON.stringify({ prices: { 'moderne-07': 60_000 } }));
+  (await import('../src/store.js')).remember('config/nft-sale.json', { prices: { 'moderne-07': 60_000 } });
+  const low = await (await req('/en/nft/moderne-07')).text();
+  assert.ok(low.includes('$60,000') && !low.includes('Canvas as a gift'), 'below US$100,000 no canvas is promised');
+  (await import('../src/store.js')).remember('config/nft-sale.json', {});
+});
