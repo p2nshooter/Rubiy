@@ -19,7 +19,8 @@ import { refreshRates } from './rates.js';
 import { paypalReady } from './paypal.js';
 import { getJSON } from './store.js';
 import { summary } from './track.js';
-import { customerInvoice } from './invoice.js';
+import { invoicePage, noInvoicePage, parcelsOf } from './invoice.js';
+import { documentsOf } from './invoices.js';
 import * as M from './member.js';
 import { chat } from './chat.js';
 import { buildKB } from './kb.js';
@@ -121,9 +122,14 @@ async function routePage(request, env, url, lang, rest) {
     // the buyer's invoice: only what they paid to rubiy.de, never the print shops' costs
     const k = url.searchParams.get('k') || '';
     const o = await O.view(env, m[1], k);
-    if (!o) return notFound();
-    const orderUrl = `${lang === 'de' ? '' : `/${lang}`}/bestellung/${o.id}?k=${encodeURIComponent(k)}`;
-    return privateRes(env, customerInvoice(o, await C.loadImpressum(env), lang, { orderUrl }));
+    if (!o || o.gift) return notFound();
+    const at = `${lang === 'de' ? '' : `/${lang}`}/bestellung/${o.id}`;
+    const back = `${at}?k=${encodeURIComponent(k)}`;
+    const docs = (await documentsOf(env, o)).map((d) => ({ ...d, href: `${at}/rechnung?k=${encodeURIComponent(k)}&nr=${d.no}` }));
+    const nr = url.searchParams.get('nr');
+    const doc = nr ? docs.find((d) => d.no === nr) : docs[0];
+    if (nr && !doc) return notFound();
+    return privateRes(env, doc ? invoicePage(doc, lang, { parcels: parcelsOf(o), back, docs }) : noInvoicePage(lang, back));
   }
   m = rest.match(/^\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})$/);
   if (m) {
@@ -141,6 +147,8 @@ async function routePage(request, env, url, lang, rest) {
   }
   if (rest === '/bestellstatus') return privateRes(env, P.lookupPage(env, lang));
   if (rest === '/konto') return privateRes(env, await M.portal(request, env, lang));
+  m = rest.match(/^\/konto\/rechnung\/([a-z-]+-\d{2,4})$/);
+  if (m) { const inv = await M.nftBill(request, env, lang, m[1]); return inv ? privateRes(env, inv) : notFound(); }
   if (rest === '/zertifikat') return pageRes(env, C.certificatePage(env, lang, await C.loadImpressum(env)));
   if (rest === '/ueber') return pageRes(env, C.aboutPage(env, lang, await loadIndex(env)));
   if (rest === '/nft') {
@@ -290,7 +298,7 @@ async function backup(env) {
   const day = new Date().toISOString().slice(0, 10);
   const since = Date.now() - 26 * 3600_000;
   let copied = 0;
-  for (const prefix of ['orders/', 'withdrawals/', 'config/', 'events/', 'customers/', 'wallets/', 'canvas/', 'complaints/', 'invoices/', 'supplier/', 'partners/', 'ledger/', 'payouts/', 'nft/owners', 'nft/sales']) {
+  for (const prefix of ['orders/', 'withdrawals/', 'config/', 'events/', 'customers/', 'wallets/', 'canvas/', 'complaints/', 'counters/', 'invoices/', 'supplier/', 'partners/', 'ledger/', 'payouts/', 'nft/owners', 'nft/sales']) {
     let cursor;
     do {
       const l = await env.DATA.list({ prefix, cursor, limit: 1000 });
@@ -332,7 +340,7 @@ async function cron(event, env) {
   // (GitHub Actions creates them from it once the owner wallet is saved), then who bought which work is read from the chain.
   await N.planStep(env).catch((e) => console.log(`nft plan: ${e.message}`));
   if (slot % 4 === 0 && env.REGISTER_WEBHOOKS === '1' && (await webhooksMissing(env))) await webhooks(env).catch((e) => console.log(`webhooks: ${e.message}`));
-  await O.sync(env).catch((e) => console.log(`orders: ${e.message}`));
+  await O.sync(env, { hourly: slot % 4 === 0 }).catch((e) => console.log(`orders: ${e.message}`));
   await S.syncOwners(env).catch((e) => console.log(`nft owners: ${e.message}`));
   await printCheck(env, d).catch((e) => console.log(`print check: ${e.message}`)); // once a day: does enlarging work?
   return 'ok';

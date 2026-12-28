@@ -14,6 +14,7 @@ import * as paypal from './paypal.js';
 import * as printify from './printify.js';
 import { printFile } from './print.js';
 import * as PF from './printful-shop.js';
+import { invoiceOf, refundOf, fileSupplier } from './invoices.js';
 
 const MAX_ITEMS = 10, MAX_QTY = 5;
 // One switch for every order that goes to a print shop – sales, and the free canvas of an NFT (owner, 26 and 28 Dec 2026:
@@ -118,7 +119,7 @@ export async function shippingChange(request, env) {
   try {
     p = await priced(env, o.doc.items.map((i) => ({ work: i.work, line: i.line, variant: i.variant, qty: i.qty })), country, o.doc.lang);
   } catch (e) { return json({ error: e.code === 'COUNTRY' ? 'COUNTRY' : 'CART' }, 422); }
-  const next = await update(env.DATA, `orders/${o.id}.json`, (d) => (d.status === 'created' ? { ...d, country, items: p.items, total: p.total, rates: p.rates } : null));
+  const next = await update(env.DATA, `orders/${o.id}.json`, (d) => (d.status === 'created' ? { ...d, country, items: p.items, total: p.total, rates: p.rates, vatRate: p.vatRate } : null));
   await paypal.updateAmount(env, b.paypal, next);
   return json({ ok: true, total: p.total });
 }
@@ -145,7 +146,7 @@ async function captureOrder(env, ppId) {
     return { error: 'DECLINED', status: 402 };
   }
   const ship = cap.purchase_units[0].shipping;
-  await update(env.DATA, `orders/${o.id}.json`, (d) => (['created', 'payment_failed'].includes(d.status) ? push({
+  const done = await update(env.DATA, `orders/${o.id}.json`, (d) => (['created', 'payment_failed'].includes(d.status) ? push({
     ...d,
     paypal: { ...d.paypal, status: cap.status, capture: c.id, captureStatus: c.status, fee: c.seller_receivable_breakdown?.paypal_fee?.value, net: c.seller_receivable_breakdown?.net_amount?.value },
     payer: { email: cap.payer?.email_address || '', name: `${cap.payer?.name?.given_name || ''} ${cap.payer?.name?.surname || ''}`.trim() },
@@ -153,6 +154,7 @@ async function captureOrder(env, ppId) {
   }, c.status === 'PENDING' ? 'payment_pending' : 'paid') : null));
   await log(env, 'paid', { id: o.id, total: o.doc.total, capture: c.id, status: c.status });
   await rememberCustomer(env, o.id).catch(() => null);
+  await bookInvoice(env, done);
   if (c.status === 'COMPLETED') await paidNext(env, o.id).catch((e) => log(env, 'fulfil-error', { id: o.id, error: e.message }));
   return { ok: true, id: o.id };
 }
@@ -308,6 +310,27 @@ async function once(env, ns, eventId) {
   return Boolean(await createJSON(env.DATA, `events/${ns}/${String(eventId).replace(/[^\w.-]/g, '')}`, { at: new Date().toISOString() }));
 }
 
+// Money sent back to the buyer. The whole amount ends the order and stops the print shops; a part of it (a discount for a
+// damaged frame, say) leaves the order as it is. Either way the buyer gets the matching document from the invoice book.
+async function refunded(env, id, r, ev) {
+  const back = { id: String(r.id || ev.id), at: r.create_time || ev.create_time || new Date().toISOString(), amount: Number(r.amount?.value) || 0 };
+  const d = await update(env.DATA, `orders/${id}.json`, (x) => {
+    const before = (x.refunds || []).filter((y) => y.id !== back.id);
+    const sofar = before.reduce((n, y) => n + y.amount, 0);
+    if (!(back.amount > 0)) back.amount = Math.round((x.total - sofar) * 100) / 100; // a reversal without a figure: all of the rest
+    const next = { ...x, refunds: [...before, back] };
+    const whole = Math.max(sofar + back.amount, Number(r.seller_payable_breakdown?.total_refunded_amount?.value) || 0) >= x.total - 0.005;
+    return push(next, whole ? 'refunded' : x.status, `${ev.event_type} ${back.amount.toFixed(2)} EUR`);
+  });
+  if (!d) return;
+  if (d.status === 'refunded') {
+    await env.DATA.delete(AWAIT(id));
+    if (d.printify?.id) await printify.cancelOrder(env, d.printify.shop, d.printify.id).catch((e) => log(env, 'printify-cancel-failed', { id, error: e.message }));
+    if (d.printful?.id) await PF.cancelPfOrder(env, id).catch((e) => log(env, 'printful-cancel-failed', { id, error: e.message }));
+  }
+  await refundOf(env, d, back).catch((e) => log(env, 'invoice-error', { id, error: e.message }));
+}
+
 export async function paypalWebhook(request, env) {
   const raw = await request.text();
   let ok = false;
@@ -325,17 +348,13 @@ export async function paypalWebhook(request, env) {
       const id = r.custom_id || r.invoice_id;
       if (id) {
         const d = await update(env.DATA, `orders/${id}.json`, (x) => (x.status === 'payment_pending' ? push(x, 'paid') : null));
-        if (d?.status === 'paid') await paidNext(env, id);
+        if (d?.status === 'paid') { await bookInvoice(env, d); await paidNext(env, id); }
       }
     }
     if (['PAYMENT.CAPTURE.REFUNDED', 'PAYMENT.CAPTURE.REVERSED', 'PAYMENT.CAPTURE.DENIED'].includes(ev.event_type)) {
       const id = r.custom_id || r.invoice_id;
-      if (id) {
-        const d = await update(env.DATA, `orders/${id}.json`, (x) => push(x, ev.event_type === 'PAYMENT.CAPTURE.DENIED' ? 'payment_failed' : 'refunded', ev.event_type));
-        await env.DATA.delete(AWAIT(id));
-        if (d?.printify?.id && d.status === 'refunded') await printify.cancelOrder(env, d.printify.shop, d.printify.id).catch((e) => log(env, 'printify-cancel-failed', { id, error: e.message }));
-        if (d?.printful?.id && d.status === 'refunded') await PF.cancelPfOrder(env, id).catch((e) => log(env, 'printful-cancel-failed', { id, error: e.message }));
-      }
+      if (id && ev.event_type === 'PAYMENT.CAPTURE.DENIED') { await update(env.DATA, `orders/${id}.json`, (x) => push(x, 'payment_failed', ev.event_type)); await env.DATA.delete(AWAIT(id)); }
+      else if (id) await refunded(env, id, r, ev);
     }
     if (ev.event_type === 'CUSTOMER.DISPUTE.CREATED') await log(env, 'dispute', { resource: r.dispute_id, reason: r.reason });
   } catch (e) {
@@ -410,7 +429,15 @@ async function syncPrintful(env, id, own = true, fetcher) {
 }
 
 // ---------- Cron: repair what a browser or webhook missed ----------
-export async function sync(env) {
+// The two invoice books of an order (src/invoices.js). An error never stops an order: the cron comes back to it.
+const bookInvoice = (env, d) => invoiceOf(env, d).catch((e) => log(env, 'invoice-error', { id: d?.id, error: e.message }));
+export async function books(env, d, now = false) {
+  await bookInvoice(env, d);
+  for (const back of d.refunds || []) await refundOf(env, d, back).catch((e) => log(env, 'invoice-error', { id: d.id, error: e.message }));
+  if (d.printify?.id || d.printful?.id) await fileSupplier(env, d, Number((await loadRates(env))?.usd) || 0, { now }).catch((e) => log(env, 'supplier-error', { id: d.id, error: e.message }));
+}
+
+export async function sync(env, { hourly = true } = {}) {
   const list = await env.DATA.list({ prefix: 'open/', limit: 200 });
   for (const o of list.objects) {
     const id = o.key.slice(5);
@@ -418,6 +445,8 @@ export async function sync(env) {
     if (!d) { await env.DATA.delete(o.key); continue; }
     const age = Date.now() - Date.parse(d.updated || d.created);
     try {
+      const closed = ['delivered', 'cancelled', 'refunded'].includes(d.status);
+      if (closed || (hourly && PAID.includes(d.status))) await books(env, d, closed);
       if (d.status === 'created') {
         if (age > 3 * 86400_000) { await env.DATA.delete(o.key); continue; }
         if (d.paypal?.id && age > 5 * 60_000) {

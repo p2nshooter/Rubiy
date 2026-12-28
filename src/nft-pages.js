@@ -11,6 +11,7 @@ import { GALLERIES, gallery } from './galleries.js';
 import { CHAINS } from './eth.js';
 import { page, img, pre, cdnOf, siteOf, workTitle, workStory, cut, pageNo, pager, VERSION, WM } from './pages.js';
 import { nt, fill } from './nft-text.js';
+import { invoiceWord } from './invoice.js';
 import { listPrice, traitsOf, tokenOf, usd, num } from './nft-config.js';
 
 const hallNo = (w) => GALLERIES.findIndex((g) => g.slug === w.gallery);
@@ -192,7 +193,7 @@ function mineCards(env, lang, cfg, index, my) {
   const list = items.map((h) => {
     const w = byId.get(h.id);
     const price = h.usd ?? listPrice(cfg, h.id);
-    return `<article class="nft-own"><a href="${p}/nft/${w.id}"><img src="${cdnOf(env)}/t/${w.id}.webp?${WM}" alt="" loading="lazy" width="${w.w}" height="${w.h}"></a><div><b>${esc(workTitle(w, lang))}</b><span class="small muted">${esc(usd(lang, price))}</span>
+    return `<article class="nft-own"><a href="${p}/nft/${w.id}"><img src="${cdnOf(env)}/t/${w.id}.webp?${WM}" alt="" loading="lazy" width="${w.w}" height="${w.h}"></a><div><b>${esc(workTitle(w, lang))}</b><span class="small muted">${esc(usd(lang, price))}</span>${h.bill ? `<a class="small" href="${esc(h.bill)}" target="_blank" rel="noopener">${esc(invoiceWord(lang))} (PDF)</a>` : ''}
 ${price >= cfg.canvasMin ? canvasBox(env, lang, cfg, h, w, my?.country) : ''}</div></article>`;
   }).join('');
   return `<div class="admin-card"><h2>${esc(x.wallets)}</h2>${wallets.length ? `<ul class="wallet-list">${wallets.map((a) => `<li><code title="${esc(a)}">${esc(short(a))}</code></li>`).join('')}</ul>` : `<p class="muted">${esc(x.walletNone)}</p>`}${my?.button || ''}</div>

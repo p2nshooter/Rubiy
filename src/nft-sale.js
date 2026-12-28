@@ -12,6 +12,7 @@ import { CHAINS, call, checksum, isAddress, keccak, rpc, saleDigest, signDigest,
 import { chainOf, nftState, saleContract } from './nft.js';
 import { json, readJSON, log } from './util.js';
 import { loadWork } from './catalog.js';
+import { nftInvoice } from './invoices.js';
 
 const ZERO = `0x${'0'.repeat(40)}`;
 const hits = new Map();
@@ -101,7 +102,10 @@ async function recordSales(env, sales) {
   const cfg = await saleConfig(env);
   for (const s of sales) {
     const doc = { ...s, usd: listPrice(cfg, s.id), at: new Date().toISOString() };
-    if (await createJSON(env.DATA, `nft/sales/${s.id}.json`, doc)) await log(env, 'nft-sold', { work: s.id, currency: s.currency, usd: doc.usd, tx: s.tx });
+    if (await createJSON(env.DATA, `nft/sales/${s.id}.json`, doc)) {
+      await log(env, 'nft-sold', { work: s.id, currency: s.currency, usd: doc.usd, tx: s.tx });
+      await nftInvoice(env, doc).catch((e) => log(env, 'invoice-error', { id: `nft-${s.id}`, error: e.message }));
+    }
   }
 }
 export const saleOf = (env, id) => getJSON(env.DATA, `nft/sales/${id}.json`);
