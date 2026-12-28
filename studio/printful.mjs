@@ -16,6 +16,7 @@ const KEY = String(process.env.PRINTFUL_API_KEY || '').replace(/\s+/g, '');
 if (KEY && process.env.GITHUB_ACTIONS) console.log(`::add-mask::${KEY}`);
 const API = 'https://api.printful.com';
 const SHOP_PER_KIND = 4;
+const WALL = new Set(['canvas', 'framed-canvas', 'poster', 'framed-poster', 'acrylic', 'tapestry']);
 const CDN = (process.env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 // Copy one picture to the public bucket once (a template picture never changes under its id); returns its CDN path.
 async function mirror(url, base) {
@@ -98,24 +99,27 @@ export function rows(variants) {
   }));
 }
 
-// The layout template of each variant (for the preview: the product drawn with the work in its print area).
-export function templates(t) {
-  if (!t?.templates?.length) return null;
-  const byId = Object.fromEntries(t.templates.map((x) => [x.template_id, {
+// The layout template of each variant (for the preview: the product drawn with the work in its print area). For wall art the
+// API answers one orientation only; `tall` is its answer to ?orientation=vertical, so that portrait works get their formats too.
+export function templates(t, tall = null) {
+  const all = [t, tall].filter((x) => x?.templates?.length);
+  if (!all.length) return null;
+  const byId = Object.fromEntries(all.flatMap((a) => a.templates.map((x) => [x.template_id, {
     image: x.image_url, bg: x.background_url, bgColor: x.background_color, w: x.template_width, h: x.template_height,
-    area: [x.print_area_left, x.print_area_top, x.print_area_width, x.print_area_height], front: Boolean(x.is_template_on_front), orient: x.orientation || 'any',
-  }]));
+    area: [x.print_area_left, x.print_area_top, x.print_area_width, x.print_area_height], front: Boolean(x.is_template_on_front),
+    orient: x.orientation || (tall ? (x.print_area_height > x.print_area_width ? 'vertical' : x.print_area_height < x.print_area_width ? 'horizontal' : 'any') : 'any'),
+  }])));
   // per variant: [placement, template (portrait or any orientation), template for landscape works or null]
-  const map = {};
-  for (const m of t.variant_mapping || []) {
-    const list = m.templates || [];
+  const map = {}, lists = new Map();
+  for (const m of all.flatMap((a) => a.variant_mapping || [])) lists.set(m.variant_id, [...(lists.get(m.variant_id) || []), ...(m.templates || [])]);
+  for (const [variant, list] of lists) {
     const place = (list.find((x) => x.placement === 'front') || list.find((x) => x.placement === 'default') || list[0])?.placement;
     const same = list.filter((x) => x.placement === place && byId[x.template_id]);
     const vert = same.find((x) => byId[x.template_id].orient !== 'horizontal') || same[0];
-    const hor = same.find((x) => byId[x.template_id].orient === 'horizontal' && x !== vert);
-    if (vert) map[m.variant_id] = [place, vert.template_id, hor ? hor.template_id : null];
+    const hor = same.find((x) => byId[x.template_id].orient === 'horizontal' && x.template_id !== vert.template_id);
+    if (vert) map[variant] = [place, vert.template_id, hor ? hor.template_id : null];
   }
-  return { minDpi: t.min_dpi || null, templates: byId, variants: map };
+  return { minDpi: all[0].min_dpi || null, templates: byId, variants: map };
 }
 
 async function shipTo(variantId, cc = 'DE') {
@@ -145,6 +149,7 @@ async function main() {
     const vs = rows(d.variants || []);
     if (!vs.length) { skipped += 1; continue; }
     const tpl = await pfl(`/mockup-generator/templates/${p.id}`).catch(() => null);
+    const tall = tpl && WALL.has(kindOf(d.product || p)?.key) ? await pfl(`/mockup-generator/templates/${p.id}?orientation=vertical`).catch(() => null) : null;
     // shipping to Germany: one variant for every distinct size (larger sizes can cost more to send)
     const bySize = new Map();
     for (const v of vs) if (!bySize.has(v.size || '')) bySize.set(v.size || '', v.id);
@@ -159,7 +164,7 @@ async function main() {
       id: p.id, type: prod.type, typeName: prod.type_name, title: prod.title, brand: prod.brand || null, model: prod.model || null,
       category: catName[prod.main_category_id] || null, categoryId: prod.main_category_id || null, image: prod.image || null,
       techniques: tech, placements: (prod.files || []).map((f) => f.type).filter(Boolean), text: text(prod.description), variants: vs,
-      template: templates(tpl), shipDE: ship,
+      template: templates(tpl, tall), shipDE: ship,
     });
     const prices = vs.map((v) => v.price);
     const de = Object.values(ship).map((s) => s.rate);

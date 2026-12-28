@@ -44,7 +44,7 @@ export const KIND_WORDS = {
 };
 // Rubiy line → kind (for the preview of a Printify product on the template of the same kind).
 export const LINE_KIND = Object.fromEntries(KINDS.flatMap((k) => k.lines.map((l) => [l, k.key])));
-const kindWord = (k, lang) => KIND_WORDS[k]?.[lang] || KIND_WORDS[k]?.en || k;
+export const kindWord = (k, lang) => KIND_WORDS[k]?.[lang] || KIND_WORDS[k]?.en || k;
 
 // The Printful products the shop may sell (the catalog's own pick: a kind, a template, EU shipping).
 // The kind is read again from the product's own name and type, so a product the catalog filed under the wrong kind is left out.
@@ -235,7 +235,7 @@ export async function pfApi(env, path, { method = 'GET', body, fetcher = fetch, 
 export function recipientOf(a) {
   return {
     name: `${a.first_name || ''} ${a.last_name && a.last_name !== '-' ? a.last_name : ''}`.trim() || 'Kunde',
-    address1: a.address1 || '', address2: a.address2 || '', city: a.city || '', state_code: a.region || '', country_code: a.country, zip: a.zip || '',
+    address1: a.address1 || '', address2: a.address2 || '', city: a.city || '', ...(/^[A-Z]{2,3}$/.test(a.region || '') ? { state_code: a.region } : a.region ? { state_name: a.region } : {}), country_code: a.country, zip: a.zip || '',
     email: a.email || '', phone: a.phone || '',
   };
 }
@@ -251,6 +251,10 @@ export async function createPfOrder(env, doc, items, fetcher) {
     throw e;
   }
 }
+// An order Printful has kept but not accepted for production yet: a draft, or refused (most often because the owner's payment
+// method there could not be charged). It is confirmed again once the balance is there.
+export const PF_STUCK = ['draft', 'failed'];
+export const confirmPfOrder = (env, id, fetcher) => pfApi(env, `/orders/@${encodeURIComponent(id)}/confirm`, { method: 'POST', fetcher });
 export const getPfOrder = (env, id, fetcher) => pfApi(env, `/orders/@${encodeURIComponent(id)}`, { fetcher });
 export const cancelPfOrder = (env, id, fetcher) => pfApi(env, `/orders/@${encodeURIComponent(id)}`, { method: 'DELETE', fetcher });
 // Printful order status → Rubiy order status.

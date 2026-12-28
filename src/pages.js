@@ -10,7 +10,7 @@ import { EU } from './pricing.js';
 const cdnOf = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 const siteOf = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 export const pre = (lang) => (lang === 'de' ? '' : `/${lang}`);
-export const VERSION = '20261228a';
+export const VERSION = '20261228d';
 // Version of the watermark on the public pictures (studio/derive.mjs WATERMARK_VERSION): part of their address, because
 // browsers and the CDN keep them for a year.
 export const WM = 'wm=2';
@@ -36,9 +36,9 @@ function head(env, lang, o) {
 <title>${esc(o.title || t.title)}</title><meta name="description" content="${esc(o.description || t.description)}">
 <link rel="canonical" href="${site}${pre(lang)}${path === '/' && lang !== 'de' ? '' : path}">${alts}<link rel="alternate" hreflang="x-default" href="${site}${path}">
 <meta property="og:type" content="${o.ogType || 'website'}"><meta property="og:site_name" content="Rubiy"><meta property="og:title" content="${esc(o.title || t.title)}">
-<meta property="og:description" content="${esc(o.description || t.description)}"><meta property="og:image" content="${esc(o.image || `${site}/img/og.jpg`)}">
+<meta property="og:description" content="${esc(o.description || t.description)}"><meta property="og:image" content="${esc(o.image || `${site}/img/og.jpg?v=2`)}">
 <meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#0d0b09">
-<link rel="icon" href="/img/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/img/icon-96.png" type="image/png" sizes="96x96"><link rel="icon" href="/img/icon-192.png" type="image/png" sizes="192x192"><link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=2">
 <link rel="preload" href="/fonts/cinzel-500-latin.woff2" as="font" type="font/woff2" crossorigin><link rel="preload" href="/fonts/cormorantgaramond-500-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/fonts/fonts.css?v=${VERSION}"><link rel="stylesheet" href="/rubiy.css?v=${VERSION}">
 <script src="/boot.js?v=${VERSION}"></script>
@@ -53,7 +53,7 @@ function header(lang, path, active) {
   const zu = encodeURIComponent(path);
   const sw = `<details class="langs"><summary aria-label="${esc(t.x.language)}"><span lang="${META[lang].html}">${esc(META[lang].native)}</span></summary><ul>${LANGS.map((l) => `<li><a href="/sprache/${l}?zu=${zu}" hreflang="${META[l].html}" lang="${META[l].html}" dir="${dirOf(l)}" class="${l === lang ? 'on' : ''}" rel="nofollow">${esc(META[l].native)}</a></li>`).join('')}<li class="auto"><a href="/sprache/auto?zu=${zu}" rel="nofollow">${esc(t.x.auto)}</a></li></ul></details>`;
   const nav = [['/#hallen', t.nav.galleries, 'halls'], ['/werke', t.nav.works, 'works'], ['/nft', t.nav.nft, 'nft'], ['/ueber', t.nav.about, 'about']];
-  return `<header class="top"><a class="mark" href="${p || '/'}" aria-label="Rubiy"><span class="word">RUBIY</span><span class="sub">${esc(t.tagline)}</span></a>
+  return `<header class="top"><a class="mark" href="${p || '/'}" aria-label="Rubiy"><img src="/img/emblem.webp" alt="" width="59" height="44"><span class="mark-text"><span class="word">RUBIY</span><span class="sub">${esc(t.tagline)}</span></span></a>
 <nav class="nav" aria-label="Navigation">${nav.map(([h, n, k]) => `<a href="${p}${h}" class="${active === k ? 'on' : ''}">${esc(n)}</a>`).join('')}</nav>
 <div class="tools">${sw}<a class="cart" href="${p}/warenkorb" aria-label="${esc(t.nav.cart)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 7h12l-1.2 12.2a1 1 0 0 1-1 .8H8.2a1 1 0 0 1-1-.8z" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M9 7a3 3 0 0 1 6 0" fill="none" stroke="currentColor" stroke-width="1.4"/></svg><b data-cart-count hidden>0</b></a>
 <button class="burger" aria-label="Menu" aria-expanded="false"><i></i><i></i></button></div></header>`;
@@ -63,7 +63,7 @@ function footer(lang) {
   const t = T[lang];
   const p = pre(lang);
   const L = t.legal;
-  return `<footer class="foot"><div class="foot-in"><div class="foot-brand"><span class="word">RUBIY</span><p>${esc(t.footer)}</p></div>
+  return `<footer class="foot"><div class="foot-in"><div class="foot-brand"><img src="/img/logo.webp" alt="Rubiy – Gallery &amp; Art Prints" width="168" height="168" loading="lazy"><p>${esc(t.footer)}</p></div>
 <div class="foot-halls">${GALLERIES.map((g) => `<a href="${p}/galerie/${g.slug}"><i>${g.hall}</i> ${esc(g.name[lang])}</a>`).join('')}</div>
 <div class="foot-legal"><a href="${p}/konto">${esc(t.x.account)}</a><a href="${p}/bestellstatus">${esc(L.status)}</a><a href="${p}/zertifikat">${esc(t.x.certificate)}</a><a href="${p}/versand">${esc(L.versand)}</a><a href="${p}/agb">${esc(L.agb)}</a><a href="${p}/widerruf">${esc(L.widerruf)}</a><a href="${p}/datenschutz">${esc(L.datenschutz)}</a><a href="${p}/impressum">${esc(L.impressum)}</a></div></div>
 <div class="foot-base"><span>© ${new Date().getUTCFullYear()} Rubiy</span><span class="pay">PayPal · Visa · Mastercard · SEPA</span></div></footer>`;
@@ -83,7 +83,7 @@ ${header(lang, o.path || '/', o.active)}<main id="main">${o.body}</main>${footer
 function intro(lang) {
   const t = T[lang];
   return `<div class="intro" id="intro" aria-hidden="true"><div class="curtain l"></div><div class="curtain r"></div>
-<div class="intro-in"><span class="intro-line"></span><svg class="intro-word" viewBox="0 0 640 120"><text x="320" y="86" text-anchor="middle">RUBIY</text></svg>
+<div class="intro-in"><img class="intro-logo" src="/img/emblem.webp" alt="" width="118" height="88"><span class="intro-line"></span><svg class="intro-word" viewBox="0 0 640 120"><text x="320" y="86" text-anchor="middle">RUBIY</text></svg>
 <p class="intro-sub">${esc(t.tagline)}</p></div><button class="intro-skip" type="button">${esc(t.enter)} →</button></div>`;
 }
 
@@ -124,7 +124,7 @@ ${latest.length ? `<section class="latest"><header class="section-head reveal"><
 <section class="how"><header class="section-head reveal"><h2 class="display">${esc(t.howTitle)}</h2></header><ol class="steps">${t.how.map(([h, x], i) => `<li class="reveal"><span class="step-n">${['I', 'II', 'III', 'IV'][i]}</span><h3>${esc(h)}</h3><p>${esc(x)}</p></li>`).join('')}</ol></section>`;
   return page(env, lang, {
     path: '/', body, intro: true, chatHint: true, bodyClass: 'home', image: hero ? `${cdnOf(env)}/og/${hero.id}.jpg?${WM}` : undefined,
-    jsonld: { '@context': 'https://schema.org', '@type': 'ArtGallery', name: 'Rubiy', url: siteOf(env), description: t.description },
+    jsonld: { '@context': 'https://schema.org', '@type': 'ArtGallery', name: 'Rubiy', url: siteOf(env), logo: `${siteOf(env)}/img/logo.png`, image: `${siteOf(env)}/img/og.jpg?v=2`, description: t.description },
   });
 }
 

@@ -13,13 +13,14 @@ import { refreshRates } from './rates.js';
 import { ensureWebhooks, printifyReady, shopId } from './printify.js';
 import { ensureWebhook, paypalReady } from './paypal.js';
 import * as A from './auth.js';
-import { salesPage, salesCsv, orderDetail } from './sales.js';
+import { salesPage, salesCsv, orderDetail, money as salesMoney } from './sales.js';
 import { complaintsAdmin } from './member.js';
 import { ADMIN_LANGS, ADMIN_NAMES, adminLang, textOf, statusOf, eurOf, numOf, intlOf, fill } from './admin-text.js';
 import { panel, icon } from './panel.js';
 import { LINES, GROUPS } from './lines.js';
 import { printFile, printSize, DOWNLOAD_LONG, PRINT_LONG } from './print.js';
-import { soldSet, canvasList, canvasSet, CANVAS_STATES } from './nft-sale.js';
+import { soldSet } from './nft-sale.js';
+import { canvasList, canvasSet, CANVAS_STATES } from './kanvas.js';
 import { trackLink } from './nft-pages.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { workTitle } from './worktext.js';
@@ -102,29 +103,37 @@ function printCard(t, lang, index, sold) {
 <h3>${esc(t.printSold)}</h3>${ids.length ? `<div class="table-wrap"><table class="admin-table"><tbody>${ids.map((id) => `<tr><td><code>${esc(id)}</code></td><td>${esc(titleOf(byId.get(id), lang))}</td><td>${dlLinks(t, id)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${esc(t.printNoSold)}</p>`}
 <h3>${esc(t.printGalleries)}</h3><p>${GALLERIES.map((g) => `<a class="btn ghost" href="/admin/cetak/${g.slug}">${esc(galleryName(g, lang))} · ${count(g.slug)}</a>`).join(' ')}</p></div>`;
 }
-// Canvas claims from NFT owners (owner, 22 Dec 2026: „munculkan di portal admin semua yg claim NFT untuk di cetak“): the
-// address to send to, the print file (enlarged while downloading), and courier + tracking number, which the buyer then sees
-// in the member portal.
+// Canvas claims from NFT owners (owner, 22 Dec 2026: „munculkan di portal admin semua yg claim NFT untuk di cetak“; 28 Dec:
+// „Nanti portal admin menerima pesanan dr member, dan langsung memesan ke perusahaan itu dengan detil yg di isi member“): the
+// member's choice and address, the order at the print shop with its cost, one button to accept it while it waits (manual
+// path, a wish, or a print shop that could not charge), and the parcel. A canvas can still be sent another way by hand.
 async function canvasPage(env, lang) {
   const t = textOf(lang);
-  const [list, index] = await Promise.all([canvasList(env), loadIndex(env)]);
+  const [list, index, rates] = await Promise.all([canvasList(env), loadIndex(env), loadRates(env)]);
+  const eur = eurOf(lang);
   const byId = new Map((index?.works || []).map((w) => [w.id, w]));
   const cards = list.map((c) => {
     const a = c.address || {};
     const addr = [a.name, a.street, a.extra, [a.zip, a.city].filter(Boolean).join(' '), a.region, a.country].filter(Boolean).map(esc).join('<br>');
     const tr = trackLink(c);
-    return `<article class="admin-card"><h2>${esc(titleOf(byId.get(c.work), lang))} <code class="small">${esc(c.work)}</code></h2>
+    const o = c.orderDoc;
+    const x = o && salesMoney(o, Number(rates?.usd) || 0);
+    const waits = o && (o.status === 'paid' || o.sendError);
+    return `<article class="admin-card" id="${esc(c.work)}"><h2>${esc(titleOf(byId.get(c.work), lang))} <code class="small">${esc(c.work)}</code></h2>
 <dl class="kv"><dt>${esc(t.kStatus)}</dt><dd><b>${esc(t.kSt[c.status] || c.status)}</b></dd><dt>${esc(t.kAt)}</dt><dd>${esc(String(c.at).slice(0, 16).replace('T', ' '))}</dd>
-<dt>${esc(t.kValue)}</dt><dd>${esc(new Intl.NumberFormat(intlOf(lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(c.usd) || 0))}</dd><dt>${esc(t.kSize)}</dt><dd>${esc(c.size?.label || '—')}${c.size?.best ? ` <span class="small muted">(${esc(t.kBest)})</span>` : ''}</dd>${c.wish ? `<dt>${esc(t.kWish)}</dt><dd><b>${esc(c.wish)}</b></dd>` : ''}
+<dt>${esc(t.kValue)}</dt><dd>${esc(new Intl.NumberFormat(intlOf(lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(c.usd) || 0))}</dd><dt>${esc(t.kCanvas)}</dt><dd>${c.canvas ? `<b>${esc(c.canvas.name)}</b><br>` : ''}${esc(c.size?.label || '—')}${c.size?.best ? ` <span class="small muted">(${esc(t.kBest)})</span>` : ''}</dd>
+<dt>${esc(t.kOrder)}</dt><dd>${c.order ? `<a href="/admin/bestellung/${esc(c.order)}"><code>${esc(c.order)}</code></a>` : esc(t.kNoOrder)}</dd>${x?.pf ? `<dt>${esc(t.kCost)}</dt><dd>${eur(x.pf)}</dd>` : ''}${c.wish ? `<dt>${esc(t.kWish)}</dt><dd><b>${esc(c.wish)}</b></dd>` : ''}
 <dt>${esc(t.kAddress)}</dt><dd>${addr}</dd><dt>${esc(t.kContact)}</dt><dd>${esc(a.phone || '')}<br>${esc(a.email || '')}</dd><dt>${esc(t.kWallet)}</dt><dd><code>${esc(c.wallet || '')}</code></dd>
 ${c.number ? `<dt>${esc(t.kNumber)}</dt><dd>${esc(c.carrier || '')} <code>${esc(c.number)}</code>${tr ? ` <a href="${esc(tr)}" target="_blank" rel="noopener">↗</a>` : ''}</dd>` : ''}</dl>
-<p>${dlLinks(t, c.work)}</p>
+${o?.sendError ? `<p class="warn">${esc(t.sendErr)}: ${esc(o.sendError.text)}</p>` : ''}${waits && c.wish ? `<p class="note">${esc(t.kWaitWish)}</p>` : ''}
+${waits ? `<form method="post" action="/admin/bestellung/${esc(c.order)}"><input type="hidden" name="action" value="fulfil"><p><button class="btn gold" data-confirm="${esc(`${c.order}: ${t.sendConfirm}`)}">${esc(t.kAccept)}</button></p></form>` : ''}
+<details${c.order && !c.own ? '' : ' open'}><summary>${esc(t.kOwn)}</summary><p class="small muted">${esc(t.kOwnNote)}</p><p>${dlLinks(t, c.work)}</p>
 <form method="post" action="/admin/save" class="admin-grid"><input type="hidden" name="type" value="canvas"><input type="hidden" name="work" value="${esc(c.work)}">
 <label class="field"><span>${esc(t.kStatus)}</span><select name="status">${CANVAS_STATES.map((s) => `<option value="${s}" ${s === c.status ? 'selected' : ''}>${esc(t.kSt[s])}</option>`).join('')}</select></label>
-<label class="field"><span>${esc(t.kCarrier)}</span><input name="carrier" value="${esc(c.carrier || '')}" maxlength="60" placeholder="DHL Express / Pos Indonesia EMS"></label>
+<label class="field"><span>${esc(t.kCarrier)}</span><input name="carrier" value="${esc(c.carrier || '')}" maxlength="60" placeholder="DHL"></label>
 <label class="field"><span>${esc(t.kNumber)}</span><input name="number" value="${esc(c.number || '')}" maxlength="80"></label>
 <label class="field"><span>${esc(t.kUrl)}</span><input name="url" type="url" value="${esc(c.url || '')}" placeholder="https://"></label>
-<p><button class="btn gold">${esc(t.save)}</button></p></form></article>`;
+<p><button class="btn ghost">${esc(t.save)}</button></p></form></details></article>`;
   }).join('');
   return `<div class="admin-card"><h1>${esc(t.kTitle)}</h1><p class="small muted">${esc(t.kNote)}</p></div>${cards || `<div class="admin-card"><p class="muted">${esc(t.kNone)}</p></div>`}`;
 }
@@ -244,7 +253,7 @@ async function dashboard(env, lang, msg = '', warn = false) {
   const logs = (await env.DATA.list({ prefix: `log/${today}/`, limit: 1000 })).objects.map((o) => o.key.split('/').pop()).filter((k) => /failed|error|dispute/.test(k)).slice(-12);
   const [ppHook, pfHook, hookTry, pfulHook, waitIds] = await Promise.all([getJSON(env.DATA, `config/paypal-webhook-${env.PAYPAL_MODE === 'sandbox' ? 'sandbox' : 'live'}.json`), getJSON(env.DATA, 'config/printify-webhooks.json'), getJSON(env.DATA, 'config/webhook-status.json'), getJSON(env.DATA, 'config/printful-webhook.json'), awaiting(env).catch(() => [])]);
   const waiting = (await Promise.all(waitIds.slice(0, 50).map((id) => getJSON(env.DATA, `orders/${id}.json`)))).filter(Boolean).sort((a, b) => String(b.created).localeCompare(String(a.created)));
-  const paid = orders.filter((o) => ['paid', 'submitting', 'submitted', 'in_production', 'shipped', 'delivered'].includes(o.status));
+  const paid = orders.filter((o) => !o.gift && ['paid', 'submitting', 'submitted', 'in_production', 'shipped', 'delivered'].includes(o.status));
   const revenue = paid.reduce((n, o) => n + o.total, 0);
   const weekAgo = Date.now() - 7 * 864e5;
   const revenue7 = paid.filter((o) => Date.parse(o.created) >= weekAgo).reduce((n, o) => n + o.total, 0);
@@ -295,7 +304,7 @@ async function dashboard(env, lang, msg = '', warn = false) {
   ].filter(Boolean);
   const ownerNow = ownerCfg?.address || env.NFT_OWNER || '';
   const orderTable = (list, filterable) => `<div class="table-wrap"><table class="admin-table stack"${filterable ? ' data-filter-table="orders"' : ''}><thead><tr><th>${esc(t.thNo)}</th><th>${esc(t.thDate)}</th><th>${esc(t.thCountry)}</th><th>${esc(t.thStatus)}</th><th>${esc(t.thPrinter)}</th><th class="num">${esc(t.thTotal)}</th><th>${esc(t.thItems)}</th></tr></thead><tbody>
-${list.map((o) => `<tr data-status="${esc(o.status)}" data-text="${esc(`${o.id} ${o.country} ${o.items.map((i) => i.name).join(' ')}`.toLowerCase())}"><td data-label="${esc(t.thNo)}"><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td data-label="${esc(t.thDate)}">${esc(stamp(o.created, lang))}</td><td data-label="${esc(t.thCountry)}">${esc(o.country)}</td><td data-label="${esc(t.thStatus)}"><span class="pill st-${esc(o.status)}">${esc(ST[o.status] || o.status)}</span>${o.withdrawal ? ` · <b>${esc(t.withdrawal)}</b>` : ''}</td><td data-label="${esc(t.thPrinter)}">${esc(printers(o))}</td><td class="num" data-label="${esc(t.thTotal)}">${eur(o.total)}</td><td class="small" data-label="${esc(t.thItems)}">${o.items.map((i) => `${esc(i.name)} (${esc(i.detail)}) ×${i.qty}`).join('<br>')}</td></tr>`).join('') || `<tr><td colspan="7" class="muted">${esc(t.noOrders)}</td></tr>`}
+${list.map((o) => `<tr data-status="${esc(o.status)}" data-text="${esc(`${o.id} ${o.country} ${o.items.map((i) => i.name).join(' ')}`.toLowerCase())}"><td data-label="${esc(t.thNo)}"><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td data-label="${esc(t.thDate)}">${esc(stamp(o.created, lang))}</td><td data-label="${esc(t.thCountry)}">${esc(o.country)}</td><td data-label="${esc(t.thStatus)}"><span class="pill st-${esc(o.status)}">${esc(ST[o.status] || o.status)}</span>${o.withdrawal ? ` · <b>${esc(t.withdrawal)}</b>` : ''}</td><td data-label="${esc(t.thPrinter)}">${esc(printers(o))}</td><td class="num" data-label="${esc(t.thTotal)}">${o.gift ? `<em class="pill">${esc(t.gift)}</em>` : eur(o.total)}</td><td class="small" data-label="${esc(t.thItems)}">${o.items.map((i) => `${esc(i.name)} (${esc(i.detail)}) ×${i.qty}`).join('<br>')}</td></tr>`).join('') || `<tr><td colspan="7" class="muted">${esc(t.noOrders)}</td></tr>`}
 </tbody></table></div>`;
   const sec = (id, title, html) => `<section id="${id}" class="cp-section" data-cp-section data-title="${esc(title)}">${html}</section>`;
   const body = `${msg ? `<p class="${warn ? 'warn' : 'okay'} admin-msg">${esc(msg)}</p>` : ''}
@@ -321,7 +330,7 @@ ${sec('ringkasan', t.overview, `<div class="kpis">
 <div class="admin-card"><h2>${esc(t.recent)}</h2>${orderTable(orders.slice(0, 5), false)}<p><a class="btn ghost" href="/admin#pesanan">${esc(t.latest)} →</a></p></div>`)}
 ${sec('menunggu', t.nAwait, `<div class="admin-card"><h2>${esc(t.awaitTitle)}</h2><p class="note">${esc(t.awaitNote)}</p>
 ${waiting.length ? `<div class="table-wrap"><table class="admin-table stack"><thead><tr><th>${esc(t.thNo)}</th><th>${esc(t.thDate)}</th><th>${esc(t.thCountry)}</th><th>${esc(t.thPrinter)}</th><th class="num">${esc(t.thTotal)}</th><th>${esc(t.thItems)}</th><th>${esc(t.thAction)}</th></tr></thead><tbody>
-${waiting.map((o) => `<tr><td data-label="${esc(t.thNo)}"><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td data-label="${esc(t.thDate)}">${esc(stamp(o.created, lang))}</td><td data-label="${esc(t.thCountry)}">${esc(o.country)}</td><td data-label="${esc(t.thPrinter)}">${esc(printers(o))}</td><td class="num" data-label="${esc(t.thTotal)}">${eur(o.total)}</td><td class="small" data-label="${esc(t.thItems)}">${o.items.map((i) => `${esc(i.name)} (${esc(i.detail)}) ×${i.qty}`).join('<br>')}</td>
+${waiting.map((o) => `<tr><td data-label="${esc(t.thNo)}"><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td data-label="${esc(t.thDate)}">${esc(stamp(o.created, lang))}</td><td data-label="${esc(t.thCountry)}">${esc(o.country)}</td><td data-label="${esc(t.thPrinter)}">${esc(printers(o))}</td><td class="num" data-label="${esc(t.thTotal)}">${o.gift ? `<em class="pill">${esc(t.gift)}</em>` : eur(o.total)}</td><td class="small" data-label="${esc(t.thItems)}">${o.items.map((i) => `${esc(i.name)} (${esc(i.detail)}) ×${i.qty}`).join('<br>')}</td>
 <td data-label="${esc(t.thAction)}"><form method="post" action="/admin/bestellung/${esc(o.id)}" class="inline"><input type="hidden" name="action" value="fulfil"><button class="btn gold" data-confirm="${esc(`${o.id}: ${t.sendConfirm}`)}">${esc(t.send)}</button></form> <a class="btn ghost" href="/admin/bestellung/${esc(o.id)}">${esc(t.open)}</a></td></tr>`).join('')}
 </tbody></table></div>` : `<p class="ok">${esc(t.awaitNone)}</p>`}</div>`)}
 ${sec('pesanan', t.latest, `<div class="admin-card"><h2>${esc(t.latest)}</h2>
@@ -578,7 +587,7 @@ async function signedIn(request, env, path, method, url, lang, t) {
         let msg = t.fSent, bad = false;
         try {
           const d = await fulfil(env, m[1]);
-          if (!d || ['paid', 'submitting'].includes(d.status)) { bad = true; msg = fill(t.fSendFail, { err: (d?.history || []).at(-1)?.note || d?.status || '?' }); }
+          if (!d || ['paid', 'submitting', 'submitted'].includes(d.status)) { bad = true; msg = fill(t.fSendFail, { err: d?.sendError?.text || (d?.history || []).at(-1)?.note || d?.status || '?' }); }
         } catch (e) { bad = true; msg = fill(t.fSendFail, { err: e.message.slice(0, 200) }); }
         const body = await orderDetail(env, m[1], lang);
         return html(shell(lang, m[1], `<p class="${bad ? 'warn' : 'ok'}">${esc(msg)}</p>${body || ''}`, path), bad ? 502 : 200, H);

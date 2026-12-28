@@ -16,19 +16,24 @@ import { printFile } from './print.js';
 import * as PF from './printful-shop.js';
 
 const MAX_ITEMS = 10, MAX_QTY = 5;
-// Two paths for placing a paid order at the print shops (owner, 26 Dec 2026): 'manual' (default — the owner first tops up
-// her Printify/Printful balance, then presses "send to the print shop" in /admin) or 'auto' (sent as soon as PayPal has
-// captured the payment). Either way the buyer's payment is captured at once; nothing is charged at a print shop before
-// the order is sent there. A paid order waiting for the owner keeps a marker await/<id> (the admin notification).
+// One switch for every order that goes to a print shop – sales, and the free canvas of an NFT (owner, 26 and 28 Dec 2026:
+// „Klo admin menghidupkan otomatis, seluruh alurnya sampe pembayaran otomatis tp klo manual berarti nunggu admin menerima
+// pesanan, ini berlaku di semua prosesnya, hawatir saldo admin di PayPal kosong“): 'manual' (default) waits until the owner
+// accepts the order in /admin; 'auto' orders and pays it at once with the owner's payment method at the print shop. Either way
+// the buyer's payment is captured at once; nothing is charged at a print shop before the order is sent there. An order that
+// waits for the owner, or that a print shop could not charge or refused, keeps a marker await/<id> (the admin notification).
 export const MODE_KEY = 'config/fulfil.json';
 export const fulfilMode = async (env) => ((await getJSON(env.DATA, MODE_KEY).catch(() => null))?.mode === 'auto' ? 'auto' : 'manual');
 const AWAIT = (id) => `await/${id}`;
-async function paidNext(env, id) {
-  if ((await fulfilMode(env)) === 'auto') return fulfil(env, id);
-  await createJSON(env.DATA, AWAIT(id), { at: new Date().toISOString() });
+// `hold`: the owner looks at it first in either mode (a member's wish).
+export async function paidNext(env, id, { hold = false } = {}) {
+  if (!hold && (await fulfilMode(env)) === 'auto') return fulfil(env, id);
+  if (hold) await update(env.DATA, `orders/${id}.json`, (d) => ({ ...d, hold: true }));
+  await waitFor(env, id);
   await log(env, 'awaiting-owner', { id });
   return null;
 }
+const waitFor = (env, id) => createJSON(env.DATA, AWAIT(id), { at: new Date().toISOString() });
 export async function awaiting(env) {
   const l = await env.DATA.list({ prefix: 'await/', limit: 200 });
   return l.objects.map((o) => o.key.slice(6));
@@ -186,8 +191,12 @@ export async function master(env, name, url) {
 // Paid → the order at each print shop the buyer chose: Printful items as one Printful order (sent to production at once),
 // Printify items as one Printify order (inline print files with exact placement, then sent to production).
 export async function fulfil(env, id, fetcher) {
-  const out = await place(env, id, fetcher);
-  if (out && !['paid', 'submitting'].includes(out.status)) await env.DATA.delete(AWAIT(id));
+  let out;
+  try { out = await place(env, id, fetcher); } catch (e) {
+    await waitFor(env, id); // refused: it stays with the owner, with the reason in the order's history
+    throw e;
+  }
+  if (out && !['paid', 'submitting', 'submitted'].includes(out.status)) await env.DATA.delete(AWAIT(id));
   return out;
 }
 async function place(env, id, fetcher) {
@@ -196,7 +205,7 @@ async function place(env, id, fetcher) {
     if (d.status === 'paid' || (d.status === 'submitting' && Date.now() - Date.parse(d.updated || 0) > 10 * 60_000)) return push(d, 'submitting');
     return null;
   });
-  if (claimed?.status === 'submitted') return sendOff(env, claimed);
+  if (claimed?.status === 'submitted') return sendOff(env, claimed, fetcher);
   if (claimed?.status !== 'submitting') return claimed;
   let doc = claimed;
   const pfItems = doc.items.map((it, i) => [it, i]).filter(([it]) => it.provider === 'printful');
@@ -224,7 +233,11 @@ async function place(env, id, fetcher) {
     doc = await update(env.DATA, key, (d) => ({ ...d, printful: { id: o.id, status: o.status, cost: o.costs || null, shipments: [] } }));
     await log(env, 'printful-order', { id, printful: o.id, status: o.status });
   }
-  if (!pyItems.length) return update(env.DATA, key, (d) => (d.status === 'submitting' ? push(d, 'in_production') : null)).then((d) => d || doc);
+  if (!pyItems.length) {
+    const stuck = PF.PF_STUCK.includes(doc.printful?.status);
+    const next = await update(env.DATA, key, (d) => (d.status === 'submitting' ? push(d, stuck ? 'submitted' : 'in_production') : null)) || doc;
+    return stuck ? sendOff(env, next, fetcher) : next;
+  }
 
   const shop = await printify.shopId(env, catalog);
   const items = [];
@@ -253,28 +266,43 @@ async function place(env, id, fetcher) {
   }
   await createJSON(env.DATA, `pfo/${pfo.id}`, { id });
   const next = await update(env.DATA, key, (d) => push({ ...d, printify: { id: pfo.id, shop, status: 'on-hold', shipments: [] } }, 'submitted'));
-  return sendOff(env, next);
+  return sendOff(env, next, fetcher);
 }
 
 const costOf = (p) => ({ items: Number(p.total_price) || 0, shipping: Number(p.total_shipping) || 0, tax: Number(p.total_tax) || 0, at: new Date().toISOString() });
 
-async function sendOff(env, doc) {
-  try {
-    await printify.sendToProduction(env, doc.printify.shop, doc.printify.id);
-    // Printify bills its print and shipping cost to the shop's payment method in Printify when the order goes to
-    // production; we record that cost on the order for the sales report (cents, Printify shop currency).
-    const p = await printify.getOrder(env, doc.printify.shop, doc.printify.id).catch(() => null);
-    return update(env.DATA, `orders/${doc.id}.json`, (d) => {
-      const next = p ? { ...d, printify: { ...d.printify, cost: costOf(p) } } : d;
-      return d.status === 'submitted' ? push(next, 'in_production') : p ? next : null;
-    });
-  } catch (e) {
-    await log(env, 'send-to-production-failed', { id: doc.id, error: e.message });
-    return doc;
+// The last step: the print shop starts and charges the owner's payment method there. When it cannot (an empty balance), the
+// order stays "submitted" with the reason, waits in /admin and is tried again by the cron until it goes through.
+async function sendOff(env, doc, fetcher) {
+  const key = `orders/${doc.id}.json`;
+  const errors = [];
+  let d = doc;
+  if (d.printful?.id && PF.PF_STUCK.includes(d.printful.status)) {
+    try {
+      const o = await PF.confirmPfOrder(env, d.id, fetcher);
+      d = await update(env.DATA, key, (x) => ({ ...x, printful: { ...x.printful, status: o.status, cost: o.costs || x.printful.cost || null } })) || d;
+      if (PF.PF_STUCK.includes(o.status)) errors.push(`printful: ${o.status}`);
+    } catch (e) { errors.push(e.message); }
   }
+  if (d.printify?.id) {
+    try {
+      await printify.sendToProduction(env, d.printify.shop, d.printify.id);
+      // Printify bills its print and shipping cost to the shop's payment method in Printify when the order goes to
+      // production; we record that cost on the order for the sales report (cents, Printify shop currency).
+      const p = await printify.getOrder(env, d.printify.shop, d.printify.id).catch(() => null);
+      if (p) d = await update(env.DATA, key, (x) => ({ ...x, printify: { ...x.printify, cost: costOf(p) } })) || d;
+    } catch (e) { errors.push(e.message); }
+  }
+  if (errors.length) {
+    const text = errors.join(' · ').slice(0, 300);
+    await log(env, 'send-to-production-failed', { id: doc.id, error: text });
+    await waitFor(env, doc.id);
+    return await update(env.DATA, key, (x) => ({ ...x, sendError: { at: new Date().toISOString(), text } })) || d;
+  }
+  await env.DATA.delete(AWAIT(doc.id));
+  return await update(env.DATA, key, (x) => (x.status === 'submitted' ? push({ ...x, sendError: null }, 'in_production') : null)) || d;
 }
 
-// ---------- Webhooks ----------
 async function once(env, ns, eventId) {
   if (!eventId) return true;
   return Boolean(await createJSON(env.DATA, `events/${ns}/${String(eventId).replace(/[^\w.-]/g, '')}`, { at: new Date().toISOString() }));
@@ -398,10 +426,10 @@ export async function sync(env) {
         }
       } else if (d.status === 'paid' || d.status === 'submitting') {
         // a send the owner (or the automatic path) started is finished; a paid order waits for the owner in manual mode
-        if (age > 2 * 60_000 && (d.status === 'submitting' || (await fulfilMode(env)) === 'auto')) await fulfil(env, id);
-        else if (d.status === 'paid') await createJSON(env.DATA, AWAIT(id), { at: d.updated || new Date().toISOString() });
+        if (age > 2 * 60_000 && (d.status === 'submitting' || (!d.hold && (await fulfilMode(env)) === 'auto'))) await fulfil(env, id);
+        else if (d.status === 'paid') await waitFor(env, id);
       } else if (d.status === 'submitted') {
-        await sendOff(env, d);
+        if (!d.sendError || Date.now() - Date.parse(d.sendError.at) > 55 * 60_000) await sendOff(env, d); // the balance may be there now
       } else if (['in_production', 'shipped'].includes(d.status) && age > 6 * 3600_000 && d.printful?.id && !d.printify?.id) {
         await syncPrintful(env, id);
       } else if (['in_production', 'shipped'].includes(d.status) && age > 6 * 3600_000 && d.printify?.id) {

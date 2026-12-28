@@ -1,5 +1,5 @@
 // /admin/verkaeufe – the owner's sales ledger: every order with filters (period, status, country, search), totals
-// (gross sales, PayPal fees, Printify production + shipping cost, result), a day-by-day chart, best-selling works and
+// (gross sales, PayPal fees, what Printify and Printful bill for production + shipping, result), a day-by-day chart, best-selling works and
 // product lines, CSV export, and a detail page per order with its full history, payments, shipments and notes.
 import { getJSON } from './store.js';
 import { esc, sign } from './util.js';
@@ -35,14 +35,17 @@ export async function ordersIn(env, from, days, max = 2000) {
   return out.filter(Boolean).sort((a, b) => (a.created < b.created ? 1 : -1));
 }
 
-// Printify cost is in its shop currency (cents, normally USD); converted with the ECB rate stored on the order date.
-function money(o, usdPerEur) {
+// What the print shops bill for an order, in euros: Printify in US cents, Printful in its store currency; US dollars are
+// converted with the stored ECB rate. The free canvas of an NFT (o.gift) has no sale price, only this cost.
+export function money(o, usdPerEur) {
   const fee = Number(o.paypal?.fee) || 0;
-  const c = o.printify?.cost;
-  const pfUsd = c ? (c.items + c.shipping + c.tax) / 100 : 0;
-  const pf = usdPerEur ? pfUsd / usdPerEur : 0;
-  const gross = PAID.includes(o.status) ? o.total : 0;
-  return { gross, fee, pf, result: gross ? gross - fee - pf : 0, costKnown: Boolean(c) };
+  const eur = (v, cur) => (cur === 'EUR' ? v : usdPerEur ? v / usdPerEur : 0);
+  const c = o.printify?.cost, f = o.printful?.cost;
+  const pf = (c ? eur((c.items + c.shipping + c.tax) / 100, 'USD') : 0) + (f ? eur(Number(f.total) || 0, f.currency || 'USD') : 0);
+  const paid = PAID.includes(o.status);
+  const gross = paid ? o.total : 0;
+  const costKnown = (o.items || []).every((i) => (i.provider === 'printful' ? f : c));
+  return { gross, fee, pf, paid, result: paid && (gross || costKnown) ? gross - fee - pf : 0, costKnown };
 }
 
 function filter(orders, url) {
@@ -65,8 +68,8 @@ export async function salesPage(env, url, lang = 'de') {
   const usd = Number(rates?.usd) || 0;
   const all = await ordersIn(env, from, days);
   const list = filter(all, url);
-  const sum = list.reduce((m, o) => { const x = money(o, usd); return { gross: m.gross + x.gross, fee: m.fee + x.fee, pf: m.pf + x.pf, result: m.result + x.result, unknown: m.unknown + (x.gross && !x.costKnown ? 1 : 0) }; }, { gross: 0, fee: 0, pf: 0, result: 0, unknown: 0 });
-  const paid = list.filter((o) => PAID.includes(o.status));
+  const sum = list.reduce((m, o) => { const x = money(o, usd); return { gross: m.gross + x.gross, fee: m.fee + x.fee, pf: m.pf + x.pf, result: m.result + x.result, unknown: m.unknown + (x.paid && !x.costKnown ? 1 : 0) }; }, { gross: 0, fee: 0, pf: 0, result: 0, unknown: 0 });
+  const paid = list.filter((o) => PAID.includes(o.status) && !o.gift);
   const pieces = paid.reduce((n, o) => n + o.items.reduce((k, i) => k + i.qty, 0), 0);
   const perDay = new Map();
   for (const o of paid) perDay.set(o.created.slice(0, 10), (perDay.get(o.created.slice(0, 10)) || 0) + o.total);
@@ -91,8 +94,8 @@ export async function salesPage(env, url, lang = 'de') {
 <div class="bars" aria-label="${esc(t.perDay)}">${bars}</div><p class="small muted">${esc(fill(t.periodNote, { from: day(from), to: day(to), rate: usd ? `1 € = ${usd} USD` : t.rateMissing }))}</p></section>
 <section class="admin-grid"><div class="admin-card"><h2>${esc(t.topWorks)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.work)}</th><th>${esc(t.pcs)}</th><th>${esc(t.revenue)}</th></tr></thead><tbody>${top(tally((i) => i.title || i.work))}</tbody></table></div></div>
 <div class="admin-card"><h2>${esc(t.products)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.line)}</th><th>${esc(t.pcs)}</th><th>${esc(t.revenue)}</th></tr></thead><tbody>${top(tally((i) => i.line))}</tbody></table></div></div></section>
-<section class="admin-card"><h2>${esc(t.tx)} (${list.length})</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.thNo)}</th><th>${esc(t.thDate)}</th><th>${esc(t.customer)}</th><th>${esc(t.thCountry)}</th><th>${esc(t.thStatus)}</th><th>${esc(t.thTotal)}</th><th>PayPal</th><th>Printify</th><th>${esc(t.result)}</th></tr></thead><tbody>
-${list.slice(0, 500).map((o) => { const x = money(o, usd); return `<tr><td><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td>${esc((o.created || '').slice(0, 16).replace('T', ' '))}</td><td>${esc(o.payer?.name || '–')}<br><small>${esc(o.payer?.email || '')}</small></td><td>${esc(o.country)}</td><td>${esc(ST[o.status] || o.status)}${o.withdrawal ? ` · <b>${esc(t.withdrawal)}</b>` : ''}${o.complaint ? ` · <b>${esc(t.complaint)}</b>` : ''}</td><td>${eur(o.total)}</td><td>${x.fee ? `− ${eur(x.fee)}` : '–'}</td><td>${x.costKnown ? `− ${eur(x.pf)}` : '–'}</td><td>${x.gross ? eur(x.result) : '–'}</td></tr>`; }).join('') || `<tr><td colspan="9" class="muted">${esc(t.noneInPeriod)}</td></tr>`}
+<section class="admin-card"><h2>${esc(t.tx)} (${list.length})</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.thNo)}</th><th>${esc(t.thDate)}</th><th>${esc(t.customer)}</th><th>${esc(t.thCountry)}</th><th>${esc(t.thStatus)}</th><th>${esc(t.thTotal)}</th><th>PayPal</th><th>Printify / Printful</th><th>${esc(t.result)}</th></tr></thead><tbody>
+${list.slice(0, 500).map((o) => { const x = money(o, usd); return `<tr><td><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td>${esc((o.created || '').slice(0, 16).replace('T', ' '))}</td><td>${esc(o.payer?.name || '–')}<br><small>${esc(o.payer?.email || '')}</small></td><td>${esc(o.country)}</td><td>${esc(ST[o.status] || o.status)}${o.withdrawal ? ` · <b>${esc(t.withdrawal)}</b>` : ''}${o.complaint ? ` · <b>${esc(t.complaint)}</b>` : ''}</td><td>${o.gift ? esc(t.gift) : eur(o.total)}</td><td>${x.fee ? `− ${eur(x.fee)}` : '–'}</td><td>${x.costKnown ? `− ${eur(x.pf)}` : '–'}</td><td>${x.gross || (x.paid && x.costKnown) ? eur(x.result) : '–'}</td></tr>`; }).join('') || `<tr><td colspan="9" class="muted">${esc(t.noneInPeriod)}</td></tr>`}
 </tbody></table></div>${list.length > 500 ? `<p class="small muted">${esc(t.first500)}</p>` : ''}</section>`;
 }
 
@@ -106,10 +109,11 @@ export async function salesCsv(env, url, lang = 'de') {
   const head = textOf(lang).csvHead;
   const rows = list.map((o) => {
     const x = money(o, usd);
-    const c = o.printify?.cost;
+    const c = o.printify?.cost, f = o.printful?.cost;
+    const parcels = [...(o.printify?.shipments || []), ...(o.printful?.shipments || [])];
     return [o.id, o.created, o.status, o.country, o.payer?.name, o.payer?.email, o.items.map((i) => `${i.name} (${i.detail}) x${i.qty}`).join(' | '), o.items.reduce((n, i) => n + i.qty, 0),
-      o.total.toFixed(2), x.fee.toFixed(2), c ? ((c.items + c.shipping + c.tax) / 100).toFixed(2) : '', c ? x.pf.toFixed(2) : '', x.gross ? x.result.toFixed(2) : '',
-      o.paypal?.capture, o.printify?.id, (o.printify?.shipments || []).map((s) => `${s.carrier} ${s.number}`).join(' | ')];
+      o.total.toFixed(2), x.fee.toFixed(2), c ? ((c.items + c.shipping + c.tax) / 100).toFixed(2) : '', f ? `${Number(f.total) || 0} ${f.currency || 'USD'}` : '', c || f ? x.pf.toFixed(2) : '', x.gross || (x.paid && x.costKnown) ? x.result.toFixed(2) : '',
+      o.paypal?.capture, o.printify?.id, o.printful?.id, parcels.map((s) => `${s.carrier} ${s.number}`).join(' | ')];
   });
   const body = `\uFEFF${[head, ...rows].map((r) => r.map(csvCell).join(';')).join('\n')}\n`;
   return new Response(body, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="rubiy-verkaeufe-${day(new Date())}.csv"`, 'cache-control': 'no-store' } });
@@ -122,7 +126,7 @@ export async function orderDetail(env, id, lang = 'de') {
   const rates = await getJSON(env.DATA, 'rates/current.json');
   const k = await sign(env, 'order', id);
   const pre = o.lang && o.lang !== 'de' ? `/${o.lang}` : '';
-  return base + printBill(o, lang, { usd: Number(rates?.usd) || 0, invoiceUrl: `/admin/bestellung/${id}/rechnung`, trackUrl: `${pre}/bestellung/${id}?k=${k}` });
+  return base + printBill(o, lang, { usd: Number(rates?.usd) || 0, invoiceUrl: o.gift ? '' : `/admin/bestellung/${id}/rechnung`, trackUrl: `${pre}/bestellung/${id}?k=${k}` });
 }
 
 async function orderDetailBase(env, id, lang = 'de') {
@@ -140,7 +144,8 @@ async function orderDetailBase(env, id, lang = 'de') {
 <div class="admin-card"><h2>${esc(t.payment)}</h2><p>${esc(t.ppOrder)}: <code>${esc(o.paypal?.id || '–')}</code><br>${esc(t.capture)}: <code>${esc(o.paypal?.capture || '–')}</code> (${esc(o.paypal?.captureStatus || '–')})<br>${esc(t.net)}: ${o.paypal?.net ? eur(o.paypal.net) : '–'}</p></div>
 <div class="admin-card"><h2>${esc(t.print)}</h2><p>${esc(t.pfOrder)}: ${o.printify?.id ? `<code>${esc(o.printify.id)}</code> (${esc(o.printify.status || '')})${pfLink ? ` · <a href="${esc(pfLink)}" target="_blank" rel="noopener">${esc(t.openPf)}</a>` : ''}` : '–'}</p>
 ${o.printful?.id ? `<p>${esc(t.pfulOrder)}: <code>${esc(o.printful.id)}</code> (${esc(o.printful.status || '')}) · <a href="https://www.printful.com/dashboard/default/orders?search=${encodeURIComponent(o.id)}" target="_blank" rel="noopener">Printful ↗</a></p>` : ''}
-${o.status === 'paid' ? `<form method="post"><input type="hidden" name="action" value="fulfil"><p class="small">${esc(fill(t.fSendNote, { who: [...new Set(o.items.map((i) => (i.provider === 'printful' ? 'Printful' : 'Printify')))].join(' + ') }))}</p><button class="btn gold">${esc(t.fSend)}</button></form>` : ''}
+${o.sendError ? `<p class="warn">${esc(t.sendErr)}: ${esc(o.sendError.text)}</p>` : ''}${o.wish ? `<p class="warn">${esc(t.kWish)}: ${esc(o.wish)}</p>` : ''}
+${o.status === 'paid' || o.sendError ? `<form method="post"><input type="hidden" name="action" value="fulfil"><p class="small">${esc(fill(t.fSendNote, { who: [...new Set(o.items.map((i) => (i.provider === 'printful' ? 'Printful' : 'Printify')))].join(' + ') }))}</p><button class="btn gold">${esc(t.fSend)}</button></form>` : ''}
 ${[...(o.printify?.shipments || []), ...(o.printful?.shipments || [])].map((sh) => `<p>${esc((sh.carrier || '').toUpperCase())} <code>${esc(sh.number || '')}</code>${sh.url ? ` <a href="${esc(sh.url)}" target="_blank" rel="noopener">${esc(t.track)}</a>` : ''}</p>`).join('') || `<p class="muted">${esc(t.noShipment)}</p>`}</div></section>
 <section class="admin-card"><h2>${esc(t.thItems)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th></th><th>${esc(t.thItems)}</th><th>${esc(t.variant)}</th><th>${esc(t.pcs)}</th><th>${esc(t.price)}</th></tr></thead><tbody>${o.items.map((i) => `<tr><td><img src="${esc(i.image)}" alt="" width="56" height="56" loading="lazy"></td><td>${esc(i.name)}</td><td>${esc(i.detail)}</td><td>${i.qty}</td><td>${eur(i.unit * i.qty)}</td></tr>`).join('')}</tbody></table></div></section>
 ${o.complaint ? `<section class="admin-card"><h2>${esc(t.complaint)}</h2><p>${at(o.complaint.at)} · ${esc(o.complaint.kind)}</p><p>${esc(o.complaint.text)}</p></section>` : ''}

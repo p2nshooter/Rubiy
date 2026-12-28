@@ -87,7 +87,13 @@ document.querySelectorAll('[data-canvas-claim]').forEach((f) => f.addEventListen
   msg.className = r.ok ? 'okay small' : 'bad small';
   if (r.ok) setTimeout(() => location.reload(), 1500); else btn.disabled = false;
 }));
-// Another canvas size: the picture on the wall changes with it (centimetres, src/nft-pages.js canvasScene).
+// The three countries whose print orders need a state: the region field becomes required.
+document.querySelectorAll('select[data-states]').forEach((sel) => {
+  const region = sel.form?.elements.region;
+  const need = () => { if (region) region.required = sel.dataset.states.split(' ').includes(sel.value); };
+  sel.addEventListener('change', need); need();
+});
+// Another canvas: the picture on the wall changes with it (centimetres, src/nft-pages.js canvasScene).
 document.querySelectorAll('[data-canvas-size]').forEach((sel) => sel.addEventListener('change', () => {
   const svg = sel.closest('details')?.querySelector('.canvas-scene');
   const [w, h] = String(sel.selectedOptions[0]?.dataset.cm || '').split(',').map(Number);

@@ -104,6 +104,18 @@ test('shop: kinds from the product itself; metric sizes; a work only on a templa
   assert.deepEqual(offer(4000, 4000, 'S').variants.map((v) => v.id), [11], 'square: the square format');
 });
 
+test('wall art: the portrait layouts are read too, so portrait works get their formats', () => {
+  const t = (id, w, h, orientation) => ({ template_id: id, image_url: `https://x/${id}.png`, template_width: 1000, template_height: 1000, print_area_left: 0, print_area_top: 0, print_area_width: w, print_area_height: h, ...(orientation ? { orientation } : {}) });
+  const wide = { min_dpi: 100, templates: [t(1, 800, 600, 'horizontal')], variant_mapping: [{ variant_id: 7, templates: [{ placement: 'default', template_id: 1 }] }, { variant_id: 8, templates: [{ placement: 'default', template_id: 1 }] }] };
+  const tall = { min_dpi: 100, templates: [t(2, 600, 800, 'vertical')], variant_mapping: [{ variant_id: 7, templates: [{ placement: 'default', template_id: 2 }] }] };
+  assert.deepEqual(templates(wide).variants, { 7: ['default', 1, null], 8: ['default', 1, null] }, 'before: landscape only');
+  const r = templates(wide, tall);
+  assert.deepEqual(r.variants, { 7: ['default', 2, 1], 8: ['default', 1, null] });
+  assert.deepEqual([r.templates[1].orient, r.templates[2].orient], ['horizontal', 'vertical']);
+  assert.equal(templates(wide, { ...tall, templates: [t(2, 600, 800)] }).templates[2].orient, 'vertical', 'read from the area when the answer does not say it');
+  assert.deepEqual(templates(wide, wide).variants[7], ['default', 1, null], 'the same answer twice changes nothing');
+});
+
 test('Printful per-size shipping: missing and old rates asked first, the shop uses each size\'s own rate', () => {
   const p = { id: 7, variants: [{ id: 1, size: 'S' }, { id: 2, size: 'S' }, { id: 3, size: 'L' }], shipDE: { S: { rate: 400 }, L: { rate: 600 } }, ship: { FR: [900, [3, 5]], DE: [600, [2, 4]] } };
   const now = Date.parse('2026-12-28T00:00:00Z');

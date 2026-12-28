@@ -5,7 +5,7 @@
 // „Portal login admin juga yg indah bininya, jgn putih begitu“).
 import { esc } from './util.js';
 
-export const PANEL_CSS = '/panel.css?v=20261228b';
+export const PANEL_CSS = '/panel.css?v=20261228d';
 
 const P = {
   home: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -32,11 +32,11 @@ export function panel({ lang = 'en', dir = 'ltr', title, brand = 'Admin', home =
   const items = nav.map((n) => (n.group
     ? `<p class="grp">${esc(n.group)}</p>`
     : `<a href="${esc(n.href)}"${n.section ? ' data-cp-link' : ''} class="${n.on ? 'on' : ''}">${icon(n.icon)}<span>${esc(n.label)}</span>${n.badge ? `<em class="badge">${esc(n.badge)}</em>` : ''}</a>`)).join('');
-  return `<!doctype html><html lang="${esc(lang)}" dir="${dir}" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="google" content="notranslate">
+  return `<!doctype html><html lang="${esc(lang)}" dir="${dir}" translate="no" class="notranslate"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta name="google" content="notranslate"><link rel="icon" href="/favicon.ico" sizes="48x48"><link rel="icon" href="/img/icon-96.png" type="image/png" sizes="96x96"><link rel="apple-touch-icon" href="/img/apple-touch-icon.png?v=2">
 <title>${esc(title)} · Rubiy ${esc(brand)}</title>${nav.length ? '' : '<link rel="stylesheet" href="/fonts/fonts.css?v=20261221w">'}<link rel="stylesheet" href="${PANEL_CSS}">${head}</head>
 <body class="cp${nav.length ? '' : ' cp-bare'}"><input type="checkbox" id="cp-menu" class="cp-toggle" hidden>
-<aside class="cp-side" aria-label="Menu"><a class="cp-brand" href="${esc(home)}"><b>RUBIY</b><span>${esc(brand)}</span></a>${who ? `<div class="cp-who">${who}</div>` : ''}<nav class="cp-nav">${items}</nav></aside>
+<aside class="cp-side" aria-label="Menu"><a class="cp-brand" href="${esc(home)}"><img src="/img/icon-96.png" alt="" width="38" height="38"><b>RUBIY</b><span>${esc(brand)}</span></a>${who ? `<div class="cp-who">${who}</div>` : ''}<nav class="cp-nav">${items}</nav></aside>
 <label for="cp-menu" class="cp-scrim"></label>
-<div class="cp-main"><header class="cp-top"><label for="cp-menu" class="cp-burger" aria-label="Menu"><i></i><i></i><i></i></label>${nav.length ? `<h1 class="cp-title" data-cp-title>${esc(title)}</h1>` : `<a class="cp-mark" href="/" aria-label="rubiy.de">RUBIY</a>`}<div class="cp-tools">${tools}</div></header>
+<div class="cp-main"><header class="cp-top"><label for="cp-menu" class="cp-burger" aria-label="Menu"><i></i><i></i><i></i></label>${nav.length ? `<h1 class="cp-title" data-cp-title>${esc(title)}</h1>` : `<a class="cp-mark" href="/" aria-label="rubiy.de"><img src="/img/emblem.webp" alt="" width="46" height="34">RUBIY</a>`}<div class="cp-tools">${tools}</div></header>
 <main class="cp-body">${body}</main></div>${scripts}</body></html>`;
 }
