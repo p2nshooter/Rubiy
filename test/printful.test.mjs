@@ -3,7 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { rows, templates, inEU } from '../studio/printful.mjs';
+import { rows, templates, inEU, shipQueue, shipTable } from '../studio/printful.mjs';
+import { shipOf, shipExact } from '../src/printful-shop.js';
 import { KINDS, sizeKey, compareKind, comparison, productsPage } from '../src/printful.js';
 import { settings } from '../src/pricing.js';
 
@@ -101,4 +102,20 @@ test('shop: kinds from the product itself; metric sizes; a work only on a templa
   assert.deepEqual(landscape.variants.map((v) => [v.id, v.tpl]), [[10, 2]], 'landscape: the landscape template, sides turned');
   assert.match(landscape.variants[0].label, /^40 × 30 cm/);
   assert.deepEqual(offer(4000, 4000, 'S').variants.map((v) => v.id), [11], 'square: the square format');
+});
+
+test('Printful per-size shipping: missing and old rates asked first, the shop uses each size\'s own rate', () => {
+  const p = { id: 7, variants: [{ id: 1, size: 'S' }, { id: 2, size: 'S' }, { id: 3, size: 'L' }], shipDE: { S: { rate: 400 }, L: { rate: 600 } }, ship: { FR: [900, [3, 5]], DE: [600, [2, 4]] } };
+  const now = Date.parse('2026-12-28T00:00:00Z');
+  const cache = { '7|S|FR': [500, [3, 5], '2026-12-27'], '7|L|AT': [800, [3, 6], '2026-10-01'] };
+  const q = shipQueue([p], cache, now, 30, ['DE', 'FR', 'AT']);
+  assert.deepEqual(q.map((x) => x.key), ['7|S|AT', '7|L|FR', '7|L|AT'], 'missing first, then the old one; fresh and Germany skipped');
+  assert.equal(q.find((x) => x.key === '7|S|AT').id, 1, 'one variant per size');
+  p.shipBy = shipTable(p, cache);
+  assert.deepEqual(p.shipBy, { DE: { S: 400, L: 600 }, FR: { S: 500 }, AT: { L: 800 } });
+  assert.equal(shipOf(p, p.variants[0], 'FR'), 500, 'own size rate');
+  assert.equal(shipOf(p, p.variants[2], 'FR'), 900, 'not read yet: largest size rate');
+  assert.equal(shipExact(p, p.variants[2], 'FR'), null);
+  assert.equal(shipOf(p, p.variants[0], 'DE'), 400);
+  assert.equal(shipOf({ ...p, shipBy: undefined }, p.variants[2], 'DE'), 600, 'Germany still from shipDE without the table');
 });

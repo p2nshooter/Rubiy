@@ -81,7 +81,14 @@ const turn = (size) => { const m = String(size || '').match(/^(\d+(?:\.\d+)?)(\s
 // Printful's rate), with the owner's Printful factor for every Printful product.
 // Shipping of one variant: to Germany the rate Printful quotes for that very size; to the other EU countries the rate
 // for the product's largest variant (asked per country), so a smaller piece is never charged less than Printful bills.
-export const shipOf = (p, v, country) => (country === 'DE' && p.shipDE?.[v.size || '']?.rate >= 0 ? p.shipDE[v.size || ''].rate : p.ship?.[country]?.[0]);
+// Printful's shipping for one variant to a country, USD cents: its own size's rate where it has been read (shipBy, or shipDE
+// for Germany), otherwise the rate of the product's largest size (p.ship), so a price is never below what Printful bills.
+export const shipExact = (p, v, country) => {
+  const size = v.size || '';
+  const r = p.shipBy?.[country]?.[size] ?? (country === 'DE' ? p.shipDE?.[size]?.rate : undefined);
+  return r >= 0 ? r : null;
+};
+export const shipOf = (p, v, country) => shipExact(p, v, country) ?? p.ship?.[country]?.[0];
 export const pfSettings = (env, rates) => { const s = settings(env, rates?.pricing); return { ...s, mult: s.printful, groups: {} }; };
 
 const STRICT = ['canvas', 'framed-canvas', 'poster', 'framed-poster', 'acrylic', 'tapestry'];
