@@ -5,14 +5,13 @@
 // (RubiyGallery.buy). The buyer pays the gas. Who owns what is read back from the chain (Transfer events).
 //
 // Set in /admin (src/nft-config.js): the price of every work (default: src/nft-prices.js, $10 – $10 million) and the price
-// from which the owner of an NFT may claim a free unframed artist canvas, printed and sent from Indonesia (owner: „untuk NFT harga $100k ke atas member bisa claim
-// gratis cetak Canvas … Cetak canvas NFT tanpa frame di kirim langsung dari indonesia“).
+// from which the owner of an NFT may claim a free unframed artist canvas, made by Printify or Printful (src/kanvas.js).
 import { cached, createJSON, getJSON, putJSON, remember, update } from './store.js';
 import { CANVAS_MIN, SALE_KEY, defaultPrice, listPrice, saleConfig, tokenOf, workOf } from './nft-config.js';
 import { CHAINS, call, checksum, isAddress, keccak, rpc, saleDigest, signDigest, toHex } from './eth.js';
 import { chainOf, nftState, saleContract } from './nft.js';
 import { json, readJSON, log } from './util.js';
-import { loadCatalog, loadRates, loadWork, offers } from './catalog.js';
+import { loadWork } from './catalog.js';
 
 const ZERO = `0x${'0'.repeat(40)}`;
 const hits = new Map();
@@ -209,66 +208,6 @@ export async function holdings(env, wallets) {
   if (!set.size) return [];
   const doc = await getJSON(env.DATA, OWNERS(env));
   return Object.entries(doc?.works || {}).filter(([, w]) => w.owner && set.has(w.owner.toLowerCase())).map(([id, w]) => ({ id, ...w }));
-}
-
-// ---------- free canvas for NFTs from the admin's minimum price ----------
-// Recommended size: the largest artist canvas (cotton, unframed) offered for the work in the shop.
-export async function canvasSize(env, work, lang = 'de') {
-  const [catalog, rates] = await Promise.all([loadCatalog(env), loadRates(env)]);
-  const line = offers(env, work, catalog, rates, 'DE', lang).find((o) => o.key === 'leinwand-baumwolle');
-  const v = (line?.variants || []).filter((x) => x.size).sort((a, b) => b.size[0] * b.size[1] - a.size[0] * a.size[1])[0];
-  return v ? { cm: v.size, label: `${v.size[0]} × ${v.size[1]} cm` } : null;
-}
-
-const clip = (v, max) => String(v ?? '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
-export function cleanAddress(b) {
-  const a = { name: clip(b.name, 80), street: clip(b.street, 120), extra: clip(b.extra, 120), zip: clip(b.zip, 20), city: clip(b.city, 80), region: clip(b.region, 80), country: clip(b.country, 60), phone: clip(b.phone, 30), email: clip(b.email, 120).toLowerCase() };
-  const ok = a.name.length >= 2 && a.street.length >= 3 && a.zip.length >= 2 && a.city.length >= 2 && a.country.length >= 2 && /^[+\d][\d\s()/-]{4,}$/.test(a.phone) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a.email);
-  return ok ? a : null;
-}
-
-// One canvas per work, for whoever holds the NFT when claiming (checked on the contract, not only in our records).
-export async function claimCanvas(env, wallets, b, lang = 'de') {
-  const cfg = await saleConfig(env);
-  const id = String(b.work || '');
-  const tk = tokenOf(id);
-  const work = tk && (await loadWork(env, id));
-  if (!work) return { error: 'WORK', status: 404 };
-  const contract = (await nftState(env))?.contracts?.[tk.slug]?.address;
-  if (!contract) return { error: 'NOT_OWNER', status: 403 };
-  let holder = null;
-  for (const w of wallets) {
-    const r = await rpc(chainOf(env), 'eth_call', [{ to: contract, data: call('balanceOf(address,uint256)', ['address', 'uint256'], [w, tk.n]) }, 'latest']).catch(() => null);
-    if (r && BigInt(r) > 0n) { holder = checksum(w); break; }
-  }
-  if (!holder) return { error: 'NOT_OWNER', status: 403 };
-  const usd = (await saleOf(env, id))?.usd ?? listPrice(cfg, id);
-  if (usd < cfg.canvasMin) return { error: 'BELOW_MIN', status: 409 };
-  const address = cleanAddress(b);
-  if (!address) return { error: 'INPUT', status: 400 };
-  const at = new Date().toISOString();
-  const doc = { work: id, wallet: holder, usd, size: await canvasSize(env, work, 'de'), address, lang, status: 'requested', at, history: [{ status: 'requested', at }] };
-  if (!(await createJSON(env.DATA, `canvas/${id}.json`, doc))) return { error: 'TAKEN', status: 409 };
-  await log(env, 'canvas-claim', { work: id });
-  return { ok: true, doc };
-}
-export const canvasOf = (env, id) => getJSON(env.DATA, `canvas/${id}.json`);
-
-export async function canvasList(env) {
-  const l = await env.DATA.list({ prefix: 'canvas/', limit: 1000 });
-  const docs = (await Promise.all(l.objects.map((o) => getJSON(env.DATA, o.key)))).filter(Boolean);
-  return docs.sort((a, b) => b.at.localeCompare(a.at));
-}
-
-export const CANVAS_STATES = ['requested', 'production', 'shipped', 'delivered', 'cancelled'];
-export function canvasSet(env, id, f) {
-  const status = CANVAS_STATES.includes(f.status) ? f.status : null;
-  if (!status || !tokenOf(id)) return null;
-  const url = /^https:\/\/\S+$/.test(String(f.url || '').trim()) ? String(f.url).trim().slice(0, 300) : '';
-  return update(env.DATA, `canvas/${id}.json`, (d) => ({
-    ...d, status, carrier: clip(f.carrier, 60), number: clip(f.number, 80), url,
-    history: d.status === status ? d.history : [...(d.history || []), { status, at: new Date().toISOString() }],
-  }));
 }
 
 // Admin: save the canvas minimum and the prices (only what differs from the table is stored).

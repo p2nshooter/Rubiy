@@ -13,10 +13,11 @@ import { esc, enc, hex, json, readJSON, sign, verify, money } from './util.js';
 import { summary } from './track.js';
 import { page, pre } from './pages.js';
 import { T as BASE } from './i18n.js';
-import { loadIndex } from './catalog.js';
-import { saleConfig } from './nft-config.js';
+import { loadIndex, loadWork } from './catalog.js';
+import { listPrice, saleConfig } from './nft-config.js';
 import { portalSection } from './nft-pages.js';
-import { soldSet, holdings, claimCanvas, canvasOf, saleOf } from './nft-sale.js';
+import { soldSet, holdings, saleOf } from './nft-sale.js';
+import { claimCanvas, canvasOf, canvasChoices } from './kanvas.js';
 import { challenge, proven } from './wallet.js';
 import { nt } from './nft-text.js';
 
@@ -184,7 +185,7 @@ export async function complaint(request, env) {
 // works with the member's own NFTs, back to the shop, sign out), one section at a time (public/konto.js), every storefront language.
 function frame(lang, title, body, nav = [], who = '') {
   const tools = `<select data-cp-lang aria-label="${esc(BASE[lang].x?.language || 'Language')}">${LANGS.map((l) => `<option value="/sprache/${l}?zu=${encodeURIComponent('/konto')}" ${l === lang ? 'selected' : ''} lang="${META[l].html}">${esc(META[l].native)}</option>`).join('')}</select>`;
-  return panel({ lang: META[lang].html, dir: dirOf(lang), title, brand: TX[lang].title, home: `${pre(lang) || ''}/konto`, who, nav, tools, body, scripts: '<script src="/konto.js?v=20261222c" defer></script>' });
+  return panel({ lang: META[lang].html, dir: dirOf(lang), title, brand: TX[lang].title, home: `${pre(lang) || ''}/konto`, who, nav, tools, body, scripts: '<script src="/konto.js?v=20261228c" defer></script>' });
 }
 
 export async function portal(request, env, lang) {
@@ -204,7 +205,14 @@ export async function portal(request, env, lang) {
   const wallets = doc.wallets || [];
   const mine = await holdings(env, wallets);
   const [canvases, sales] = await Promise.all([Promise.all(mine.map((h) => canvasOf(env, h.id))), Promise.all(mine.map((h) => saleOf(env, h.id)))]);
-  const my = { wallets, button: walletButton(lang, true), items: mine.map((h, i) => ({ ...h, canvas: canvases[i], usd: sales[i]?.usd })) };
+  // The canvases to choose from, our recommendation first, for every NFT whose canvas is still to be claimed.
+  const country = String(request.cf?.country || '').toUpperCase();
+  const choices = await Promise.all(mine.map(async (h, i) => {
+    if (canvases[i] || (sales[i]?.usd ?? listPrice(cfg, h.id)) < cfg.canvasMin) return [];
+    const work = await loadWork(env, h.id);
+    return work ? canvasChoices(env, work, lang, country) : [];
+  }));
+  const my = { country, wallets, button: walletButton(lang, true), items: mine.map((h, i) => ({ ...h, canvas: canvases[i], choices: choices[i], usd: sales[i]?.usd })) };
   const orders = (await Promise.all(doc.orders.slice(0, 100).map((id) => getJSON(env.DATA, `orders/${id}.json`)))).filter(Boolean);
   const total = orders.reduce((n, o) => n + (['refunded', 'cancelled'].includes(o.status) ? 0 : o.total), 0);
   const step = (s) => `<li class="${s.done ? 'done' : ''}"><i></i><b>${esc(BASE[lang].statuses[s.key])}</b><span>${s.at ? esc(new Date(s.at).toLocaleDateString(lang, { day: 'numeric', month: 'short' })) : ''}</span></li>`;

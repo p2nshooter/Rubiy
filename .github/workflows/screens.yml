@@ -73,5 +73,5 @@ jobs:
           git config user.name "rubiy-screens"; git config user.email "screens@users.noreply.github.com"
           D=$(mktemp -d); cp shots/*.png "$D"/
           git fetch -q origin screens 2>/dev/null && git checkout -q -B screens origin/screens || git checkout -q --orphan screens
-          git rm -rq . 2>/dev/null || true; rm -rf ./*
+          git rm -rq . 2>/dev/null || true; rm -rf ./* .dev.vars .wrangler
           cp "$D"/*.png . && echo "${GITHUB_SHA}" > COMMIT && git add -A && git commit -qm "screens ${GITHUB_SHA::7}" && git push -q -f origin screens
