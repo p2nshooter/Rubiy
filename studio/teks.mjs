@@ -23,7 +23,7 @@ async function desk(messages, maxTokens, temperature) {
   const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n');
   const prompt = messages.filter((m) => m.role !== 'system').map((m) => m.content).join('\n');
   const r = await fetch(DESK, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ system, prompt, maxTokens, temperature }), signal: AbortSignal.timeout(90_000) });
-  if (r.status === 404 || r.status === 401 || r.status === 403) { off.add('desk'); return null; }
+  if (r.status === 404 || r.status === 401 || r.status === 403) { off.add('desk'); console.log(`  desk: ${r.status}`); return null; }
   const j = await r.json().catch(() => ({}));
   return r.ok && j.text ? ok(`desk:${j.dari || '?'}`, j.text) : null;
 }
@@ -35,7 +35,7 @@ async function github(model, messages, maxTokens, temperature) {
     if (r.status === 429) { // per minute: wait once; per day: this model is done for the run
       const wait = Number(r.headers.get('retry-after') || 0);
       if (i === 0 && wait > 0 && wait <= 65) { await sleep(wait * 1000 + 500); continue; }
-      off.add(model); return null;
+      off.add(model); console.log(`  ${model}: 429, retry after ${wait || '?'} s`); return null;
     }
     const j = await r.json().catch(() => ({}));
     if (!r.ok) { if ([400, 401, 403, 404].includes(r.status)) { off.add(model); console.log(`  ${model}: ${r.status} ${String(j?.error?.code || j?.error?.message || '').slice(0, 80)}`); } return null; }
