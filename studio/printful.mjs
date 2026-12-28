@@ -8,7 +8,7 @@
 // of R2. Shipping is asked for Germany for every size of a product (the admin comparison); the shop asks Printful live for
 // the buyer's own country.
 import { writeFileSync } from 'node:fs';
-import { r2Put, r2PutJSON, ready, ensureBucket } from './cf.mjs';
+import { r2Put, r2PutJSON, r2GetJSON, ready, ensureBucket } from './cf.mjs';
 import { EU } from '../src/pricing.js';
 import { kindOf } from '../src/printful.js';
 
@@ -30,6 +30,40 @@ async function mirror(url, base) {
   return key;
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const START = Date.now();
+// Per-size shipping to every EU country for the shop's products (owner, 27 Dec 2026: "Boleh"): Printful's own rate for each
+// size, kept in R2 (catalog/printful-ship.json) and filled step by step. Each run asks only for rates that are missing or older
+// than SHIP_MAX_AGE_DAYS, and stops asking after SHIP_STOP_MIN minutes so the job always finishes and stores the catalog.
+const SHIP_CACHE = 'catalog/printful-ship.json';
+const SHIP_MAX_AGE_DAYS = 30;
+const SHIP_STOP_MIN = Number(process.env.SHIP_STOP_MIN || 120);
+const DAY = 86_400_000;
+// Which per-size rates to ask for: missing ones first, then the oldest, none younger than maxAge days.
+export function shipQueue(products, cache, now = Date.now(), maxAge = SHIP_MAX_AGE_DAYS, countries = EU) {
+  const todo = [];
+  for (const p of products) {
+    const bySize = new Map();
+    for (const v of p.variants) if (!bySize.has(v.size || '')) bySize.set(v.size || '', v.id);
+    for (const [size, id] of bySize) for (const cc of countries) {
+      if (cc === 'DE') continue;
+      const key = `${p.id}|${size}|${cc}`;
+      const at = cache[key]?.[2] ? Date.parse(cache[key][2]) : 0;
+      if (at && now - at < maxAge * DAY) continue;
+      todo.push({ key, id, cc, at });
+    }
+  }
+  return todo.sort((a, b) => a.at - b.at);
+}
+// The per-size table the shop reads: shipBy[country][size] = USD cents (Germany from shipDE).
+export function shipTable(p, cache) {
+  const by = {};
+  for (const [size, r] of Object.entries(p.shipDE || {})) if (r?.rate >= 0) (by.DE ||= {})[size] = r.rate;
+  for (const [key, r] of Object.entries(cache)) {
+    const [id, size, cc] = key.split('|');
+    if (String(p.id) === id && r?.[0] >= 0) (by[cc] ||= {})[size] = r[0];
+  }
+  return by;
+}
 const local = process.argv.indexOf('--local');
 let STORE = null;
 
@@ -159,6 +193,29 @@ async function main() {
     p.ship = ship;
     console.log(`shop ${String(p.id).padEnd(5)} ${kind.key.padEnd(14)} shipping to ${Object.keys(ship).length}/${EU.length} EU countries`);
   }
+  // per-size shipping for every EU country, filled step by step (see shipQueue)
+  const shopProducts = cat.products.filter((p) => p.kind);
+  const cache = (local > 0 || !ready() ? null : await r2GetJSON('rubiy-data', SHIP_CACHE).catch(() => null)) || {};
+  const todo = shipQueue(shopProducts, cache);
+  let asked = 0, got = 0;
+  const saveCache = async () => { if (local < 0 && ready()) await r2PutJSON('rubiy-data', SHIP_CACHE, cache).catch((e) => console.log(`ship cache: ${e.message.slice(0, 80)}`)); };
+  for (const t of todo) {
+    if (Date.now() - START > SHIP_STOP_MIN * 60_000) break;
+    const r = await shipTo(t.id, t.cc).catch(() => null);
+    asked += 1;
+    if (r) { cache[t.key] = [r.rate, r.days, new Date().toISOString().slice(0, 10)]; got += 1; }
+    if (asked % 300 === 0) await saveCache();
+    await sleep(520);
+  }
+  await saveCache();
+  let left = 0, cells = 0;
+  for (const p of shopProducts) {
+    p.shipBy = shipTable(p, cache);
+    const sizes = new Set(p.variants.map((v) => v.size || '')).size;
+    const have = EU.reduce((n, cc) => n + Object.keys(p.shipBy[cc] || {}).length, 0);
+    cells += sizes * EU.length; left += Math.max(0, sizes * EU.length - have);
+  }
+  console.log(`per-size shipping: asked ${asked}, got ${got} this run · ${cells - left}/${cells} size×country rates known, ${left} still missing`);
   console.log(`Printful: ${cat.products.length} products kept, ${skipped} skipped (discontinued, embroidery only or not sent to the EU), currency ${cat.currency}`);
   if (local > 0) { writeFileSync(process.argv[local + 1], JSON.stringify(cat, null, 1)); console.log('written locally'); return; }
   if (!ready()) throw new Error('Cloudflare secrets missing');
