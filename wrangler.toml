@@ -17,7 +17,7 @@ binding = "ASSETS"
 html_handling = "none"
 not_found_handling = "none"
 # Pages, API, admin and NFT metadata run in the Worker; fonts, CSS and scripts come straight from the asset store.
-run_worker_first = ["/*", "!/fonts/*", "!/rubiy.css", "!/rubiy.js", "!/match.js", "!/boot.js", "!/konto.js", "!/admin.js", "!/panel.css", "!/nft.js", "!/dokumen.css", "!/cetak.js", "!/img/*", "!/favicon.ico"]
+run_worker_first = ["/*", "!/fonts/*", "!/rubiy.css", "!/rubiy.js", "!/match.js", "!/boot.js", "!/konto.js", "!/partner.js", "!/partner.css", "!/admin.js", "!/panel.css", "!/nft.js", "!/dokumen.css", "!/cetak.js", "!/img/*", "!/favicon.ico"]
 
 [ai]
 binding = "AI"

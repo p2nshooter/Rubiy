@@ -1,0 +1,22 @@
+/* Rubiy – the public partner page (/partner). The partner's own area uses panel.css. */
+.pt-hero { width: var(--wrap); margin: 0 auto; padding: 170px 0 30px; }
+.pt-hero .display { max-width: 16em; }
+.pt-facts { list-style: none; margin: 54px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); border-block: 1px solid var(--line); }
+.pt-facts li { padding: 26px 28px 26px 0; } .pt-facts li + li { border-inline-start: 1px solid var(--line); padding-inline-start: 28px; }
+.pt-facts b { display: block; font: 500 clamp(1.8rem, 3vw, 2.5rem)/1.1 var(--serif); color: var(--gold2); }
+.pt-facts span { display: block; margin-top: 8px; color: #cfc6b6; }
+.how-partner .section-head { padding: 90px 0 40px; } .how-partner .steps { padding-bottom: 90px; }
+.pt-two { width: var(--wrap); margin: 0 auto; padding: 0 0 100px; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 60px; align-items: start; }
+.pt-table { width: 100%; border-collapse: collapse; margin-top: 18px; }
+.pt-table th { font: 500 .66rem/1.3 var(--caps); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); text-align: start; padding: 0 0 12px; }
+.pt-table td { padding: 14px 12px 14px 0; border-top: 1px solid var(--line); vertical-align: top; font: 500 1.08rem/1.35 var(--serif); }
+.pt-table td + td, .pt-table th + th { text-align: end; padding-inline-end: 0; white-space: nowrap; padding-inline-start: 14px; } .pt-table th + th { white-space: normal; }
+.pt-table small { display: block; font: 400 .82rem/1.4 var(--sans); color: var(--muted); } .pt-table .gold { color: var(--gold2); }
+.pt-rules { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 14px; color: #d9d0c0; }
+.pt-rules li { padding-inline-start: 26px; position: relative; } .pt-rules li::before { content: '◆'; color: var(--gold); font-size: .6em; position: absolute; inset-inline-start: 0; top: .75em; }
+.pt-form { width: min(860px, calc(100vw - 44px)); margin: 0 auto 120px; padding: clamp(24px, 5vw, 54px); border: 1px solid var(--line); border-radius: 18px; background: linear-gradient(160deg, rgba(200, 164, 93, .08), rgba(255, 255, 255, .01)); scroll-margin-top: 90px; }
+.pt-form form { margin-top: 28px; } .pt-form .field > span { line-height: 1.5; } .pt-form .field small { letter-spacing: 0; text-transform: none; font: 400 .8rem/1.4 var(--sans); }
+.pt-form textarea, .pt-form input:not([type=checkbox]), .pt-form select { width: 100%; }
+.pt-agree { display: flex; gap: 12px; align-items: flex-start; margin: 6px 0 22px; color: #ddd4c4; } .pt-agree input { margin-top: 5px; width: 18px; height: 18px; accent-color: var(--gold); flex: none; } .pt-agree a { color: var(--gold2); text-decoration: underline; }
+.pt-hide { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+@media (max-width: 760px) { .pt-hero { padding-top: 120px; } .pt-facts { grid-template-columns: 1fr; } .pt-facts li, .pt-facts li + li { padding: 18px 0; border-inline-start: 0; } .pt-facts li + li { border-top: 1px solid var(--line); } }

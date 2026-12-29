@@ -15,6 +15,7 @@ import * as printify from './printify.js';
 import { printFile } from './print.js';
 import * as PF from './printful-shop.js';
 import { invoiceOf, refundOf, fileSupplier } from './invoices.js';
+import { book, credit, refInfo } from './partner.js';
 
 const MAX_ITEMS = 10, MAX_QTY = 5;
 // One switch for every order that goes to a print shop – sales, and the free canvas of an NFT (owner, 26 and 28 Dec 2026:
@@ -74,7 +75,7 @@ async function priced(env, cart, country, lang) {
   return { items, total: Math.round(items.reduce((n, i) => n + i.unit * i.qty, 0) * 100) / 100, rates: rates.date, vatRate: rates.vat?.[country] ?? VAT_FALLBACK[country] ?? null };
 }
 
-// POST /api/checkout { cart: [{work, line, variant, qty}], country, lang } → { id, paypal }
+// POST /api/checkout { cart: [{work, line, variant, qty}], country, lang, ref? } → { id, paypal }; `ref` = a partner's link code
 export async function checkout(request, env) {
   if (!paypal.paypalReady(env)) return json({ error: 'PAYMENTS_OFF' }, 503);
   const b = await readJSON(request);
@@ -84,7 +85,8 @@ export async function checkout(request, env) {
   let p;
   try { p = await priced(env, b.cart, country, lang); } catch (e) { return json({ error: e.code || 'CART' }, 422); }
   const id = orderId();
-  const doc = push({ id, lang, country, created: new Date().toISOString(), items: p.items, total: p.total, rates: p.rates, vatRate: p.vatRate, history: [] }, 'created');
+  const partner = await credit(env, b.ref, p.items, country);
+  const doc = push({ id, lang, country, created: new Date().toISOString(), items: p.items, total: p.total, rates: p.rates, vatRate: p.vatRate, ...(partner ? { partner } : {}), history: [] }, 'created');
   await createJSON(env.DATA, `orders/${id}.json`, doc);
   const k = await sign(env, 'order', id);
   const back = `${site(env)}${lang === 'de' ? '' : `/${lang}`}/bestellung/${id}?k=${k}`;
@@ -119,7 +121,8 @@ export async function shippingChange(request, env) {
   try {
     p = await priced(env, o.doc.items.map((i) => ({ work: i.work, line: i.line, variant: i.variant, qty: i.qty })), country, o.doc.lang);
   } catch (e) { return json({ error: e.code === 'COUNTRY' ? 'COUNTRY' : 'CART' }, 422); }
-  const next = await update(env.DATA, `orders/${o.id}.json`, (d) => (d.status === 'created' ? { ...d, country, items: p.items, total: p.total, rates: p.rates, vatRate: p.vatRate } : null));
+  const partner = o.doc.partner ? await credit(env, o.doc.partner.code, p.items, country) : null;
+  const next = await update(env.DATA, `orders/${o.id}.json`, (d) => (d.status === 'created' ? { ...d, country, items: p.items, total: p.total, rates: p.rates, vatRate: p.vatRate, ...(partner ? { partner } : {}) } : null));
   await paypal.updateAmount(env, b.paypal, next);
   return json({ ok: true, total: p.total });
 }
@@ -155,6 +158,7 @@ async function captureOrder(env, ppId) {
   await log(env, 'paid', { id: o.id, total: o.doc.total, capture: c.id, status: c.status });
   await rememberCustomer(env, o.id).catch(() => null);
   await bookInvoice(env, done);
+  await bookPartner(env, done);
   if (c.status === 'COMPLETED') await paidNext(env, o.id).catch((e) => log(env, 'fulfil-error', { id: o.id, error: e.message }));
   return { ok: true, id: o.id };
 }
@@ -329,6 +333,7 @@ async function refunded(env, id, r, ev) {
     if (d.printful?.id) await PF.cancelPfOrder(env, id).catch((e) => log(env, 'printful-cancel-failed', { id, error: e.message }));
   }
   await refundOf(env, d, back).catch((e) => log(env, 'invoice-error', { id, error: e.message }));
+  await bookPartner(env, d);
 }
 
 export async function paypalWebhook(request, env) {
@@ -348,12 +353,12 @@ export async function paypalWebhook(request, env) {
       const id = r.custom_id || r.invoice_id;
       if (id) {
         const d = await update(env.DATA, `orders/${id}.json`, (x) => (x.status === 'payment_pending' ? push(x, 'paid') : null));
-        if (d?.status === 'paid') { await bookInvoice(env, d); await paidNext(env, id); }
+        if (d?.status === 'paid') { await bookInvoice(env, d); await bookPartner(env, d); await paidNext(env, id); }
       }
     }
     if (['PAYMENT.CAPTURE.REFUNDED', 'PAYMENT.CAPTURE.REVERSED', 'PAYMENT.CAPTURE.DENIED'].includes(ev.event_type)) {
       const id = r.custom_id || r.invoice_id;
-      if (id && ev.event_type === 'PAYMENT.CAPTURE.DENIED') { await update(env.DATA, `orders/${id}.json`, (x) => push(x, 'payment_failed', ev.event_type)); await env.DATA.delete(AWAIT(id)); }
+      if (id && ev.event_type === 'PAYMENT.CAPTURE.DENIED') { await bookPartner(env, await update(env.DATA, `orders/${id}.json`, (x) => push(x, 'payment_failed', ev.event_type))); await env.DATA.delete(AWAIT(id)); }
       else if (id) await refunded(env, id, r, ev);
     }
     if (ev.event_type === 'CUSTOMER.DISPUTE.CREATED') await log(env, 'dispute', { resource: r.dispute_id, reason: r.reason });
@@ -431,8 +436,10 @@ async function syncPrintful(env, id, own = true, fetcher) {
 // ---------- Cron: repair what a browser or webhook missed ----------
 // The two invoice books of an order (src/invoices.js). An error never stops an order: the cron comes back to it.
 const bookInvoice = (env, d) => invoiceOf(env, d).catch((e) => log(env, 'invoice-error', { id: d?.id, error: e.message }));
+const bookPartner = (env, d) => (d?.partner ? book(env, d).catch((e) => log(env, 'partner-error', { id: d.id, error: e.message })) : null);
 export async function books(env, d, now = false) {
   await bookInvoice(env, d);
+  await bookPartner(env, d);
   for (const back of d.refunds || []) await refundOf(env, d, back).catch((e) => log(env, 'invoice-error', { id: d.id, error: e.message }));
   if (d.printify?.id || d.printful?.id) await fileSupplier(env, d, Number((await loadRates(env))?.usd) || 0, { now }).catch((e) => log(env, 'supplier-error', { id: d.id, error: e.message }));
 }
@@ -532,7 +539,8 @@ export async function quoteCart(request, env) {
   const ok = items.filter((i) => i.ok);
   const total = Math.round(ok.reduce((n, i) => n + i.unit * i.qty, 0) * 100) / 100;
   const shipping = Math.round(ok.reduce((n, i) => n + (i.ship || 0) * i.qty, 0) * 100) / 100;
-  return json({ country, items, total, shipping, products: Math.round((total - shipping) * 100) / 100, payable: items.length > 0 && items.every((i) => i.ok) });
+  const who = await refInfo(env, b.ref, lang); // only the code and two words for the basket, never what the partner earns
+  return json({ ...(who ? { partner: { code: who.code, by: who.by, drop: who.drop } } : {}), country, items, total, shipping, products: Math.round((total - shipping) * 100) / 100, payable: items.length > 0 && items.every((i) => i.ok) });
 }
 
 // POST /api/widerruf { name, order, email, scope, note, lang } – the withdrawal function (§ 356a BGB): every declaration
@@ -555,7 +563,7 @@ export async function withdraw(request, env, impressum) {
   const receipt = `${L[0]}\n\n${L[1]} ${when} (Europe/Berlin).\n${L[2]}: ${order}\n${L[3]}: ${name} <${email}>\n${L[4]}: ${scope === 'part' ? `${L[6]} – ${note}` : L[5]}\n${L[7]}: ${trader}\nrubiy.de`;
   const rnd = crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
   await createJSON(env.DATA, `withdrawals/${at.toISOString()}-${rnd}.json`, { at: at.toISOString(), name, order, email, scope, note, lang, matched, receipt });
-  if (matched) await update(env.DATA, `orders/${order}.json`, (d) => ({ ...d, withdrawal: { at: at.toISOString(), scope, note }, history: [...(d.history || []), { at: at.toISOString(), status: d.status, note: `withdrawal received (${scope})` }] }));
+  if (matched) await bookPartner(env, await update(env.DATA, `orders/${order}.json`, (d) => ({ ...d, withdrawal: { at: at.toISOString(), scope, note }, history: [...(d.history || []), { at: at.toISOString(), status: d.status, note: `withdrawal received (${scope})` }] })));
   await log(env, 'withdrawal', { order, matched, scope });
   return json({ ok: true, at: at.toISOString(), when, receipt });
 }

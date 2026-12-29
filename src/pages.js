@@ -7,11 +7,12 @@ import { WORKS } from './locales/index.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { EU } from './pricing.js';
 import { xt } from './nft-extra.js';
+import { pt } from './partner-text.js';
 
 const cdnOf = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 const siteOf = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 export const pre = (lang) => (lang === 'de' ? '' : `/${lang}`);
-export const VERSION = '20261228e';
+export const VERSION = '20261229a';
 // Version of the watermark on the public pictures (studio/derive.mjs WATERMARK_VERSION): part of their address, because
 // browsers and the CDN keep them for a year.
 export const WM = 'wm=2';
@@ -66,7 +67,7 @@ function footer(lang) {
   const L = t.legal;
   return `<footer class="foot"><div class="foot-in"><div class="foot-brand"><img src="/img/logo.webp" alt="Rubiy – Gallery &amp; Art Prints" width="168" height="168" loading="lazy"><p>${esc(t.footer)}</p></div>
 <div class="foot-halls">${GALLERIES.map((g) => `<a href="${p}/galerie/${g.slug}"><i>${g.hall}</i> ${esc(g.name[lang])}</a>`).join('')}</div>
-<div class="foot-legal"><a href="${p}/konto">${esc(t.x.account)}</a><a href="${p}/bestellstatus">${esc(L.status)}</a><a href="${p}/zertifikat">${esc(t.x.certificate)}</a><a href="${p}/pruefen">${esc(xt(lang).vTitle)}</a><a href="${p}/versand">${esc(L.versand)}</a><a href="${p}/agb">${esc(L.agb)}</a><a href="${p}/widerruf">${esc(L.widerruf)}</a><a href="${p}/datenschutz">${esc(L.datenschutz)}</a><a href="${p}/impressum">${esc(L.impressum)}</a></div></div>
+<div class="foot-legal"><a href="${p}/konto">${esc(t.x.account)}</a><a href="${p}/bestellstatus">${esc(L.status)}</a><a href="${p}/zertifikat">${esc(t.x.certificate)}</a><a href="${p}/pruefen">${esc(xt(lang).vTitle)}</a><a href="${p}/partner">${esc(pt(lang).nav)}</a><a href="${p}/versand">${esc(L.versand)}</a><a href="${p}/agb">${esc(L.agb)}</a><a href="${p}/widerruf">${esc(L.widerruf)}</a><a href="${p}/datenschutz">${esc(L.datenschutz)}</a><a href="${p}/impressum">${esc(L.impressum)}</a></div></div>
 <div class="foot-base"><span>© ${new Date().getUTCFullYear()} Rubiy</span><span class="pay">PayPal · Visa · Mastercard · SEPA</span></div></footer>`;
 }
 

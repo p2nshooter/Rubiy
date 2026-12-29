@@ -5,6 +5,7 @@ import { getJSON } from './store.js';
 import { esc, sign } from './util.js';
 import { printBill } from './invoice.js';
 import { textOf, statusOf, eurOf, fill, intlOf } from './admin-text.js';
+import { partnerWord } from './partner-admin.js';
 
 const PAID = ['paid', 'submitting', 'submitted', 'in_production', 'shipped', 'delivered'];
 const day = (d) => d.toISOString().slice(0, 10);
@@ -37,6 +38,8 @@ export async function ordersIn(env, from, days, max = 2000) {
 
 // What the print shops bill for an order, in euros: Printify in US cents, Printful in its store currency; US dollars are
 // converted with the stored ECB rate. The free canvas of an NFT (o.gift) has no sale price, only this cost.
+// A partner's share (src/partner.js) belongs to the partner, less what was refunded: it is taken off the result.
+export const partnerShare = (o) => (o.partner?.amount ? Math.floor(o.partner.amount * (1 - Math.min(1, (o.refunds || []).reduce((n, r) => n + r.amount, 0) / (o.total || 1))) * 100) / 100 : 0);
 export function money(o, usdPerEur) {
   const fee = Number(o.paypal?.fee) || 0;
   const eur = (v, cur) => (cur === 'EUR' ? v : usdPerEur ? v / usdPerEur : 0);
@@ -44,8 +47,9 @@ export function money(o, usdPerEur) {
   const pf = (c ? eur((c.items + c.shipping + c.tax) / 100, 'USD') : 0) + (f ? eur(Number(f.total) || 0, f.currency || 'USD') : 0);
   const paid = PAID.includes(o.status);
   const gross = paid ? o.total : 0;
+  const share = paid ? partnerShare(o) : 0;
   const costKnown = (o.items || []).every((i) => (i.provider === 'printful' ? f : c));
-  return { gross, fee, pf, paid, result: paid && (gross || costKnown) ? gross - fee - pf : 0, costKnown };
+  return { gross, fee, pf, share, paid, result: paid && (gross || costKnown) ? gross - fee - pf - share : 0, costKnown };
 }
 
 function filter(orders, url) {
@@ -68,7 +72,7 @@ export async function salesPage(env, url, lang = 'de') {
   const usd = Number(rates?.usd) || 0;
   const all = await ordersIn(env, from, days);
   const list = filter(all, url);
-  const sum = list.reduce((m, o) => { const x = money(o, usd); return { gross: m.gross + x.gross, fee: m.fee + x.fee, pf: m.pf + x.pf, result: m.result + x.result, unknown: m.unknown + (x.paid && !x.costKnown ? 1 : 0) }; }, { gross: 0, fee: 0, pf: 0, result: 0, unknown: 0 });
+  const sum = list.reduce((m, o) => { const x = money(o, usd); return { gross: m.gross + x.gross, fee: m.fee + x.fee, pf: m.pf + x.pf, share: m.share + x.share, result: m.result + x.result, unknown: m.unknown + (x.paid && !x.costKnown ? 1 : 0) }; }, { gross: 0, fee: 0, pf: 0, share: 0, result: 0, unknown: 0 });
   const paid = list.filter((o) => PAID.includes(o.status) && !o.gift);
   const pieces = paid.reduce((n, o) => n + o.items.reduce((k, i) => k + i.qty, 0), 0);
   const perDay = new Map();
@@ -90,7 +94,7 @@ export async function salesPage(env, url, lang = 'de') {
 <div class="btn-row"><button class="btn ghost">${esc(t.filter)}</button><a class="btn ghost" href="/admin/verkaeufe.csv?${esc(qs)}">${esc(t.csv)}</a></div></form>
 <div class="kpis"><div><span>${esc(t.kGross)}</span><b>${eur(sum.gross)}</b></div><div><span>${esc(t.kOrders)}</span><b>${paid.length}</b><small>${esc(fill(t.pieces, { n: pieces }))}</small></div>
 <div><span>${esc(t.kAvg)}</span><b>${eur(paid.length ? sum.gross / paid.length : 0)}</b></div><div><span>${esc(t.kFees)}</span><b>− ${eur(sum.fee)}</b></div>
-<div><span>${esc(t.kPf)}</span><b>− ${eur(sum.pf)}</b>${sum.unknown ? `<small>${esc(fill(t.costOpen, { n: sum.unknown }))}</small>` : ''}</div><div class="hl"><span>${esc(t.kResult)}</span><b>${eur(sum.result)}</b></div></div>
+<div><span>${esc(t.kPf)}</span><b>− ${eur(sum.pf)}</b>${sum.unknown ? `<small>${esc(fill(t.costOpen, { n: sum.unknown }))}</small>` : ''}</div>${sum.share ? `<div><span>${esc(partnerWord(lang))}</span><b>− ${eur(sum.share)}</b></div>` : ''}<div class="hl"><span>${esc(t.kResult)}</span><b>${eur(sum.result)}</b></div></div>
 <div class="bars" aria-label="${esc(t.perDay)}">${bars}</div><p class="small muted">${esc(fill(t.periodNote, { from: day(from), to: day(to), rate: usd ? `1 € = ${usd} USD` : t.rateMissing }))}</p></section>
 <section class="admin-grid"><div class="admin-card"><h2>${esc(t.topWorks)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.work)}</th><th>${esc(t.pcs)}</th><th>${esc(t.revenue)}</th></tr></thead><tbody>${top(tally((i) => i.title || i.work))}</tbody></table></div></div>
 <div class="admin-card"><h2>${esc(t.products)}</h2><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.line)}</th><th>${esc(t.pcs)}</th><th>${esc(t.revenue)}</th></tr></thead><tbody>${top(tally((i) => i.line))}</tbody></table></div></div></section>
@@ -106,14 +110,14 @@ export async function salesCsv(env, url, lang = 'de') {
   const rates = await getJSON(env.DATA, 'rates/current.json');
   const usd = Number(rates?.usd) || 0;
   const list = filter(await ordersIn(env, from, days), url);
-  const head = textOf(lang).csvHead;
+  const head = [...textOf(lang).csvHead, partnerWord(lang), `${partnerWord(lang)} €`];
   const rows = list.map((o) => {
     const x = money(o, usd);
     const c = o.printify?.cost, f = o.printful?.cost;
     const parcels = [...(o.printify?.shipments || []), ...(o.printful?.shipments || [])];
     return [o.id, o.created, o.status, o.country, o.payer?.name, o.payer?.email, o.items.map((i) => `${i.name} (${i.detail}) x${i.qty}`).join(' | '), o.items.reduce((n, i) => n + i.qty, 0),
       o.total.toFixed(2), x.fee.toFixed(2), c ? ((c.items + c.shipping + c.tax) / 100).toFixed(2) : '', f ? `${Number(f.total) || 0} ${f.currency || 'USD'}` : '', c || f ? x.pf.toFixed(2) : '', x.gross || (x.paid && x.costKnown) ? x.result.toFixed(2) : '',
-      o.paypal?.capture, o.printify?.id, o.printful?.id, parcels.map((s) => `${s.carrier} ${s.number}`).join(' | ')];
+      o.paypal?.capture, o.printify?.id, o.printful?.id, parcels.map((s) => `${s.carrier} ${s.number}`).join(' | '), o.partner?.code || '', x.share ? x.share.toFixed(2) : ''];
   });
   const body = `\uFEFF${[head, ...rows].map((r) => r.map(csvCell).join(';')).join('\n')}\n`;
   return new Response(body, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="rubiy-verkaeufe-${day(new Date())}.csv"`, 'cache-control': 'no-store' } });
@@ -139,7 +143,7 @@ async function orderDetailBase(env, id, lang = 'de') {
   const pfLink = o.printify?.id && o.printify?.shop ? `https://printify.com/app/store/${encodeURIComponent(o.printify.shop)}/orders/${encodeURIComponent(o.printify.id)}` : '';
   const at = (iso) => esc(new Date(iso).toLocaleString(intlOf(lang), { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }));
   return `<p><a href="/admin/verkaeufe">${esc(t.back)}</a></p><section class="admin-card"><h1>${esc(o.id)}</h1>
-<div class="kpis"><div><span>${esc(t.thStatus)}</span><b>${esc(ST[o.status] || o.status)}</b></div><div><span>${esc(t.thTotal)}</span><b>${eur(o.total)}</b></div><div><span>${esc(t.ppFee)}</span><b>${x.fee ? `− ${eur(x.fee)}` : '–'}</b></div><div><span>Printify</span><b>${x.costKnown ? `− ${eur(x.pf)}` : esc(t.open)}</b></div><div class="hl"><span>${esc(t.result)}</span><b>${x.gross ? eur(x.result) : '–'}</b></div></div></section>
+<div class="kpis"><div><span>${esc(t.thStatus)}</span><b>${esc(ST[o.status] || o.status)}</b></div><div><span>${esc(t.thTotal)}</span><b>${eur(o.total)}</b></div><div><span>${esc(t.ppFee)}</span><b>${x.fee ? `− ${eur(x.fee)}` : '–'}</b></div><div><span>Printify</span><b>${x.costKnown ? `− ${eur(x.pf)}` : esc(t.open)}</b></div>${o.partner ? `<div><span>${esc(partnerWord(lang))} · <a href="/admin/mitra/${esc(o.partner.id)}">${esc(o.partner.code)}</a></span><b>− ${eur(x.share)}</b></div>` : ''}<div class="hl"><span>${esc(t.result)}</span><b>${x.gross ? eur(x.result) : '–'}</b></div></div></section>
 <section class="admin-grid three"><div class="admin-card"><h2>${esc(t.customer)}</h2><p>${esc(o.payer?.name || '–')}<br>${esc(o.payer?.email || '')}</p><p class="small">${esc([a.first_name, a.last_name].filter(Boolean).join(' '))}<br>${esc(a.address1 || '')} ${esc(a.address2 || '')}<br>${esc(a.zip || '')} ${esc(a.city || '')}<br>${esc(a.country || o.country)}</p></div>
 <div class="admin-card"><h2>${esc(t.payment)}</h2><p>${esc(t.ppOrder)}: <code>${esc(o.paypal?.id || '–')}</code><br>${esc(t.capture)}: <code>${esc(o.paypal?.capture || '–')}</code> (${esc(o.paypal?.captureStatus || '–')})<br>${esc(t.net)}: ${o.paypal?.net ? eur(o.paypal.net) : '–'}</p></div>
 <div class="admin-card"><h2>${esc(t.print)}</h2><p>${esc(t.pfOrder)}: ${o.printify?.id ? `<code>${esc(o.printify.id)}</code> (${esc(o.printify.status || '')})${pfLink ? ` · <a href="${esc(pfLink)}" target="_blank" rel="noopener">${esc(t.openPf)}</a>` : ''}` : '–'}</p>

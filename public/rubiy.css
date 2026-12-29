@@ -679,3 +679,10 @@ html, body { overflow-x: clip; }
 .cert-kv { display: grid; gap: 2px; margin: 16px 0 0; } .cert-kv dt { font: 500 .56rem/1.3 var(--caps); letter-spacing: .18em; text-transform: uppercase; color: var(--muted); }
 .cert-kv dd { margin: 0 0 10px; color: var(--ivory); overflow-wrap: anywhere; } .cert-kv a { color: var(--gold2); }
 @media (max-width: 560px) { .cert-result { grid-template-columns: minmax(0, 1fr); } .cert-result img { max-width: 180px; } }
+
+/* ---------- partner link: the question to a visitor who comes through one, and the line in the basket ---------- */
+.refbar { position: fixed; left: 22px; bottom: 22px; z-index: 72; width: min(460px, calc(100vw - 44px)); padding: 18px 20px; border: 1px solid rgba(200, 164, 93, .4); border-radius: 16px; background: rgba(15, 13, 11, .97); box-shadow: 0 30px 80px rgba(0, 0, 0, .6); }
+.refbar p { margin: 0 0 14px; font-size: .92rem; line-height: 1.5; color: #e4dccd; }
+.refbar div { display: flex; flex-wrap: wrap; gap: 10px; } .refbar .btn { flex: 1 1 140px; padding: 12px 14px; }
+.total .by-partner { margin-top: 6px; }
+@media (max-width: 700px) { .refbar { left: 12px; bottom: 84px; width: calc(100vw - 24px); } }

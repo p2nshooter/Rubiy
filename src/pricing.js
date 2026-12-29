@@ -64,8 +64,8 @@ const cents = (x) => Math.ceil(Math.round(x * 1e6) / 1e4) / 100; // round up to 
  * @param {string} p.origin   ISO code of the maker
  * @param {string} [p.group] product group (wall, home, fashion, goods) for a per-group factor
  * @param {object} rates      { usd: USD per 1 EUR (ECB), vat: { CC: rate } }
- * @returns {{ total: number, item: number, shipping: number, printify: number, paypal: number, margin: number } | null}
- *          total = item + shipping (what the buyer pays per piece)
+ * @returns {{ total: number, item: number, shipping: number, printify: number, paypal: number, margin: number, vatIn: number, vat: number } | null}
+ *          total = item + shipping (what the buyer pays per piece); vatIn = the VAT inside the print shop's bill
  */
 export function quote(p, rates, s = settings()) {
   if (!EU.includes(p.country)) return null;
@@ -81,5 +81,12 @@ export function quote(p, rates, s = settings()) {
   const total = Math.round((item + shipping) * 100) / 100;
   const printify = prod * (1 + vat) + shipNet;
   const fee = total * s.ppRate + s.ppFixed;
-  return { total, item, shipping, printify: +printify.toFixed(2), paypal: +fee.toFixed(2), margin: +(total - fee - printify).toFixed(2) };
+  return { total, item, shipping, printify: +printify.toFixed(2), paypal: +fee.toFixed(2), margin: +(total - fee - printify).toFixed(2), vatIn: +((prod + (p.ship / 100) * eur) * vat).toFixed(2), vat };
 }
+
+/**
+ * What one piece leaves the shop once the print shop (production, shipping, VAT, import charge) and PayPal are paid. A shop
+ * that charges VAT (`vatDue`) also owes the VAT inside its price, less the VAT the print shop already billed. Only used on
+ * the server, to make sure a partner's share never takes an order below its cost.
+ */
+export const leftOver = (q, vatDue = false) => Math.round((q.margin - (vatDue ? Math.max(0, (q.total * q.vat) / (1 + q.vat) - q.vatIn) : 0)) * 100) / 100;
