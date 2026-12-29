@@ -30,6 +30,9 @@ import { ensurePfWebhook } from './printful-shop.js';
 import { printifyPage, printfulPage, providerData } from './admin-providers.js';
 import { invoicePage, noInvoicePage, parcelsOf } from './invoice.js';
 import { documentsOf, TAX_MODES } from './invoices.js';
+import { partnerAction, partnerPage, partnersPage, partnerStatement, partnerWord } from './partner-admin.js';
+import { waiting as partnersWaiting } from './partner.js';
+import { WM } from './pages.js';
 import { booksPage, booksCsv, booksWord, bookDoc, gapsNote, printfulFile, printifyRecord } from './admin-books.js';
 
 const KEY_FILE = 'private/admin-key.txt';
@@ -73,6 +76,7 @@ function shell(lang, title, body, here = '/admin', bare = false) {
     { href: '/admin/rechnungen', label: booksWord(lang), icon: 'doc', on: here.startsWith('/admin/rechnung') },
     { href: '/admin/reklamationen', label: t.complaints, icon: 'alert', on: here.startsWith('/admin/reklamationen') },
     { href: '/admin/kanvas', label: t.kLink, icon: 'gem', on: here.startsWith('/admin/kanvas') },
+    { href: '/admin/mitra', label: partnerWord(lang), icon: 'user', on: here.startsWith('/admin/mitra') },
     { group: t.gPrint },
     sec('menunggu', t.nAwait, 'orders'),
     { href: '/admin/printify', label: 'Printify', icon: 'store', on: here.startsWith('/admin/printify') },
@@ -466,10 +470,11 @@ export async function admin(request, env, path) {
   // Every admin page: the order path (manual/automatic) in the top bar, and new paid orders waiting for the owner
   // (manual path) as a notice and a menu badge, not only under Orders.
   if (res.headers.get('content-type')?.includes('text/html')) {
-    const [ids, mode] = await Promise.all([awaiting(env).catch(() => []), fulfilMode(env).catch(() => 'manual')]);
+    const [ids, mode, fresh] = await Promise.all([awaiting(env).catch(() => []), fulfilMode(env).catch(() => 'manual'), partnersWaiting(env).catch(() => 0)]);
     let page = await res.text();
     const chip = `<a class="cp-chip ${mode === 'auto' ? 'auto' : 'manual'}" href="/admin#pencetak" title="${esc(t.modeNow)}">${esc(mode === 'auto' ? t.modeAuto : t.modeManual)}</a>`;
     page = page.replace('<div class="cp-tools">', (x) => x + chip);
+    if (fresh) page = page.replace(`<span>${esc(partnerWord(lang))}</span>`, (x) => `${x}<em class="badge">${fresh}</em>`);
     if (ids.length) {
       page = page.replace(`<span>${esc(t.nAwait)}</span>`, (x) => `${x}<em class="badge">${ids.length}</em>`);
       const note = `<div class="admin-notice" role="status"><b>${esc(fill(t.fAwait, { n: ids.length }))}</b> ${ids.slice(0, 5).map((id) => `<a href="/admin/bestellung/${esc(id)}">${esc(id)}</a>`).join(' · ')} · <a href="/admin#menunggu">${esc(t.fAwaitLink)} →</a></div>`;
@@ -584,6 +589,18 @@ async function signedIn(request, env, path, method, url, lang, t) {
     if (!o) return html(shell(lang, t.error, `<p class="warn">${esc(t.orderNotFound)}</p>`, path), 404, H);
     const docs = (await documentsOf(env, o)).map((d) => ({ ...d, href: `/admin/rechnung/${d.no}` })), back = `/admin/bestellung/${o.id}`;
     return html(docs[0] ? invoicePage(docs[0], lang, { parcels: parcelsOf(o), back, docs }) : noInvoicePage(lang, back), 200, H);
+  }
+  // partners: applications, balances, payouts and the programme's settings
+  const mp = path.match(/^\/admin\/mitra(?:\/(P[2-9A-HJ-NP-Z]{8})(?:\/(PA-\d{4}-\d{5,}))?)?$/);
+  if (mp) {
+    const word = partnerWord(lang), missing = () => html(shell(lang, t.error, `<p class="warn">${esc(t.orderNotFound)}</p>`, '/admin/mitra'), 404, H);
+    if (method === 'POST') {
+      const r = await partnerAction(env, mp[1], await request.formData(), url, lang);
+      return !r ? missing() : r.html ? html(shell(lang, word, r.html, path), 200, H) : new Response(null, { status: 303, headers: { ...H, location: r.to } });
+    }
+    if (mp[2]) { const s = await partnerStatement(env, mp[1], mp[2], lang); return s ? html(s, 200, H) : missing(); }
+    const body = mp[1] ? await partnerPage(env, mp[1], url, lang) : await partnersPage(env, url, lang);
+    return body ? html(shell(lang, word, body, path), 200, H) : missing();
   }
   // the invoice books: what buyers paid, and what Printify and Printful billed
   if (path === '/admin/rechnungen') return html(shell(lang, booksWord(lang), await booksPage(env, url, lang), path), 200, H);

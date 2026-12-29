@@ -7,7 +7,7 @@ import { quote, settings, EU } from './pricing.js';
 import { cached } from './store.js';
 import { printSize } from './print.js';
 import { refreshRates } from './rates.js';
-import { pfOffers, pfStaticOffers, pfPriceRows, LINE_KIND } from './printful-shop.js';
+import { pfOffers, pfStaticOffers, pfPriceRows, pfQuote, isPf, LINE_KIND } from './printful-shop.js';
 
 // The Printify catalog with the Printful catalog beside it (catalog.printful), so every price path sees both print shops.
 export async function loadCatalog(env) {
@@ -156,4 +156,14 @@ export function priceOf(env, work, catalog, rates, country, lineKey, variantId, 
   const o = offers(env, work, catalog, rates, country, lang).find((x) => x.key === lineKey);
   const v = o?.variants.find((x) => x.id === Number(variantId));
   return v ? { offer: o, variant: v } : null;
+}
+
+// The whole calculation of one variant (cost, fees, what is left), by the same formula as its price. Server only: it holds the
+// print shop's cost, so it is never sent to a browser and never kept with the buyer's items.
+export function quoteOf(env, catalog, rates, country, key, bp, variantId) {
+  if (isPf(key)) return pfQuote(env, catalog, rates, country, key, variantId);
+  const l = LINES.find((x) => x.key === key), c = catalog?.lines?.[`${key}:${bp}`];
+  const v = c?.variants.find((x) => x.id === Number(variantId));
+  if (!l || !v?.ship?.[country]) return null;
+  return quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall, group: l.group }, rates, settings(env, rates?.pricing));
 }

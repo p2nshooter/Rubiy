@@ -77,23 +77,24 @@ export async function checkPassword(env, email, password) {
 }
 
 // ---------- brute-force guard ----------
-async function ipKey(env, request) {
+// `scope` keeps the counters of other sign-ins (partners) apart, so a partner's typing error never locks the owner out.
+async function ipKey(env, request, scope = '') {
   const ip = request.headers.get('cf-connecting-ip') || 'x';
-  return `auth/fail/${(await sha(`${env.SIGNING_KEY || ''}|${ip}`)).slice(0, 24)}.json`;
+  return `auth/fail/${scope}${(await sha(`${env.SIGNING_KEY || ''}|${ip}`)).slice(0, 24)}.json`;
 }
-export async function locked(env, request) {
-  const d = await getJSON(env.DATA, await ipKey(env, request));
+export async function locked(env, request, scope) {
+  const d = await getJSON(env.DATA, await ipKey(env, request, scope));
   return Boolean(d && d.until && Date.parse(d.until) > Date.now());
 }
-export async function failed(env, request) {
-  const k = await ipKey(env, request);
+export async function failed(env, request, scope) {
+  const k = await ipKey(env, request, scope);
   const d = (await getJSON(env.DATA, k)) || { n: 0, since: new Date().toISOString() };
   const fresh = Date.now() - Date.parse(d.since) < 15 * 60_000;
   const n = fresh ? d.n + 1 : 1;
   await putJSON(env.DATA, k, { n, since: fresh ? d.since : new Date().toISOString(), until: n >= 5 ? new Date(Date.now() + 15 * 60_000).toISOString() : null });
 }
-export async function cleared(env, request) {
-  await env.DATA.delete(await ipKey(env, request)).catch(() => null);
+export async function cleared(env, request, scope) {
+  await env.DATA.delete(await ipKey(env, request, scope)).catch(() => null);
 }
 
 // ---------- second factor ----------

@@ -165,7 +165,7 @@ jobs:
           fail=0
           # The runner's country would send it to another language, so the German pages are asked for with the language
           # cookie set to German; the other languages are asked for under their own prefix.
-          for p in / /werke /nft /versand /zertifikat /konto /en/konto /bestellstatus /impressum /id /ar/werke /hi/ueber /ja/zertifikat /zh/nft /ko/versand /es/impressum /pt/konto /api/status /kb/de.json /kb/ja.json /sitemap.xml /rubiy.css /rubiy.js /konto.js /img/logo.webp /favicon.ico; do
+          for p in / /werke /nft /versand /zertifikat /konto /en/konto /partner /id/partner /ar/partner /en/partner/bedingungen /partner/konto /bestellstatus /impressum /id /ar/werke /hi/ueber /ja/zertifikat /zh/nft /ko/versand /es/impressum /pt/konto /api/status /kb/de.json /kb/ja.json /sitemap.xml /rubiy.css /rubiy.js /konto.js /partner.js /partner.css /img/logo.webp /favicon.ico; do
             for t in 1 2 3 4 5 6; do   # a new version can take a minute to reach every edge
               c=$(curl -sS -o /dev/null -w '%{http_code}' -H 'cookie: rubiy_lang=de' "https://rubiy.de$p?smoke=$t"); [ "$c" = 200 ] && break; sleep 10
             done

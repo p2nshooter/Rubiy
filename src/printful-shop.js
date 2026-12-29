@@ -160,6 +160,14 @@ export function pfOffers(env, catalog, rates, country, work, art, labelOf, lang)
   return out;
 }
 
+// The whole calculation of one Printful variant for one country (see quoteOf in src/catalog.js; server only).
+export function pfQuote(env, catalog, rates, country, key, variantId) {
+  const p = pfProducts(catalog).find((x) => `${PF_PREFIX}${x.id}` === key);
+  const v = p?.variants.find((x) => x.id === Number(variantId)), l = p && pfLine(p);
+  if (!v || !l || !p.ship?.[country]) return null;
+  return quote({ cost: v.price, ship: shipOf(p, v, country), country, origin: ORIGIN, wall: l.wall, group: l.group }, rates, pfSettings(env, rates));
+}
+
 // Price table rows ({ "pf<id>:<id>": { variant: total | [item, shipping] } }) for every variant shipped to the country.
 export function pfPriceRows(env, catalog, rates, country, split) {
   if (!printfulReady(env)) return {};

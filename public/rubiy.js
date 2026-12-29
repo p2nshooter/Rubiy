@@ -112,6 +112,45 @@ async function copy(b) {
   try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = UI.copied; } catch { /* */ }
 }
 
+// ---------- partner links (/partner): ?ref=CODE ----------
+// Nothing is kept in the browser before the visitor says yes. Until they answer, the code only travels in the links of this
+// visit; after a no it is gone. In the basket it can be removed at any time.
+let visitRef = null;
+const keptRef = () => { const r = store.get('rubiy-ref', null); return r && r.until > Date.now() ? r.code : null; };
+const refCode = () => visitRef || keptRef() || undefined;
+const cleanUrl = () => { const u = new URL(location.href); if (u.searchParams.has('ref')) { u.searchParams.delete('ref'); history.replaceState(history.state, '', u); } };
+const dropRef = () => { visitRef = null; try { localStorage.removeItem('rubiy-ref'); } catch { /* */ } cleanUrl(); };
+async function partnerLink() {
+  if (store.get('rubiy-ref', null) && !keptRef()) { try { localStorage.removeItem('rubiy-ref'); } catch { /* */ } }
+  const code = new URLSearchParams(location.search).get('ref');
+  if (!code) return;
+  if (!/^[a-z0-9]{4,16}$/i.test(code)) { cleanUrl(); return; }
+  visitRef = code.toUpperCase(); // the server knows whether it is a partner's
+  let from = '';
+  try { from = new URL(document.referrer).host; } catch { /* typed, scanned or opened from an app */ }
+  const r = await post('/api/partner/klik', { code, first: from !== location.host, lang }).catch(() => ({}));
+  if (!r.ok) { visitRef = null; cleanUrl(); return; }
+  visitRef = r.code;
+  const keep = () => { store.set('rubiy-ref', { code: r.code, until: Date.now() + r.days * 86400_000 }); cleanUrl(); };
+  if (keptRef() === r.code) { keep(); return; }
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[href]');
+    if (!a || !visitRef || keptRef() === visitRef) return;
+    const u = new URL(a.href, location.href);
+    if (u.origin !== location.origin || /^\/(admin|api|konto)/.test(u.pathname)) return;
+    u.searchParams.set('ref', visitRef);
+    a.href = u.pathname + u.search + u.hash;
+  }, true);
+  const bar = document.createElement('div');
+  bar.className = 'refbar';
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', r.by);
+  bar.innerHTML = `<p>${esc(r.ask)}</p><div><button type="button" class="btn ghost" data-no>${esc(r.no)}</button><button type="button" class="btn ghost" data-yes>${esc(r.yes)}</button></div>`;
+  $('[data-yes]', bar).addEventListener('click', () => { keep(); bar.remove(); });
+  $('[data-no]', bar).addEventListener('click', () => { visitRef = null; cleanUrl(); bar.remove(); });
+  document.body.append(bar);
+}
+
 // ---------- country & prices ----------
 const EU = 'AT BE BG CY CZ DE DK EE ES FI FR GR HR HU IE IT LT LU LV MT NL PL PT RO SE SI SK'.split(' ');
 async function country() {
@@ -370,7 +409,7 @@ async function cartPage() {
     if (!soft) list.innerHTML = `<p class="muted">${esc(UI.loading)}</p>`;
     else tot.classList.add('busy');
     const my = ++seq;
-    const q = await post('/api/quote', { cart: items.map(({ work, line, variant, qty }) => ({ work, line, variant, qty })), country: sel.value, lang });
+    const q = await post('/api/quote', { cart: items.map(({ work, line, variant, qty }) => ({ work, line, variant, qty })), country: sel.value, lang, ref: refCode() });
     if (my !== seq) return; // a newer change is already being priced
     quote = q;
     tot.classList.remove('busy');
@@ -391,7 +430,8 @@ async function cartPage() {
     $$('[data-q]', list).forEach((s) => s.addEventListener('change', () => { setItems((it) => { it[Number(s.dataset.q)].qty = Number(s.value); }); render(true); }));
     tot.hidden = false;
     const country = sel.selectedOptions[0]?.textContent || sel.value;
-    tot.innerHTML = `<span>${esc(UI.products)}</span><b>${eur(quote.products ?? quote.total)}</b><span>${esc(t(UI.shipToShort, { c: country }))}</span><b>${eur(quote.shipping || 0)}</b><span class="sum">${esc(UI.total)}</span><b class="sum">${eur(quote.total)}</b><small>${esc(UI.shipWho)}</small>`;
+    tot.innerHTML = `<span>${esc(UI.products)}</span><b>${eur(quote.products ?? quote.total)}</b><span>${esc(t(UI.shipToShort, { c: country }))}</span><b>${eur(quote.shipping || 0)}</b><span class="sum">${esc(UI.total)}</span><b class="sum">${eur(quote.total)}</b><small>${esc(UI.shipWho)}</small>${quote.partner ? `<small class="by-partner">${esc(quote.partner.by)} · <button type="button" class="link" data-drop-ref>${esc(quote.partner.drop)}</button></small>` : ''}`;
+    $('[data-drop-ref]', tot)?.addEventListener('click', () => { dropRef(); render(true); });
     $('#paypal-buttons').hidden = !quote.payable;
     if (quote.payable) paypal();
   }
@@ -408,7 +448,7 @@ async function cartPage() {
       style: { layout: 'vertical', shape: 'rect', color: 'gold', label: 'pay' },
       createOrder: async () => {
         msg.textContent = '';
-        const r = await post('/api/checkout', { cart: cart().map(({ work, line, variant, qty }) => ({ work, line, variant, qty })), country: sel.value, lang });
+        const r = await post('/api/checkout', { cart: cart().map(({ work, line, variant, qty }) => ({ work, line, variant, qty })), country: sel.value, lang, ref: refCode() });
         if (!r.ok || !r.paypal) { msg.textContent = r.error === 'COUNTRY' ? UI.countryError : UI.payError; throw new Error(r.error || 'checkout'); }
         return r.paypal;
       },
@@ -648,6 +688,7 @@ function homePrinters() {
 
 intro();
 chrome();
+partnerLink();
 homePrinters();
 configurator();
 cartPage();

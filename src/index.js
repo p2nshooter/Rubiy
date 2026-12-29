@@ -24,6 +24,9 @@ import { documentsOf } from './invoices.js';
 import * as M from './member.js';
 import { chat } from './chat.js';
 import { buildKB } from './kb.js';
+import * as PP from './partner-pages.js';
+import { partnerApi } from './partner.js';
+import { partnerConfig } from './partner-config.js';
 import { checkPage } from './nft-cert.js';
 import { LANGS, META, langForCountry } from './langs.js';
 
@@ -76,7 +79,8 @@ function setLang(url, code) {
   const auto = code === 'auto';
   const target = auto ? rest : langPath(code, rest);
   const cookie = auto ? `${COOKIE}=; Path=/; Max-Age=0; Secure; SameSite=Lax` : `${COOKIE}=${code}; Path=/; Max-Age=31536000; Secure; SameSite=Lax`;
-  return new Response(null, { status: 302, headers: { location: target, 'set-cookie': cookie, 'cache-control': 'no-store' } });
+  const ref = (url.searchParams.get('ref') || '').match(/^[A-Za-z0-9]{4,16}$/)?.[0]; // a partner's link keeps its code when the language changes
+  return new Response(null, { status: 302, headers: { location: ref ? `${target}?ref=${ref}` : target, 'set-cookie': cookie, 'cache-control': 'no-store' } });
 }
 
 function countryOf(request, url) {
@@ -166,11 +170,17 @@ async function routePage(request, env, url, lang, rest) {
     const contract = N.saleContract(st, work.gallery) || '';
     return pageRes(env, NP.detailPage(env, lang, work, cfg, { contract, chainId: N.chainOf(env), sold: sold.has(work.id), live: Boolean(contract && env.NFT_SIGNER_KEY) }));
   }
+  if (rest === '/partner') return pageRes(env, await PP.landing(env, lang, request), 200, { vary: 'cf-ipcountry' });
+  if (rest === '/partner/bedingungen') return pageRes(env, await PP.terms(env, lang, await C.loadImpressum(env)));
+  if (rest === '/partner/konto') return privateRes(env, await PP.account(request, env, lang, await C.loadImpressum(env)));
+  if (rest === '/partner/passwort') { const r = await PP.newPassword(env, lang, url, await C.loadImpressum(env)); return privateRes(env, r.body, r.ok ? 200 : 403); }
+  m = rest.match(/^\/partner\/abrechnung\/(PA-\d{4}-\d{5,})$/);
+  if (m) { const s = await PP.ownStatement(request, env, lang, m[1]); return s ? privateRes(env, s) : notFound(); }
   if (rest === '/versand') return pageRes(env, C.versandPage(env, lang, await loadCatalog(env)));
   if (rest === '/impressum') return pageRes(env, C.impressumPage(env, lang, await C.loadImpressum(env)));
   if (rest === '/agb') return pageRes(env, C.agbPage(env, lang, await C.loadImpressum(env)));
   if (rest === '/widerruf') return pageRes(env, C.widerrufPage(env, lang, await C.loadImpressum(env)));
-  if (rest === '/datenschutz') return pageRes(env, C.datenschutzPage(env, lang, await C.loadImpressum(env)));
+  if (rest === '/datenschutz') return pageRes(env, C.datenschutzPage(env, lang, await C.loadImpressum(env), (await partnerConfig(env)).refDays));
   if (rest === '/vertrag-widerrufen') return privateRes(env, C.withdrawPage(env, lang, { order: (url.searchParams.get('bestellung') || '').slice(0, 40) }));
   return null;
 }
@@ -211,6 +221,7 @@ async function routeApi(request, env, url, path) {
       if (path === '/api/konto/dompet') return await M.walletSignIn(request, env);
       if (path === '/api/konto/kanvas') return await M.canvasClaim(request, env);
       if (path === '/api/reklamation') return await M.complaint(request, env);
+      if (path.startsWith('/api/partner/')) return await partnerApi(request, env, path);
     } catch (e) {
       console.log(`api ${path}: ${e?.name}: ${String(e?.message).replace(/0x[0-9a-fA-F]{6,}/g, '0x…').slice(0, 200)}`);
       return json({ error: e instanceof SyntaxError ? 'INPUT' : 'SERVER' }, e instanceof SyntaxError ? 400 : 500);
@@ -241,14 +252,14 @@ async function nftRoute(env, slug, file) {
 
 // The chat's knowledge base, built from the live catalog, the works and the Impressum (public facts only).
 export async function knowledge(env, lang) {
-  const [catalog, index, imp] = await Promise.all([loadCatalog(env), loadIndex(env), C.loadImpressum(env)]);
-  return buildKB(lang, { catalog, index, contact: imp?.email || env.CONTACT_EMAIL || 'support@rubiy.de', site: P.siteOf(env) });
+  const [catalog, index, imp, partner] = await Promise.all([loadCatalog(env), loadIndex(env), C.loadImpressum(env), partnerConfig(env)]);
+  return buildKB(lang, { partner, catalog, index, contact: imp?.email || env.CONTACT_EMAIL || 'support@rubiy.de', site: P.siteOf(env) });
 }
 
 async function sitemap(env) {
   const site = P.siteOf(env);
   const index = await loadIndex(env);
-  const paths = ['/', '/werke', '/nft', '/ueber', '/versand', '/zertifikat', '/pruefen', '/impressum', '/agb', '/widerruf', '/datenschutz', ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).flatMap((w) => [`/werk/${w.id}`, `/nft/${w.id}`])];
+  const paths = ['/', '/werke', '/nft', '/ueber', '/versand', '/zertifikat', '/pruefen', '/partner', '/impressum', '/agb', '/widerruf', '/datenschutz', ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).flatMap((w) => [`/werk/${w.id}`, `/nft/${w.id}`])];
   const loc = (l, p) => `${site}${P.pre(l)}${p === '/' && l !== 'de' ? '' : p}`;
   const urls = paths.map((p) => `<url><loc>${esc(loc('de', p))}</loc>${LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${META[l].html}" href="${esc(loc(l, p))}"/>`).join('')}<xhtml:link rel="alternate" hreflang="x-default" href="${esc(loc('de', p))}"/></url>`).join('');
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
@@ -279,7 +290,7 @@ async function handle(request, env) {
   if (m && !LANGS.includes(m[1])) m = null;
   if (m) return json(await knowledge(env, m[1]), 200, { 'cache-control': 'public, max-age=600' });
   if (path === '/robots.txt') {
-    return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /bestellung/\nDisallow: /warenkorb\nDisallow: /konto\nSitemap: ${P.siteOf(env)}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } });
+    return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /bestellung/\nDisallow: /warenkorb\nDisallow: /konto\nDisallow: /partner/konto\nDisallow: /*/partner/konto\nSitemap: ${P.siteOf(env)}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } });
   }
   if (!['GET', 'HEAD'].includes(request.method)) return new Response('method not allowed', { status: 405 });
   m = path.match(/^\/sprache\/([a-z]{2}|auto)$/);

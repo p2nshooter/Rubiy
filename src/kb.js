@@ -4,6 +4,8 @@ import { LINES, GROUPS } from './lines.js';
 import { workTitle } from './worktext.js';
 import { GALLERIES } from './galleries.js';
 import { COUNTRIES, T } from './i18n.js';
+import { pt, fill } from './partner-text.js';
+import { partnerSettings } from './partner-config.js';
 
 const span = (xs) => (xs.length ? [Math.min(...xs), Math.max(...xs)] : null);
 
@@ -22,7 +24,7 @@ export function facts(catalog) {
 
 const range = (r, lang) => (r ? (r[0] === r[1] ? `${r[0]}` : `${r[0]}–${r[1]}`) : (T[lang]?.x?.someDays || 'a few'));
 
-function topics(lang, f, p, mail) {
+function topics(lang, f, p, mail, partner) {
   // Topic answers are written in de/en/fr; other languages read the English answer (the AI answers in their language).
   const L = (de, en, fr) => ({ de, en, fr })[lang] ?? en;
   const make = range(f.make, lang), ship = range(f.ship, lang), sizes = f.sizes ? `${f.sizes[0]}–${f.sizes[1]} cm` : '';
@@ -97,6 +99,9 @@ function topics(lang, f, p, mail) {
       a: L('Abstauben mit einem weichen, trockenen Tuch genügt. Bitte keine Flüssigkeiten verwenden und dauerhafte direkte Sonne vermeiden.', 'Dusting with a soft dry cloth is enough. Please avoid liquids and constant direct sunlight.', 'Un chiffon doux et sec suffit. Évitez les liquides et le soleil direct permanent.') },
     { id: 'bestellen', k: ['bestellen', 'kaufen', 'wie bestelle', 'how to order', 'buy', 'purchase', 'commander', 'acheter'],
       a: L('So einfach: Werk öffnen → Lieferland, Produkt und Größe wählen → in den Warenkorb → mit PayPal bezahlen. Danach geht Ihr Stück sofort in die Fertigung.', 'Simple: open a work → choose delivery country, product and size → add to cart → pay with PayPal. Your piece then goes straight into production.', 'Simple : ouvrez une œuvre → pays de livraison, produit et taille → panier → paiement PayPal. Votre pièce part aussitôt en fabrication.') },
+    { id: 'partner', k: ['partner', 'partnerprogramm', 'affiliate', 'afiliasi', 'mitra', 'komisi', 'provision', 'provisionen', 'commission', 'commissions', 'mitverdienen', 'reseller', 'partenaire', 'partenaires', 'afiliado', 'comision', 'parceiro', 'comissao'],
+      a: fill(pt(lang).kb, { r: new Intl.NumberFormat(T[lang]?.htmlLang || 'en', { style: 'percent', maximumFractionDigits: 1 }).format(partner.affiliate.rate) }),
+      l: [[pt(lang).title, `${p}/partner`]] },
     { id: 'beratung', flow: 'advise', k: ['beratung', 'beraten', 'empfehlung', 'empfehlen', 'welches bild', 'was passt', 'unsicher', 'hilfe beim', 'advice', 'recommend', 'which picture', 'help me choose', 'conseil', 'conseiller', 'quelle oeuvre'],
       a: L('Sehr gern helfe ich bei der Auswahl – vier kurze Fragen.', 'I’d love to help you choose – four quick questions.', 'Avec plaisir – quatre petites questions.') },
   ];
@@ -110,7 +115,7 @@ export function buildKB(lang, data) {
   const works = (data.index?.works || []).map((w) => ({ id: w.id, t: workTitle(w, lang) || w.id, g: w.gallery, o: w.orient, s: w.subject || '' }));
   return {
     lang, contact: mail, facts: f,
-    topics: topics(lang, f, p, mail),
+    topics: topics(lang, f, p, mail, data.partner || partnerSettings()),
     galleries: GALLERIES.map((g) => ({ slug: g.slug, hall: g.hall, name: g.name[lang], line: g.line[lang], color: g.color })),
     lines: LINES.map((l) => ({ key: l.key, group: l.group, groupName: GROUPS[l.group][lang], name: l.name[lang], wall: Boolean(l.wall), canvas: Boolean(l.canvas), framed: Boolean(l.framed) })),
     works,
