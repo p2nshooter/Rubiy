@@ -10,6 +10,7 @@ import { GALLERIES, gallery } from './galleries.js';
 import { LINES, GROUPS } from './lines.js';
 import { page, pre, textPage, siteOf, cdnOf } from './pages.js';
 import { CHAINS } from './eth.js';
+import { bt } from './brand-text.js';
 
 export const loadImpressum = (env) => cached(env.DATA, 'config/impressum.json', 5 * 60_000);
 // A page text in the visitor's language: written here for de/en/fr, taken from the hand-written locale file for the
@@ -39,6 +40,10 @@ const oneLine = (env, c) => [c?.operator || 'Rubiy', c?.street, [c?.zip, c?.city
 
 // ---------- About ----------
 export function aboutPage(env, lang, index) {
+  if (env.BRAND) { // a brand shop tells its own story, in the partner's words
+    const b = env.BRAND;
+    return textPage(env, lang, '/ueber', fill(bt(lang).b.about, { b: b.name }), b.about.split(/\n\s*\n/).map((x) => `<p>${esc(x.trim()).replace(/\n/g, '<br>')}</p>`).join(''), { active: 'about' });
+  }
   const t = T[lang];
   const n = index?.works?.length || 0;
   const halls = GALLERIES.map((g) => `<li style="--hall:${g.color}"><a href="${pre(lang)}/galerie/${g.slug}"><b>${g.hall}</b> ${esc(g.name[lang])}</a><span>${esc(g.line[lang])}</span></li>`).join('');
@@ -104,7 +109,7 @@ export function versandPage(env, lang, catalog) {
 <h2>Fabrication et délai de livraison</h2><p>Chaque pièce est fabriquée individuellement après votre commande, puis expédiée avec suivi. Le délai de fabrication est indiqué par le fabricant ; la durée d’acheminement est estimée par le prestataire (Printify ou Printful) pour chaque pays – vous les voyez aussi sur la page du produit. Si une commande contient des produits de fabricants différents, ils arrivent en colis séparés.</p>`,
   }, 'versand', { cc: esc(cc) });
   const table = rows ? `<div class="table-wrap"><table class="ship-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>` : '';
-  return textPage(env, lang, '/versand', t.legal.versand, howWeWork(lang) + html + table);
+  return textPage(env, lang, '/versand', t.legal.versand, howWeWork(lang) + html + table, { legal: true });
 }
 
 // ---------- Impressum ----------
@@ -125,7 +130,7 @@ export function impressumPage(env, lang, c) {
 <h2>Règlement des litiges de consommation</h2><p>Nous ne sommes ni tenus ni disposés à participer à une procédure de règlement des litiges devant un organisme de médiation de la consommation.</p>
 <h2>À propos des œuvres</h2><p>Les œuvres de la galerie sont des originaux numériques de l’atelier Rubiy, créés avec un logiciel d’imagerie générative. Nous vendons des tirages de ces œuvres, pas des tableaux peints à la main.</p>`,
   }, 'impressum', {}, true);
-  return textPage(env, lang, '/impressum', t.legal.impressum, html);
+  return textPage(env, lang, '/impressum', t.legal.impressum, html, { legal: true });
 }
 
 // ---------- Cancellation policy (official model texts) + the withdrawal function (§ 356a BGB, from 19 Jun 2026) ----------
@@ -153,7 +158,7 @@ export function widerrufPage(env, lang, c) {
 <p>Vous devrez renvoyer ou rendre le bien à ${c?.returnAddress ? esc(c.returnAddress) : 'nous-mêmes'} sans retard excessif et, en tout état de cause, au plus tard quatorze jours après que vous nous aurez communiqué votre décision de rétractation du présent contrat. Ce délai est réputé respecté si vous renvoyez le bien avant l’expiration du délai de quatorze jours. Vous devrez prendre en charge les frais directs de renvoi du bien.</p><p>Votre responsabilité est engagée qu’à l’égard de la dépréciation du bien résultant de manipulations autres que celles nécessaires pour établir la nature, les caractéristiques et le bon fonctionnement de ce bien.</p>
 <h2>Modèle de formulaire de rétractation</h2><p class="form-text">(Veuillez compléter et renvoyer le présent formulaire uniquement si vous souhaitez vous rétracter du contrat.)<br>– À l’attention de ${who} :<br>– Je/Nous (*) vous notifie/notifions (*) par la présente ma/notre (*) rétractation du contrat portant sur la vente du bien (*)/pour la prestation de services (*) ci-dessous :<br>– Commandé le (*)/reçu le (*) :<br>– Nom du (des) consommateur(s) :<br>– Adresse du (des) consommateur(s) :<br>– Signature du (des) consommateur(s) (uniquement en cas de notification du présent formulaire sur papier) :<br>– Date :<br>(*) Rayez la mention inutile.</p>`,
   }, 'widerruf', {}, true);
-  return textPage(env, lang, '/widerruf', t.legal.widerruf, html);
+  return textPage(env, lang, '/widerruf', t.legal.widerruf, html, { legal: true });
 }
 
 // The withdrawal function: a form with a confirm button; the receipt (date and time) is shown and can be saved.
@@ -210,7 +215,7 @@ export function agbPage(env, lang, c) {
 <h2>9 Droits d’utilisation</h2><p>Par l’achat, vous acquérez la propriété du produit livré pour un usage privé. Toute reproduction ou utilisation commerciale des œuvres est interdite.</p>
 <h2>10 Dispositions finales</h2><p>Le droit allemand s’applique, à l’exclusion de la Convention des Nations unies sur la vente internationale de marchandises. Pour les consommateurs, ce choix ne s’applique que dans la mesure où il ne les prive pas de la protection des dispositions impératives du droit de leur résidence habituelle. Les langues du contrat sont l’allemand, l’anglais et le français.</p>`,
   }, 'agb', {}, true);
-  return textPage(env, lang, '/agb', t.legal.agb, html);
+  return textPage(env, lang, '/agb', t.legal.agb, html, { legal: true });
 }
 
 // ---------- Privacy ----------
@@ -226,7 +231,7 @@ export function datenschutzPage(env, lang, c, refDays = 30) {
 <h2>7. NFT-Werke und Wallets</h2><p>Wenn Sie ein NFT kaufen, wird Ihre Wallet-Adresse in der öffentlichen Blockchain Base gespeichert. Diese Einträge sind für jeden einsehbar und können technisch nicht gelöscht werden. Verbinden Sie eine Wallet mit Ihrem Kundenkonto, speichern wir die Adresse zu Ihrem Konto, um Ihnen dort Ihre NFTs zu zeigen (Art. 6 Abs. 1 lit. b DSGVO). Fordern Sie den kostenlosen Leinwanddruck an, verarbeiten wir Name, Anschrift, Telefonnummer und E-Mail-Adresse für Fertigung und Versand; wir geben sie dafür an den Druckpartner Ihrer Wahl, Printify oder Printful, weiter (Art. 6 Abs. 1 lit. b DSGVO).</p>
 <h2>8. Widerruf über die Website</h2><p>Nutzen Sie die Widerrufsfunktion, speichern wir Ihre Angaben (Name, Bestellnummer, E-Mail-Adresse, Zeitpunkt) zur Bearbeitung und zum Nachweis (Art. 6 Abs. 1 lit. c DSGVO).</p>
 <h2>9. Chat-Assistent</h2><p>Der Chat beantwortet Fragen aus unseren eigenen Hilfetexten und Ihren Bestellstatus aus unserem System. Genügt das nicht, übermitteln wir nur den Text Ihrer Frage – ohne Name, E-Mail- oder IP-Adresse – an einen KI-Dienst (Cloudflare Workers AI, ersatzweise OpenRouter, NVIDIA oder Groq, USA), der die Antwort formuliert (Art. 6 Abs. 1 lit. b und f DSGVO). Bitte geben Sie im Chat keine persönlichen Daten ein, die für Ihre Frage nicht nötig sind.</p>
-<h2>10. Partnerprogramm</h2><p>Kaufen Sie über die Empfehlung eines Partners, speichern wir dessen Code zu Ihrer Bestellung, um die Provision abzurechnen (Art. 6 Abs. 1 lit. f DSGVO). Der Partner sieht nur Datum, Artikel, Produktpreis und Provision, nicht Ihren Namen, Ihre Kontaktdaten oder Ihre Bestellnummer. Besuche über Partnerlinks zählen wir nur als Anzahl je Tag. Bewerben Sie sich selbst als Partner, verarbeiten wir Ihre Angaben aus der Bewerbung sowie Ihre Verkäufe und Auszahlungen zur Durchführung des Partnervertrags (Art. 6 Abs. 1 lit. b DSGVO) und bewahren Abrechnungen nach den gesetzlichen Fristen auf; Auszahlungen erfolgen über PayPal.</p>
+<h2>10. Partnerprogramm</h2><p>Kaufen Sie über die Empfehlung eines Partners, speichern wir dessen Code zu Ihrer Bestellung, um die Provision abzurechnen (Art. 6 Abs. 1 lit. f DSGVO). Der Partner sieht nur Datum, Artikel, Produktpreis und Provision, nicht Ihren Namen, Ihre Kontaktdaten oder Ihre Bestellnummer. Dasselbe gilt für Käufe in einem Shop mit der Marke eines Partners. Besuche über Partnerlinks zählen wir nur als Anzahl je Tag. Bewerben Sie sich selbst als Partner, verarbeiten wir Ihre Angaben aus der Bewerbung sowie Ihre Verkäufe und Auszahlungen zur Durchführung des Partnervertrags (Art. 6 Abs. 1 lit. b DSGVO) und bewahren Abrechnungen nach den gesetzlichen Fristen auf; Auszahlungen erfolgen über PayPal.</p>
 <h2>11. Ihre Rechte</h2><p>Sie haben das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung, Datenübertragbarkeit und Widerspruch gegen Verarbeitungen auf Grundlage berechtigter Interessen sowie das Recht auf Beschwerde bei einer Datenschutz-Aufsichtsbehörde. Schreiben Sie uns dazu an ${esc(contact(env, c))}.</p>`,
     en: `<h2>1. Controller</h2>${trader(env, c, lang, { vat: false })}
 <h2>2. Visiting the website</h2><p>The website is delivered via Cloudflare, Inc. (USA). Technically necessary connection data (e.g. IP address, time, address requested, browser) is processed to deliver the pages and fend off attacks (Art. 6(1)(f) GDPR). Cloudflare is certified under the EU-US Data Privacy Framework. We serve fonts and images ourselves; no analytics or advertising services are used.</p>
@@ -237,7 +242,7 @@ export function datenschutzPage(env, lang, c, refDays = 30) {
 <h2>7. NFT works and wallets</h2><p>When you buy an NFT, your wallet address is recorded on the public Base blockchain. These records are visible to anyone and cannot technically be erased. If you link a wallet to your customer account, we store the address with your account to show your NFTs there (Art. 6(1)(b) GDPR). If you request the free canvas print, we process your name, address, phone number and e-mail address for production and shipping; we pass them on to the print partner you chose, Printify or Printful, for this purpose (Art. 6(1)(b) GDPR).</p>
 <h2>8. Withdrawal via the website</h2><p>If you use the withdrawal function, we store your details (name, order number, e-mail address, time) to process and document it (Art. 6(1)(c) GDPR).</p>
 <h2>9. Chat assistant</h2><p>The chat answers from our own help texts and shows your order status from our system. Where that is not enough, we pass only the text of your question – without your name, e-mail or IP address – to an AI service (Cloudflare Workers AI, alternatively OpenRouter, NVIDIA or Groq, USA) that words the answer (Art. 6(1)(b) and (f) GDPR). Please do not enter personal data in the chat that your question does not need.</p>
-<h2>10. Partner programme</h2><p>If you buy through a partner’s recommendation, we store the partner’s code with your order to settle the commission (Art. 6(1)(f) GDPR). The partner sees only the date, items, product price and commission, not your name, contact details or order number. We count visits through partner links only as a number per day. If you apply as a partner yourself, we process the details in your application as well as your sales and payouts to perform the partner contract (Art. 6(1)(b) GDPR) and keep statements for the statutory periods; payouts are made through PayPal.</p>
+<h2>10. Partner programme</h2><p>If you buy through a partner’s recommendation, we store the partner’s code with your order to settle the commission (Art. 6(1)(f) GDPR). The partner sees only the date, items, product price and commission, not your name, contact details or order number. The same applies to purchases in a shop that carries a partner’s brand. We count visits through partner links only as a number per day. If you apply as a partner yourself, we process the details in your application as well as your sales and payouts to perform the partner contract (Art. 6(1)(b) GDPR) and keep statements for the statutory periods; payouts are made through PayPal.</p>
 <h2>11. Your rights</h2><p>You have the right of access, rectification, erasure, restriction, data portability and to object to processing based on legitimate interests, and the right to lodge a complaint with a data protection authority. Write to us at ${esc(contact(env, c))}.</p>`,
     fr: `<h2>1. Responsable du traitement</h2>${trader(env, c, lang, { vat: false })}
 <h2>2. Visite du site</h2><p>Le site est diffusé via Cloudflare, Inc. (États-Unis). Des données de connexion techniquement nécessaires (p. ex. adresse IP, heure, adresse consultée, navigateur) sont traitées pour afficher les pages et repousser les attaques (art. 6, par. 1, f RGPD). Cloudflare est certifiée au titre du Data Privacy Framework UE-États-Unis. Nous hébergeons nous-mêmes polices et images ; aucun service d’analyse ou de publicité n’est utilisé.</p>
@@ -248,10 +253,10 @@ export function datenschutzPage(env, lang, c, refDays = 30) {
 <h2>7. Œuvres NFT et wallets</h2><p>Lorsque vous achetez un NFT, l’adresse de votre wallet est inscrite sur la blockchain publique Base. Ces inscriptions sont visibles par tous et ne peuvent techniquement pas être effacées. Si vous associez un wallet à votre compte client, nous enregistrons l’adresse avec votre compte afin d’y afficher vos NFT (art. 6, par. 1, point b du RGPD). Si vous demandez le tirage gratuit sur toile, nous traitons vos nom, adresse, numéro de téléphone et adresse e-mail pour la fabrication et l’expédition ; nous les transmettons à cette fin au partenaire d’impression que vous avez choisi, Printify ou Printful (art. 6, par. 1, point b du RGPD).</p>
 <h2>8. Rétractation via le site</h2><p>Si vous utilisez la fonction de rétractation, nous conservons vos données (nom, numéro de commande, adresse e-mail, heure) pour la traiter et en garder la preuve (art. 6, par. 1, c RGPD).</p>
 <h2>9. Assistant de discussion</h2><p>Le chat répond à partir de nos propres textes d’aide et affiche l’état de votre commande depuis notre système. Si cela ne suffit pas, nous transmettons uniquement le texte de votre question – sans nom, adresse e-mail ni adresse IP – à un service d’IA (Cloudflare Workers AI, à défaut OpenRouter, NVIDIA ou Groq, États-Unis) qui formule la réponse (art. 6, par. 1, b et f RGPD). Merci de ne pas saisir dans le chat de données personnelles inutiles à votre question.</p>
-<h2>10. Programme partenaires</h2><p>Si vous achetez par la recommandation d’un partenaire, nous enregistrons son code avec votre commande pour calculer la commission (art. 6, par. 1, f RGPD). Le partenaire ne voit que la date, les articles, le prix du produit et la commission, et non votre nom, vos coordonnées ou votre numéro de commande. Les visites par les liens partenaires sont comptées uniquement en nombre par jour. Si vous posez vous-même votre candidature, nous traitons les informations fournies ainsi que vos ventes et versements pour exécuter le contrat de partenariat (art. 6, par. 1, b RGPD) et conservons les relevés pendant les délais légaux ; les versements passent par PayPal.</p>
+<h2>10. Programme partenaires</h2><p>Si vous achetez par la recommandation d’un partenaire, nous enregistrons son code avec votre commande pour calculer la commission (art. 6, par. 1, f RGPD). Le partenaire ne voit que la date, les articles, le prix du produit et la commission, et non votre nom, vos coordonnées ou votre numéro de commande. Il en va de même pour les achats dans une boutique à la marque d’un partenaire. Les visites par les liens partenaires sont comptées uniquement en nombre par jour. Si vous posez vous-même votre candidature, nous traitons les informations fournies ainsi que vos ventes et versements pour exécuter le contrat de partenariat (art. 6, par. 1, b RGPD) et conservons les relevés pendant les délais légaux ; les versements passent par PayPal.</p>
 <h2>11. Vos droits</h2><p>Vous disposez d’un droit d’accès, de rectification, d’effacement, de limitation, de portabilité et d’opposition aux traitements fondés sur l’intérêt légitime, ainsi que du droit d’introduire une réclamation auprès d’une autorité de protection des données. Écrivez-nous à ${esc(contact(env, c))}.</p>`,
   }, 'datenschutz', {}, true);
-  return textPage(env, lang, '/datenschutz', t.legal.datenschutz, html);
+  return textPage(env, lang, '/datenschutz', t.legal.datenschutz, html, { legal: true });
 }
 
 

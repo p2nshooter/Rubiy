@@ -8,6 +8,9 @@ compatibility_flags = ["nodejs_compat"]
 routes = [
   { pattern = "rubiy.de/*", zone_name = "rubiy.de" },
   { pattern = "www.rubiy.de/*", zone_name = "rubiy.de" },
+  # Partners' own shops (white label, src/brand.js). deploy.yml first gives every other address below rubiy.de (cdn, …) its own
+  # route without a script, which wins over this one.
+  { pattern = "*.rubiy.de/*", zone_name = "rubiy.de" },
 ]
 workers_dev = false
 

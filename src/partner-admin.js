@@ -1,6 +1,6 @@
 // /admin/mitra – the owner's side of the partner programme: applications to approve, every partner's sales and balance, payouts,
 // and the programme's settings. Money is never sent from here: the owner pays with PayPal and records it.
-import { getJSON, putJSON } from './store.js';
+import { getJSON, putJSON, remember } from './store.js';
 import { esc } from './util.js';
 import { eurOf, intlOf, fill } from './admin-text.js';
 import { siteOf } from './pages.js';
@@ -9,6 +9,8 @@ import { PARTNER_KEY, partnerConfig, partnerSettings } from './partner-config.js
 import { adjust, allPartners, balance, clicksOf, decide, forget, getPartner, ledgerOf, rateOf, recordPayout, release, resetLink, saleNo } from './partner.js';
 import { statement } from './partner-pages.js';
 import { pt } from './partner-text.js';
+import { publish, shopAction } from './brand-partner.js';
+import { saveShopSettings, shopCard, shopSettingsCard, shopTag, shopWaits } from './brand-admin.js';
 
 const T = {
   id: {
@@ -53,17 +55,18 @@ export async function partnersPage(env, url, lang) {
   const all = await allPartners(env);
   const rows = await Promise.all(all.map(async (p) => ({ p, b: balance(await ledgerOf(env, p.id)) })));
   const order = { pending: 0, active: 1, blocked: 2, rejected: 3 };
-  rows.sort((a, b) => order[a.p.status] - order[b.p.status] || b.b.ready - a.b.ready);
-  const sum = (k) => rows.reduce((n, r) => n + r.b[k], 0), n = (s) => all.filter((p) => p.status === s).length, c = t.cols;
+  rows.sort((a, b) => shopWaits(b.p) - shopWaits(a.p) || order[a.p.status] - order[b.p.status] || b.b.ready - a.b.ready);
+  const sum = (k) => rows.reduce((n, r) => n + r.b[k], 0), n = (s) => all.filter((p) => p.status === s).length, c = t.cols, waits = all.filter((p) => p.status === 'pending' || shopWaits(p)).length;
   const page = `${siteOf(env)}/${lang === 'de' ? '' : `${lang}/`}partner`;
   const m = url.searchParams.get('m');
   const field = (name, label, val, attrs) => `<label class="field"><span>${esc(label)}</span><input name="${name}" type="number" value="${val}" required ${attrs}></label>`;
   return `${m && t[m] ? `<p class="admin-msg${m === 'bad' ? ' warn' : ''}">${esc(t[m])}</p>` : ''}<section class="admin-card"><h1>${esc(t.title)}</h1><p class="muted">${esc(t.intro)}</p>
-<div class="kpis"><div class="${n('pending') ? 'bad' : ''}"><span>${esc(t.wait)}</span><b>${n('pending')}</b></div><div class="good"><span>${esc(t.active)}</span><b>${n('active')}</b></div><div class="hl"><span>${esc(t.ready)}</span><b>${eur(sum('ready'))}</b></div><div><span>${esc(t.later)}</span><b>${eur(sum('wait'))}</b></div><div><span>${esc(t.paid)}</span><b>${eur(sum('paid'))}</b></div></div></section>
-<section class="admin-card"><h2>${esc(t.list)} (${all.length})</h2>${rows.length ? `<div class="table-wrap"><table class="admin-table stack">${head(c, [3, 4, 5])}<tbody>${rows.map(({ p, b }) => `<tr>${td(c[0], `<a href="/admin/mitra/${p.id}"><b>${esc(p.name)}</b></a>${p.company ? `<br><small>${esc(p.company)}</small>` : ''}`)}${td(c[1], `<code>${esc(p.code)}</code>`)}${td(c[2], `<span class="pill">${esc(t.st[p.status])}</span>`)}${td(c[3], b.rows.length, 'num')}${td(c[4], `<b>${eur(b.ready)}</b>`, 'num')}${td(c[5], eur(b.wait), 'num')}<td><a class="btn ghost" href="/admin/mitra/${p.id}">${esc(t.open)}</a></td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${fill(esc(t.none), { u: `<a href="${esc(page)}" target="_blank" rel="noopener">${esc(page.replace('https://', ''))}</a>` })}</p>`}</section>
+<div class="kpis"><div class="${waits ? 'bad' : ''}"><span>${esc(t.wait)}</span><b>${waits}</b></div><div class="good"><span>${esc(t.active)}</span><b>${n('active')}</b></div><div class="hl"><span>${esc(t.ready)}</span><b>${eur(sum('ready'))}</b></div><div><span>${esc(t.later)}</span><b>${eur(sum('wait'))}</b></div><div><span>${esc(t.paid)}</span><b>${eur(sum('paid'))}</b></div></div></section>
+<section class="admin-card"><h2>${esc(t.list)} (${all.length})</h2>${rows.length ? `<div class="table-wrap"><table class="admin-table stack">${head(c, [3, 4, 5])}<tbody>${rows.map(({ p, b }) => `<tr>${td(c[0], `<a href="/admin/mitra/${p.id}"><b>${esc(p.name)}</b></a>${p.company ? `<br><small>${esc(p.company)}</small>` : ''}${shopTag(p, lang)}`)}${td(c[1], `<code>${esc(p.code)}</code>`)}${td(c[2], `<span class="pill">${esc(t.st[p.status])}</span>`)}${td(c[3], b.rows.length, 'num')}${td(c[4], `<b>${eur(b.ready)}</b>`, 'num')}${td(c[5], eur(b.wait), 'num')}<td><a class="btn ghost" href="/admin/mitra/${p.id}">${esc(t.open)}</a></td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${fill(esc(t.none), { u: `<a href="${esc(page)}" target="_blank" rel="noopener">${esc(page.replace('https://', ''))}</a>` })}</p>`}</section>
 <form class="admin-card" method="post" action="/admin/mitra"><h2>${esc(t.set)}</h2><input type="hidden" name="action" value="settings"><label class="check choice"><input type="checkbox" name="open" value="1"${cfg.affiliate.open ? ' checked' : ''}> <span>${esc(t.sOpen)}</span></label>
 <div class="fields">${field('rate', t.sRate, +(cfg.affiliate.rate * 100).toFixed(1), 'min="0" max="50" step="0.5"')}${field('hold', t.sHold, cfg.holdDays, 'min="0" max="120" step="1"')}${field('ref', t.sRef, cfg.refDays, 'min="1" max="90" step="1"')}${field('floor', t.sFloor, +(cfg.floor * 100).toFixed(1), 'min="0" max="50" step="0.5"')}</div>
-<p class="small muted">${esc(t.sNote)}</p><button class="btn gold">${esc(t.save)}</button></form>`;
+<p class="small muted">${esc(t.sNote)}</p><button class="btn gold">${esc(t.save)}</button></form>
+${shopSettingsCard(env, cfg, lang)}`;
 }
 
 export async function partnerPage(env, pid, url, lang, { link = '' } = {}) {
@@ -88,6 +91,7 @@ export async function partnerPage(env, pid, url, lang, { link = '' } = {}) {
   const pays = b.payouts.length ? `<div class="table-wrap"><table class="admin-table stack">${head(y, [2])}<tbody>${b.payouts.map((x) => `<tr>${td(y[0], `<a href="${at}/${esc(x.no)}" target="_blank" rel="noopener"><b>${esc(x.no)}</b></a>`)}${td(y[1], esc(day(x.at, lang)))}${td(y[2], eur(x.total), 'num')}${td(y[3], `<code>${esc(x.tx)}</code>`)}</tr>`).join('')}</tbody></table></div>` : `<p class="muted">${esc(t.noPay)}</p>`;
   return `<p><a href="/admin/mitra">${esc(t.back)}</a></p>${msg ? `<p class="admin-msg${m === 'bad' || m === 'payChanged' ? ' warn' : ''}">${esc(msg)}</p>` : ''}
 <section class="admin-card"><h1>${esc(p.name)} <span class="pill">${esc(t.st[p.status])}</span></h1><div class="kpis"><div class="hl"><span>${esc(t.ready)}</span><b>${money}</b></div><div><span>${esc(t.later)}</span><b>${eur(b.wait)}</b></div><div class="good"><span>${esc(t.paid)}</span><b>${eur(b.paid)}</b></div><div><span>${esc(f.clicks)}</span><b>${clicks}</b></div></div>${actions}</section>
+${shopCard(env, p, cfg, lang)}
 <section class="admin-grid"><div class="admin-card"><h2>${esc(t.data)}</h2>${kv([[f.link, `<code>${esc(own)}</code>`], [f.rate, esc(pct(rateOf(p, cfg), lang))], [f.email, `<a href="mailto:${esc(p.email)}">${esc(p.email)}</a>`], [f.paypal, `<code>${esc(p.paypal)}</code>`], [f.company, esc(p.company)], [f.country, esc(land)], [f.web, p.web ? `<a href="${esc(p.web)}" target="_blank" rel="noopener noreferrer nofollow">${esc(p.web)}</a>` : ''], [f.about, esc(p.about)], [f.lang, esc(META[p.lang]?.native || p.lang)], [f.at, esc(day(p.at, lang))]])}</div>
 <div class="admin-card" id="pencairan"><h2>${esc(t.pay)}</h2>${pay}</div></section>
 <section class="admin-card"><h2>${esc(t.sales)} (${b.rows.length})</h2>${sales}</section><section class="admin-card"><h2>${esc(t.payouts)}</h2>${pays}</section>
@@ -101,17 +105,21 @@ export async function partnerAction(env, pid, form, url, lang) {
   const action = form.get('action');
   const num = (k) => { const s = String(form.get(k) ?? '').trim().replace(',', '.'); return s === '' ? null : Number(s); };
   if (!pid) {
+    if (action === 'shop-settings') return { to: `/admin/mitra?m=${(await saveShopSettings(env, form)) ? 'saved' : 'bad'}` };
     if (action !== 'settings') return null;
     const v = { rate: num('rate') / 100, holdDays: num('hold'), refDays: num('ref'), floor: num('floor') / 100 };
-    const next = partnerSettings({ affiliate: { open: form.get('open') === '1', rate: v.rate }, holdDays: v.holdDays, refDays: v.refDays, floor: v.floor });
+    const have = (await getJSON(env.DATA, PARTNER_KEY)) || {}, next = partnerSettings({ ...have, affiliate: { open: form.get('open') === '1', rate: v.rate }, holdDays: v.holdDays, refDays: v.refDays, floor: v.floor });
     const fits = Math.abs(next.affiliate.rate - v.rate) < 1e-9 && next.holdDays === v.holdDays && next.refDays === v.refDays && Math.abs(next.floor - v.floor) < 1e-9;
     if (!fits || ['rate', 'hold', 'ref', 'floor'].some((k) => num(k) === null)) return { to: '/admin/mitra?m=bad' };
-    await putJSON(env.DATA, PARTNER_KEY, { ...((await getJSON(env.DATA, PARTNER_KEY)) || {}), ...next, updated: new Date().toISOString() });
+    const doc = { ...have, ...next, updated: new Date().toISOString() };
+    await putJSON(env.DATA, PARTNER_KEY, doc);
+    remember(PARTNER_KEY, doc);
     return { to: '/admin/mitra?m=saved' };
   }
   const p = await getPartner(env, pid), at = `/admin/mitra/${pid}`;
   if (!p) return null;
-  if (['active', 'blocked', 'rejected'].includes(action)) { await decide(env, pid, action); return { to: `${at}?m=saved` }; }
+  if (['active', 'blocked', 'rejected'].includes(action)) { await publish(env, await decide(env, pid, action)); return { to: `${at}?m=saved` }; } // a stopped partner's shop closes with them
+  if (/^shop-/.test(action || '')) return { to: `${at}?m=${(await shopAction(env, pid, action, form)) ? 'saved' : 'bad'}#toko` };
   if (action === 'payout') {
     const r = await recordPayout(env, pid, { seen: form.get('seen'), amount: form.get('amount'), tx: form.get('tx') });
     return { to: r.ok ? `${at}?m=paySaved&nr=${r.payout.no}` : `${at}?m=payChanged` };

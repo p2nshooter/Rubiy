@@ -251,7 +251,9 @@ export function recipientOf(a) {
 // The order for the Printful items of one Rubiy order, sent straight to production (confirm=1) – it is placed only after
 // PayPal has captured the buyer's payment. Retrying is safe: Printful keeps one order per external_id.
 export async function createPfOrder(env, doc, items, fetcher) {
-  const body = { external_id: doc.id, shipping: 'STANDARD', recipient: recipientOf(doc.address), items };
+  // from a partner's own shop: the parcel's packing slip names that shop, where the buyer ordered
+  const slip = doc.brand && env.CONTACT_EMAIL ? { packing_slip: { email: env.CONTACT_EMAIL, store_name: doc.brand.name } } : {};
+  const body = { external_id: doc.id, shipping: 'STANDARD', recipient: recipientOf(doc.address), items, ...slip };
   try {
     return await pfApi(env, '/orders?confirm=1', { method: 'POST', body, fetcher });
   } catch (e) {

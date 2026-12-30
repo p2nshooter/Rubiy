@@ -233,7 +233,7 @@ test('settings: saved from /admin inside their limits, wrong ones refused', asyn
   assert.deepEqual(partnerSettings(null), partnerSettings({}));
   assert.match((await admin('/admin/mitra', { action: 'settings', open: '1', rate: '80', hold: '30', ref: '30', floor: '5' })).headers.get('location'), /m=bad/);
   assert.match((await admin('/admin/mitra', { action: 'settings', rate: '12,5', hold: '14', ref: '20', floor: '5' })).headers.get('location'), /m=saved/);
-  assert.deepEqual(partnerSettings(doc('config/partner.json')), { affiliate: { open: false, rate: 0.125 }, holdDays: 14, refDays: 20, floor: 0.05 });
+  assert.deepEqual(partnerSettings(doc('config/partner.json')), { affiliate: { open: false, rate: 0.125 }, shop: DEFAULTS.shop, holdDays: 14, refDays: 20, floor: 0.05 });
   assert.equal((await admin('/admin/mitra')).status, 200);
   assert.equal((await req('/admin/mitra')).headers.get('set-cookie'), null);
   assert.doesNotMatch(await (await req(`/admin/mitra/${pid}`)).text(), /ana@example/, 'without the owner’s session only the sign-in page');

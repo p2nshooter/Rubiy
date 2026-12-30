@@ -68,7 +68,7 @@ export async function createOrder(env, order, { returnUrl, cancelUrl }) {
       payment_source: {
         paypal: {
           experience_context: {
-            brand_name: 'Rubiy', locale: LOCALE[order.lang] || 'de-DE', landing_page: 'LOGIN',
+            brand_name: order.brand?.name || 'Rubiy', locale: LOCALE[order.lang] || 'de-DE', landing_page: 'LOGIN',
             shipping_preference: 'GET_FROM_FILE', user_action: 'PAY_NOW', return_url: returnUrl, cancel_url: cancelUrl,
           },
         },
@@ -76,6 +76,16 @@ export async function createOrder(env, order, { returnUrl, cancelUrl }) {
     },
   });
 }
+
+/** The one-time fee of a partner's brand shop, in US dollars, paid on PayPal's own page (no goods, no address). */
+export const createFee = (env, { ref, usd, text, lang, returnUrl, cancelUrl }) => pp(env, '/v2/checkout/orders', {
+  method: 'POST', requestId: `fee-${ref}-${Date.now()}`,
+  body: {
+    intent: 'CAPTURE',
+    purchase_units: [{ reference_id: 'default', custom_id: ref, description: text.slice(0, 127), soft_descriptor: 'RUBIY', amount: { currency_code: 'USD', value: usd.toFixed(2) } }],
+    payment_source: { paypal: { experience_context: { brand_name: 'Rubiy', locale: LOCALE[lang] || 'en-GB', landing_page: 'LOGIN', shipping_preference: 'NO_SHIPPING', user_action: 'PAY_NOW', return_url: returnUrl, cancel_url: cancelUrl } } },
+  },
+});
 
 export const getOrder = (env, id) => pp(env, `/v2/checkout/orders/${encodeURIComponent(id)}`);
 

@@ -8,6 +8,7 @@
 import { esc } from './util.js';
 import { META } from './langs.js';
 import { INVOICE } from './invoice-text.js';
+import { bt } from './brand-text.js';
 import { docPage, docDay, docMoney, docPercent, docIntl, mark, rowsHtml } from './dokumen.js';
 
 const tx = (lang) => INVOICE[lang] || INVOICE.en;
@@ -35,7 +36,7 @@ export function invoicePage(doc, lang, { parcels = null, back = null, docs = [],
   const minus = doc.kind === 'cancel' || doc.kind === 'credit';
   const money = (n) => docMoney(minus ? -n : n, doc.currency, lang);
   const s = doc.seller || {};
-  const nft = doc.kind === 'nft';
+  const nft = doc.kind === 'nft', fee = doc.currency === 'USD' && !nft; // a brand shop's fee: no goods, no delivery
   // <bdi>: names, addresses and sizes keep their own direction inside the arabic page
   const bdi = (x) => `<bdi>${esc(x)}</bdi>`;
   const block = (rows) => rows.filter(Boolean).map((x) => bdi(/^[A-Z]{2}$/.test(x) ? landName(x, lang) : x)).join('<br>');
@@ -57,10 +58,11 @@ export function invoicePage(doc, lang, { parcels = null, back = null, docs = [],
 <table class="d-items"><thead><tr><th>${esc(t.item)}</th><th class="num">${esc(t.qty)}</th><th class="num">${esc(t.price)}</th>${withShip ? `<th class="num">${esc(t.ship)}</th>` : ''}<th class="num">${esc(t.sum)}</th></tr></thead><tbody>${rows}</tbody></table>
 <table class="d-tot"><tbody>${totals}</tbody></table>
 <p class="d-note">${esc(paidLine)}${doc.capture ? ` · ${esc(doc.capture)}` : ''}</p>${nft ? `<p class="d-note">${esc(t.usd)} · ${esc(t.tx)}: <a class="d-wrap" href="https://basescan.org/tx/${esc(doc.tx)}" rel="noopener" target="_blank">${esc(doc.tx)}</a></p>` : ''}
-<p class="d-note">${esc(tax.mode === 'small' ? t.small : tax.mode === 'vat' ? '' : t.incl)}${minus || nft ? '' : ` ${esc(t.delivery)}`}</p>
+<p class="d-note">${esc(tax.mode === 'small' ? t.small : tax.mode === 'vat' ? '' : t.incl)}${minus || nft || fee ? '' : ` ${esc(t.delivery)}`}</p>${doc.shop ? `
+<p class="d-note">${esc(fill(bt(lang).b.via, { b: doc.shop }))}</p>` : ''}
 ${parcels ? `<div class="d-box"><p class="d-h">${esc(t.parcels)}</p>${parcels.length ? parcels.map((p) => `<p>${esc((p.carrier || '').toUpperCase())} <b>${esc(p.number)}</b>${p.at ? ` · ${esc(docDay(p.at, lang))}` : ''}${p.url ? ` · <a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(t.track)}</a>` : ''}</p>`).join('') : `<p class="small muted">${esc(t.noParcel)}</p>`}</div>` : ''}
 ${others.length ? `<div class="d-box d-screen"><p class="d-h">${esc(t.docs)}</p>${others.map((d) => `<p><a href="${esc(d.href)}">${esc(kindWord(d, lang))} ${esc(d.no)}</a> · ${esc(docDay(d.at, lang))}</p>`).join('')}</div>` : ''}
-<p class="d-foot">${minus ? '' : `${esc(t.thanks)}<br>`}${esc([s.operator || s.person || 'Rubiy', s.street, [s.zip, s.city].filter(Boolean).join(' '), s.register, 'rubiy.de'].filter(Boolean).join(' · '))}</p>`;
+<p class="d-foot">${minus || doc.shop ? '' : `${esc(t.thanks)}<br>`}${esc([s.operator || s.person || 'Rubiy', s.street, [s.zip, s.city].filter(Boolean).join(' '), s.register, 'rubiy.de'].filter(Boolean).join(' · '))}</p>`;
   return docPage({ lang, title: `${kindWord(doc, lang)} ${doc.no}`, body, print: t.print, back: back && { href: back, label: t.back } });
 }
 

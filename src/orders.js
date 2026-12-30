@@ -16,6 +16,7 @@ import { printFile } from './print.js';
 import * as PF from './printful-shop.js';
 import { invoiceOf, refundOf, fileSupplier } from './invoices.js';
 import { book, credit, refInfo } from './partner.js';
+import { feeEvent, shopCredit } from './brand-partner.js';
 
 const MAX_ITEMS = 10, MAX_QTY = 5;
 // One switch for every order that goes to a print shop – sales, and the free canvas of an NFT (owner, 26 and 28 Dec 2026:
@@ -43,6 +44,9 @@ export async function awaiting(env) {
 const OPEN = (id) => `open/${id}`;
 const site = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 const cdn = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
+const main = (env) => (env.MAIN_URL || env.SITE_URL || 'https://rubiy.de').replace(/\/$/, ''); // the print shops always fetch from the main address
+// Who earns on an order: the owner of the brand shop it was placed in, or the partner whose link brought the buyer.
+const earner = (env, ref, items, country) => (env.BRAND ? shopCredit(env, items, country) : credit(env, ref, items, country));
 const orderWord = (lang) => TT[lang]?.x?.order || 'Order';
 
 function push(doc, status, note) {
@@ -77,7 +81,7 @@ async function priced(env, cart, country, lang) {
 
 // POST /api/checkout { cart: [{work, line, variant, qty}], country, lang, ref? } → { id, paypal }; `ref` = a partner's link code
 export async function checkout(request, env) {
-  if (!paypal.paypalReady(env)) return json({ error: 'PAYMENTS_OFF' }, 503);
+  if (!paypal.paypalReady(env) || env.BRAND?.demo) return json({ error: 'PAYMENTS_OFF' }, 503);
   const b = await readJSON(request);
   const country = String(b.country || '').toUpperCase();
   const lang = LANGS.includes(b.lang) ? b.lang : 'de';
@@ -85,8 +89,8 @@ export async function checkout(request, env) {
   let p;
   try { p = await priced(env, b.cart, country, lang); } catch (e) { return json({ error: e.code || 'CART' }, 422); }
   const id = orderId();
-  const partner = await credit(env, b.ref, p.items, country);
-  const doc = push({ id, lang, country, created: new Date().toISOString(), items: p.items, total: p.total, rates: p.rates, vatRate: p.vatRate, ...(partner ? { partner } : {}), history: [] }, 'created');
+  const partner = await earner(env, b.ref, p.items, country), shop = env.BRAND;
+  const doc = push({ id, ...(shop ? { brand: { id: shop.id, slug: shop.slug, name: shop.name } } : {}), lang, country, created: new Date().toISOString(), items: p.items, total: p.total, rates: p.rates, vatRate: p.vatRate, ...(partner ? { partner } : {}), history: [] }, 'created');
   await createJSON(env.DATA, `orders/${id}.json`, doc);
   const k = await sign(env, 'order', id);
   const back = `${site(env)}${lang === 'de' ? '' : `/${lang}`}/bestellung/${id}?k=${k}`;
@@ -114,14 +118,14 @@ export async function shippingChange(request, env) {
   const country = String(b.country || '').toUpperCase();
   const o = await byPaypal(env, b.paypal);
   if (!o?.doc) return json({ error: 'ORDER' }, 404);
-  if (o.doc.status !== 'created') return json({ error: 'STATE' }, 409);
+  if (o.doc.status !== 'created' || (o.doc.brand?.slug || '') !== (env.BRAND?.slug || '')) return json({ error: 'STATE' }, 409); // priced only by the shop it was placed in
   if (!EU.includes(country)) return json({ error: 'COUNTRY' }, 422);
   if (country === o.doc.country) return json({ ok: true, total: o.doc.total });
   let p;
   try {
     p = await priced(env, o.doc.items.map((i) => ({ work: i.work, line: i.line, variant: i.variant, qty: i.qty })), country, o.doc.lang);
   } catch (e) { return json({ error: e.code === 'COUNTRY' ? 'COUNTRY' : 'CART' }, 422); }
-  const partner = o.doc.partner ? await credit(env, o.doc.partner.code, p.items, country) : null;
+  const partner = o.doc.partner || env.BRAND ? await earner(env, o.doc.partner?.code, p.items, country) : null;
   const next = await update(env.DATA, `orders/${o.id}.json`, (d) => (d.status === 'created' ? { ...d, country, items: p.items, total: p.total, rates: p.rates, vatRate: p.vatRate, ...(partner ? { partner } : {}) } : null));
   await paypal.updateAmount(env, b.paypal, next);
   return json({ ok: true, total: p.total });
@@ -181,7 +185,7 @@ export async function captureRoute(request, env) {
 const masterUrl = async (env, work, sq) => {
   const e = Math.floor(Date.now() / 1000) + 60 * 86400;
   const name = `${work}${sq ? '-sq' : ''}`;
-  return `${site(env)}/api/master/${name}.jpg?e=${e}&s=${await sign(env, 'master', name, e)}`;
+  return `${main(env)}/api/master/${name}.jpg?e=${e}&s=${await sign(env, 'master', name, e)}`;
 };
 
 // GET /api/master/<id>[-sq].jpg?e=&s= — the print file for Printify (signed, expiring link to the private bucket)
@@ -346,6 +350,7 @@ export async function paypalWebhook(request, env) {
   const r = ev.resource || {};
   await log(env, 'paypal-webhook', { type: ev.event_type, resource: r.id });
   try {
+    if (await feeEvent(env, ev)) return new Response('ok'); // the fee of a partner's own shop, not an order
     if (ev.event_type === 'CHECKOUT.ORDER.APPROVED') await captureOrder(env, r.id);
     if (ev.event_type === 'PAYMENT.CAPTURE.COMPLETED') {
       const ppId = r.supplementary_data?.related_ids?.order_id;
@@ -539,7 +544,7 @@ export async function quoteCart(request, env) {
   const ok = items.filter((i) => i.ok);
   const total = Math.round(ok.reduce((n, i) => n + i.unit * i.qty, 0) * 100) / 100;
   const shipping = Math.round(ok.reduce((n, i) => n + (i.ship || 0) * i.qty, 0) * 100) / 100;
-  const who = await refInfo(env, b.ref, lang); // only the code and two words for the basket, never what the partner earns
+  const who = env.BRAND ? null : await refInfo(env, b.ref, lang); // only the code and two words for the basket, never what the partner earns
   return json({ ...(who ? { partner: { code: who.code, by: who.by, drop: who.drop } } : {}), country, items, total, shipping, products: Math.round((total - shipping) * 100) / 100, payable: items.length > 0 && items.every((i) => i.ok) });
 }
 
