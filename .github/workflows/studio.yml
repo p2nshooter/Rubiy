@@ -56,10 +56,7 @@ jobs:
           DAILY: "100"
         run: node studio/today.mjs
       - name: Paint works (free Workers AI only)
-        # Paused (owner, 29 Dec 2026: „stop semua pelukis NFT … anda stop saja dan fungsi lg nanti saat mau sy aktifkan“): scheduled and
-        # push runs only refresh the catalog, watermarks and prices. Painting starts again by hand (Run workflow), or for good
-        # by putting back  (github.event_name != 'workflow_dispatch' || inputs.limit != '0')  as the second condition.
-        if: ${{ steps.gate.outputs.go == 'true' && github.event_name == 'workflow_dispatch' && inputs.limit != '0' }}
+        if: ${{ steps.gate.outputs.go == 'true' && (github.event_name != 'workflow_dispatch' || inputs.limit != '0') }}
         env:
           LIMIT: ${{ inputs.limit || '100' }}
           DAILY: "100"
