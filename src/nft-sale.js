@@ -7,7 +7,7 @@
 // Set in /admin (src/nft-config.js): the price of every work (measured by studio/harga.mjs, $50,000 – $100 million) and the price
 // from which the owner of an NFT may claim a free unframed artist canvas, made by Printify or Printful (src/kanvas.js).
 import { cached, createJSON, getJSON, putJSON, remember, update } from './store.js';
-import { CANVAS_MIN, NFT_MIN, SALE_KEY, defaultPrice, listPrice, saleConfig, tokenOf, workOf } from './nft-config.js';
+import { nftSales, CANVAS_MIN, NFT_MIN, SALE_KEY, defaultPrice, listPrice, saleConfig, tokenOf, workOf } from './nft-config.js';
 import { CHAINS, call, checksum, isAddress, keccak, rpc, saleDigest, signDigest, toHex } from './eth.js';
 import { chainOf, nftState, saleContract } from './nft.js';
 import { json, readJSON, log } from './util.js';
@@ -138,6 +138,7 @@ export async function syncOwners(env) {
 // POST /api/nft/quote { work, currency: 'eth'|'usdc', to } → the transaction the buyer's wallet sends (value for ETH;
 // for USDC the page first asks the wallet to allow the amount).
 export async function quote(request, env) {
+  if (!nftSales(env)) return json({ error: 'CLOSED' }, 410, { 'cache-control': 'no-store' });
   if (limited(`q:${request.headers.get('cf-connecting-ip') || 'x'}`, 30)) return json({ error: 'SLOW' }, 429, { 'retry-after': '60' });
   const b = await readJSON(request, 2000);
   let step = 'work';

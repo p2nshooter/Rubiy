@@ -26,7 +26,7 @@ class R2 {
   async delete(k) { for (const x of [].concat(k)) this.m.delete(x); }
   async list({ prefix = '', limit = 1000 } = {}) { return { objects: [...this.m.keys()].filter((k) => k.startsWith(prefix)).sort().slice(0, limit).map((key) => ({ key, uploaded: this.m.get(key).at })), truncated: false, delimitedPrefixes: [] }; }
 }
-const env = { DATA: new R2(), ART: new R2(), BACKUP: new R2(), SIGNING_KEY: 'k', SITE_URL: 'https://rubiy.de', CDN_URL: 'https://cdn.rubiy.de', PAYPAL_CLIENT_ID: 'c', PAYPAL_SECRET: 's', PRINTIFY_API_KEY: 'p', PRINTIFY_SHOP_ID: '7', CONTACT_EMAIL: 'shop@example.com', ASSETS: { fetch: async () => new Response('nf', { status: 404 }) } };
+const env = { DATA: new R2(), ART: new R2(), BACKUP: new R2(), SIGNING_KEY: 'k', SITE_URL: 'https://rubiy.de', NFT_SALES: 'on', CDN_URL: 'https://cdn.rubiy.de', PAYPAL_CLIENT_ID: 'c', PAYPAL_SECRET: 's', PRINTIFY_API_KEY: 'p', PRINTIFY_SHOP_ID: '7', CONTACT_EMAIL: 'shop@example.com', ASSETS: { fetch: async () => new Response('nf', { status: 404 }) } };
 const at = (host, path, init = {}) => worker.fetch(new Request(`https://${host}${path}`, init), env);
 const req = (path, init) => at('rubiy.de', path, init);
 const post = (path, data, cookie = '', host = 'rubiy.de', ip = '10.1.0.1') => at(host, path, { method: 'POST', body: JSON.stringify(data), headers: { 'content-type': 'application/json', origin: `https://${host}`, cookie, 'cf-connecting-ip': ip } });

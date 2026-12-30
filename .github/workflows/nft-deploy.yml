@@ -4,11 +4,6 @@ name: NFT contracts
 # the Worker's free 10 ms, so it runs here. The log shows gallery names and counts only: no wallet, address, hash or amount.
 on:
   workflow_dispatch:
-  workflow_run:
-    workflows: ['Deploy Rubiy']
-    types: [completed]
-  schedule:
-    - cron: '23 * * * *'
 
 concurrency:
   group: nft-deploy
