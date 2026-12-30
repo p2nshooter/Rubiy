@@ -4,7 +4,7 @@
 // legal pages keep the operator's name, and every page says who sells and ships.
 //
 //   brand/<slug>.json        what the public shop needs, and nothing else about the partner (written by src/brand-partner.js)
-//   brand/pictures.json      which works already have the neutral pictures (written by studio/netral.mjs)
+//   brand/pictures.json      which works already have the neutral pictures (written by scripts/netral.mjs)
 //   partners/shop/<slug>     which partner an address belongs to; created once, so it is never given twice
 import { cached } from './store.js';
 import { esc } from './util.js';
@@ -45,7 +45,7 @@ export async function brandEnv(env, brand) {
   const cdn = trim(env.CDN_URL || 'https://cdn.rubiy.de');
   return { ...env, MAIN_URL: trim(env.SITE_URL || 'https://rubiy.de'), SITE_URL: shopUrl(env, brand.slug), CDN_URL: pics?.until ? `${cdn}/n` : cdn, BRAND: { ...brand, pics } };
 }
-/** Only works whose neutral pictures exist are shown in a brand shop; a new work follows with the next run of the studio. */
+/** Only works whose neutral pictures exist are shown in a brand shop; a new work follows with the next run of scripts/netral.mjs. */
 export function brandIndex(env, index) {
   const p = env.BRAND?.pics;
   if (!index?.works || !p?.until) return index;

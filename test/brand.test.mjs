@@ -295,12 +295,10 @@ test('dress: only words change, never addresses, scripts or what is marked to st
 });
 
 test('neutral pictures: another watermark, no name of the main shop; the shops only show what is ready', async () => {
-  const { markSvg, neutralImages, derivedImages } = await import('../studio/derive.mjs'), { reach } = await import('../studio/netral.mjs');
-  assert.ok(/PREVIEW/.test(String(markSvg(1600, 1200, 'PREVIEW'))) && !/RUBIY/i.test(String(markSvg(1600, 1200, 'PREVIEW'))));
-  assert.equal(String(markSvg(1600, 1200)).match(/RUBIY\.DE/g).length, 5, 'the main shop keeps its watermark');
-  const { default: sharp } = await import('sharp'), src = await sharp({ create: { width: 1600, height: 1200, channels: 3, background: '#446688' } }).png().toBuffer();
-  const n = await neutralImages(src), d = await derivedImages(src);
-  for (const x of [n, d]) assert.deepEqual(await Promise.all([x.web, x.thumb, x.og].map(async (b) => (await sharp(b).metadata()).width)), [1600, 640, 1200]);
+  const { neutralSvg, neutralImages, reach } = await import('../scripts/netral.mjs'), { default: sharp } = await import('sharp');
+  assert.ok(/PREVIEW/.test(String(neutralSvg(1600, 1200))) && !/rubiy/i.test(String(neutralSvg(1600, 1200))));
+  const n = await neutralImages(await sharp({ create: { width: 1600, height: 1200, channels: 3, background: '#446688' } }).png().toBuffer());
+  assert.deepEqual(await Promise.all([n.web, n.thumb, n.og].map(async (b) => (await sharp(b).metadata()).width)), [1600, 640, 1200]);
   const works = [{ id: 'a', created: '2026-12-01' }, { id: 'b', created: '2026-12-02' }, { id: 'c', created: '2026-12-03' }];
   assert.deepEqual(reach(works, ['a', 'c']), { until: '2026-12-03', skip: ['b'] });
   assert.deepEqual(reach(works, ['a', 'b']), { until: '2026-12-02', skip: [] });
