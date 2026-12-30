@@ -34,7 +34,7 @@ class R2 {
 }
 
 const env = {
-  DATA: new R2(), BACKUP: new R2(), SIGNING_KEY: 'test-signing-key', SITE_URL: 'https://rubiy.de',
+  DATA: new R2(), BACKUP: new R2(), SIGNING_KEY: 'test-signing-key', SITE_URL: 'https://rubiy.de', NFT_SALES: 'on',
   PAYPAL_CLIENT_ID: 'client', PAYPAL_SECRET: 'secret', PRINTIFY_API_KEY: 'pf-key', PRINTIFY_SHOP_ID: '777',
   ASSETS: { fetch: async () => new Response('not found', { status: 404 }) },
 };

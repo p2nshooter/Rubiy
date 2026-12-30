@@ -36,3 +36,7 @@ export function tokenOf(id) {
 
 export const usd = (lang, v) => new Intl.NumberFormat(META[lang]?.intl || 'en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(v);
 export const num = (lang, v) => new Intl.NumberFormat(META[lang]?.intl || 'en-US').format(v);
+
+// Owner, 30 Dec 2026: rubiy works are sold as prints only. Nothing new is offered as an NFT unless NFT_SALES is "on";
+// NFTs already sold keep their metadata, pages, certificates and member benefits.
+export const nftSales = (env) => !env.BRAND && env.NFT_SALES === 'on';

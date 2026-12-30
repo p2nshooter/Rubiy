@@ -13,7 +13,7 @@ import * as O from './orders.js';
 import * as N from './nft.js';
 import * as NP from './nft-pages.js';
 import * as S from './nft-sale.js';
-import { saleConfig } from './nft-config.js';
+import { nftSales, saleConfig } from './nft-config.js';
 import { admin, webhooks, webhooksMissing } from './admin.js';
 import { printCheck } from './print.js';
 import { refreshRates } from './rates.js';
@@ -100,7 +100,7 @@ async function routePage(request, env, url, lang, rest) {
   if (rest === '/' && env.BRAND) return pageRes(env, P.home(env, lang, await worksOf(env), { printful: shopOn(env) }));
   if (rest === '/') {
     const [index, cfg, sold] = await Promise.all([loadIndex(env), saleConfig(env), S.soldSet(env)]);
-    return pageRes(env, P.home(env, lang, index, { printful: shopOn(env), stock: NP.stockBlock(lang, index?.works || [], sold, { halls: false }), nft: NP.homeSection(env, lang, index, cfg, sold) }));
+    return pageRes(env, P.home(env, lang, index, { printful: shopOn(env), stock: nftSales(env) ? NP.stockBlock(lang, index?.works || [], sold, { halls: false }) : '', nft: nftSales(env) ? NP.homeSection(env, lang, index, cfg, sold) : '' }));
   }
   if (rest === '/werke') return pageRes(env, P.worksPage(env, lang, await worksOf(env), url));
   let m = rest.match(/^\/galerie\/([a-z-]+)$/);
@@ -121,7 +121,7 @@ async function routePage(request, env, url, lang, rest) {
     // The page script needs every product that suits the work (with its Printify blueprint) and takes the prices of the
     // visitor's country from /p/<country>.json – the same formula as checkout, so a country change needs no reload.
     const ctx = {
-      nftNote: env.BRAND ? '' : NP.workNote(lang, work, await saleConfig(env), (await S.soldSet(env)).has(work.id)),
+      nftNote: !nftSales(env) ? '' : NP.workNote(lang, work, await saleConfig(env), (await S.soldSet(env)).has(work.id)),
       country, offers: priced, boot: rates ? staticOffers(work, catalog, lang) : [], printful: shopOn(env), paypal: paypalReady(env) && !env.BRAND?.demo, catalogReady: Boolean(catalog && rates),
       lowPrice: all.length ? Math.min(...all) : null, highPrice: all.length ? Math.max(...all) : null,
     };
@@ -166,6 +166,7 @@ async function routePage(request, env, url, lang, rest) {
   if (rest === '/zertifikat') return pageRes(env, C.certificatePage(env, lang, await C.loadImpressum(env)));
   if (rest === '/ueber') return pageRes(env, C.aboutPage(env, lang, await loadIndex(env)));
   if (rest === '/nft') {
+    if (!nftSales(env)) return Response.redirect(`${url.origin}${P.pre(lang)}/werke`, 302);
     const [index, cfg, sold, st] = await Promise.all([loadIndex(env), saleConfig(env), S.soldSet(env), N.nftState(env)]);
     return pageRes(env, NP.listPage(env, lang, index, cfg, url, { sold, live: Boolean(env.NFT_SIGNER_KEY && Object.keys(st?.contracts || {}).some((s) => N.saleContract(st, s))) }));
   }
@@ -173,6 +174,8 @@ async function routePage(request, env, url, lang, rest) {
   if (m) {
     const [work, cfg, st, sold] = await Promise.all([loadWork(env, m[1]), saleConfig(env), N.nftState(env), S.soldSet(env)]);
     if (!work) return notFound();
+    // Print only: an unsold work has no NFT page; a sold one keeps it for its owner.
+    if (!nftSales(env) && !sold.has(work.id)) return Response.redirect(`${url.origin}${P.pre(lang)}/werk/${work.id}`, 302);
     const contract = N.saleContract(st, work.gallery) || '';
     return pageRes(env, NP.detailPage(env, lang, work, cfg, { contract, chainId: N.chainOf(env), sold: sold.has(work.id), live: Boolean(contract && env.NFT_SIGNER_KEY) }));
   }
@@ -263,7 +266,7 @@ async function nftRoute(env, slug, file) {
 // The chat's knowledge base, built from the live catalog, the works and the Impressum (public facts only).
 export async function knowledge(env, lang) {
   const [catalog, index, imp, partner] = await Promise.all([loadCatalog(env), worksOf(env), C.loadImpressum(env), partnerConfig(env)]);
-  const kb = buildKB(lang, { partner, catalog, index, contact: imp?.email || env.CONTACT_EMAIL || 'support@rubiy.de', site: P.siteOf(env) });
+  const kb = buildKB(lang, { print: !nftSales(env), partner, catalog, index, contact: imp?.email || env.CONTACT_EMAIL || 'support@rubiy.de', site: P.siteOf(env) });
   return env.BRAND ? brandKB(kb, env.BRAND, shopHost(env, env.BRAND.slug)) : kb;
 }
 // In a brand shop the chat knows neither NFTs nor the partner programme nor customer accounts, and speaks of the shop by its name.
@@ -279,7 +282,7 @@ async function sitemap(env) {
   const site = P.siteOf(env);
   const index = await worksOf(env), b = env.BRAND;
   const pages = b ? ['/', '/werke', ...(b.about ? ['/ueber'] : []), '/versand', '/impressum', '/agb', '/widerruf', '/datenschutz'] : ['/', '/werke', '/nft', '/ueber', '/versand', '/zertifikat', '/pruefen', '/partner', '/partner/white-label', '/impressum', '/agb', '/widerruf', '/datenschutz'];
-  const paths = [...pages, ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).flatMap((w) => (b ? [`/werk/${w.id}`] : [`/werk/${w.id}`, `/nft/${w.id}`]))];
+  const paths = [...pages.filter((x) => x !== '/nft' || nftSales(env)), ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).flatMap((w) => (nftSales(env) ? [`/werk/${w.id}`, `/nft/${w.id}`] : [`/werk/${w.id}`]))];
   const loc = (l, p) => `${site}${P.pre(l)}${p === '/' && l !== 'de' ? '' : p}`;
   const urls = paths.map((p) => `<url><loc>${esc(loc('de', p))}</loc>${LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${META[l].html}" href="${esc(loc(l, p))}"/>`).join('')}<xhtml:link rel="alternate" hreflang="x-default" href="${esc(loc('de', p))}"/></url>`).join('');
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
@@ -400,7 +403,7 @@ async function cron(event, env) {
   // until both webhooks are registered, try again every hour (first quarter of each hour)
   // NFTs (owner, 22 Dec 2026: 1/1 lazy mint on Base, gas paid by the buyer): the plan for the ten sale contracts goes first
   // (GitHub Actions creates them from it once the owner wallet is saved), then who bought which work is read from the chain.
-  await N.planStep(env).catch((e) => console.log(`nft plan: ${e.message}`));
+  if (nftSales(env)) await N.planStep(env).catch((e) => console.log(`nft plan: ${e.message}`));
   if (slot % 4 === 0 && env.REGISTER_WEBHOOKS === '1' && (await webhooksMissing(env))) await webhooks(env).catch((e) => console.log(`webhooks: ${e.message}`));
   await O.sync(env, { hourly: slot % 4 === 0 }).catch((e) => console.log(`orders: ${e.message}`));
   await S.syncOwners(env).catch((e) => console.log(`nft owners: ${e.message}`));

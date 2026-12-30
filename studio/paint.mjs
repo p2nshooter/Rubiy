@@ -9,8 +9,8 @@
 // Texts come from free services outside Workers AI (studio/teks.mjs); only when all of them are used up does Workers AI
 // (Gemma 4 26B A4B, thinking off) write. Per work: title + story in DE/EN/FR and the English scene → the
 // same title and story written natively in the site's eight other languages (id, ar, hi, ja, zh, ko, es, pt; same model)
-// → painting 768×1024 / 1024×768 / 1024×1024 (FLUX.2 [klein] 4B, 104 neurons;
-// squares FLUX.1 [schnell], 58 neurons) → stored as a small original; print
+// → painting 768×1024 / 1024×768 / 1024×1024 (FLUX.1 [schnell], 58 neurons; portrait and
+// landscape are cut from the square) → stored as a small original; print
 // files are enlarged by the Worker only when they are fetched (src/print.js, Cloudflare Images) + web derivatives.
 // After the 100 curated briefs the engine invents one new subject per hall and round (key "<slug>+<n>").
 // Works that still lack one of the eight languages are completed first, before anything new is painted.
@@ -18,34 +18,31 @@
 //   rubiy-art  (public, cdn.rubiy.de): w/<id>.webp 1600 px · t/<id>.webp 640 px · og/<id>.jpg 1200×630 – all with the
 //                                      centred RUBIY.DE watermark (studio/derive.mjs)
 //   rubiy-data (private):              works/<id>.json · master/<id>.jpg · master-sq/<id>.jpg · index.json ·
-//                                      nft/<id>.webp (1600 px, no watermark: shown only once the work's NFT is claimed) ·
 //                                      studio/day-<date>.json (the day's count)
 import { mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import { GALLERIES, SIZES, briefKey } from '../src/galleries.js';
-import { ready, neuronsToday, storageBytes, aiImage, aiSquare, aiText, r2Put, r2PutJSON, r2GetJSON, ensureBucket } from './cf.mjs';
+import { ready, neuronsToday, storageBytes, aiSquare, aiText, r2Put, r2PutJSON, r2GetJSON, ensureBucket } from './cf.mjs';
 import { derivedImages } from './derive.mjs';
 import { findEdges, cropEdges } from './edges.mjs';
 import { freeText, used } from './teks.mjs';
 
 const BATAS = Math.min(Number(process.env.BATAS_NEURON || 8700), 9500);
-const DAILY = Number(process.env.DAILY || 100); // works per UTC day, over every run of the day
+const DAILY = Number(process.env.DAILY || 150); // works per UTC day, over every run of the day
 const LIMIT = Number(process.env.LIMIT || DAILY); // works per run
 const CAP = Number(process.env.STORAGE_CAP_GB || 9) * 1e9;
-const PER_WORK = 215; // ceiling for one work: the painting (≈ 58 square, ≈ 104 otherwise) and one repainting
+const PER_WORK = 140; // ceiling for one work: the painting (≈ 58 neurons) and one repainting
 const PER_TEXT = 150; // ceiling for a work's texts when Workers AI has to write them
 const WORK_BYTES = 2e6; // room kept for one work's files before painting it (small original + web copies ≈ 1.5 MB)
 const EXTRA = ['id', 'ar', 'hi', 'ja', 'zh', 'ko', 'es', 'pt'];
 const LANG_NAMES = { id: 'Indonesian (Bahasa Indonesia)', ar: 'Modern Standard Arabic', hi: 'Hindi (Devanagari)', ja: 'Japanese', zh: 'Simplified Chinese', ko: 'Korean', es: 'Spanish', pt: 'European Portuguese' };
 const CJK = new Set(['ja', 'zh', 'ko']);
-const IMAGE = '@cf/black-forest-labs/flux-2-klein-4b';
 const SQUARE = '@cf/black-forest-labs/flux-1-schnell'; // square works: 1024×1024 at little more than half the price
 const TEXT = process.env.TEXT_MODEL || '@cf/google/gemma-4-26b-a4b-it';
 // Workers AI prices in neurons (Cloudflare's pricing page, 22 Dec 2026), used to count what each call costs.
 const RATE = { '@cf/google/gemma-4-26b-a4b-it': [9091, 27273] }; // per million input / output tokens
-const TILE = 26.05; // FLUX.2 [klein] 4B, per 512×512 output tile
 const STEPS = 4;
 const SQUARE_COST = 4 * 4.8 + STEPS * 9.6; // FLUX.1 [schnell]: 4.80 per 512² tile + 9.60 per step (Cloudflare's price list)
 const TMP = process.env.RUNNER_TEMP ? join(process.env.RUNNER_TEMP, 'rubiy') : '/tmp/rubiy-studio';
@@ -70,7 +67,6 @@ async function loadDay() {
 const saveDay = () => r2PutJSON('rubiy-data', `studio/day-${day.date}.json`, { ...day, updated: new Date().toISOString() });
 const spend = (n) => { day.neurons = Math.round((day.neurons + n) * 100) / 100; };
 const QUOTA = /4006|daily free allocation|used up your daily/i;
-const tiles = (w, h) => Math.ceil(w / 512) * Math.ceil(h / 512);
 
 // Room left before the stop line? The higher of our own count and the account's reading decides (owner's rule: never past
 // the free daily allocation).
@@ -119,7 +115,7 @@ Visual style: ${g.style}
 
 Return ONLY a JSON object with these keys:
 "title": {"de","en","fr"} – 2 to 6 words, poetic, no quotation marks, unique (not just the subject),
-"story": {"de","en","fr"} – 80 to 110 words each, present tense, 2 short paragraphs separated by "\\n\\n",
+"story": {"de","en","fr"} – 45 to 60 words each, present tense, 2 short paragraphs separated by "\\n\\n",
 "scene": a rich English visual description (50–80 words) of exactly what the painting shows: composition, light, colours,
          textures, details that tell the story. No text, letters, signatures or frames in the picture.`;
 }
@@ -129,7 +125,7 @@ async function story(g, subject, orient) {
   const check = (t) => {
     const j = parseJSON(t);
     for (const k of ['de', 'en', 'fr']) {
-      if (!j.title?.[k] || !j.story?.[k] || j.story[k].split(/\s+/).length < 55) throw new Error(`incomplete ${k}`);
+      if (!j.title?.[k] || !j.story?.[k] || j.story[k].split(/\s+/).length < 35) throw new Error(`incomplete ${k}`);
       j.title[k] = j.title[k].replace(/^["'„“«\s]+|["'“”»\s]+$/g, '');
     }
     if (!j.scene || j.scene.length < 80) throw new Error('scene missing');
@@ -172,37 +168,33 @@ async function languages(enTitle, enStory) {
   };
   const free = await freeText(messages, { maxTokens: 6000, temperature: 0.5, check });
   if (free) return { title: free.value.title, story: free.value.story, model: free.from };
-  if (!(await budget(PER_TEXT, 'the other languages with Workers AI'))) throw new Error('no free text source left today');
-  let last;
-  for (const temperature of [0.5, 0.35]) {
-    try {
-      const j = check(await text(messages, { maxTokens: 4000, temperature }));
-      return { title: j.title, story: j.story, model: TEXT };
-    } catch (e) {
-      if (QUOTA.test(e.message)) throw e;
-      last = e;
-    }
-  }
-  throw last;
+  // Never with Workers AI: it cost more than a painting and often failed for CJK. The work is shown in DE/EN/FR until a
+  // free writer is available.
+  throw new Error('no free text source left today');
 }
 
-// A new subject for a hall once its ten curated briefs are painted: original, in the hall's spirit, unlike its others.
+// Several subjects per call: one call per work cost neurons for the same long list of earlier subjects again and again.
+const pool = {};
 async function invent(g, taken, n) {
-  const orient = ['P', 'S', 'L', 'S'][seedOf(`${g.slug}+${n}`) % 4]; // every second work a square: it costs half the neurons
-  const shape = { P: 'portrait', L: 'landscape', S: 'square' }[orient];
+  const orient = ['P', 'S', 'L', 'S'][seedOf(`${g.slug}+${n}`) % 4];
+  if (!pool[g.slug]?.length) pool[g.slug] = await subjects(g, taken);
+  return { orient, subject: pool[g.slug].shift() };
+}
+
+async function subjects(g, taken) {
   const messages = [
     { role: 'system', content: 'You invent subjects for original paintings in a gallery. No real persons, no famous artists, no brands, no copies of existing paintings, no text in the picture.' },
-    { role: 'user', content: `Gallery hall: "${g.name.en}" – ${g.line.en}\nStyle: ${g.style}\nSubjects already in this hall:\n- ${taken.join('\n- ')}\n\nInvent ONE new subject for a ${shape} painting that fits this hall and differs clearly from every subject above (place, time of day, figures, mood). Return ONLY JSON: {"subject": "one sentence, 12 to 28 words, in English"}` },
+    { role: 'user', content: `Gallery hall: "${g.name.en}" – ${g.line.en}\nStyle: ${g.style}\nSubjects already in this hall:\n- ${taken.slice(-30).join('\n- ')}\n\nInvent 8 NEW subjects for paintings that fit this hall, clearly different from those above and from each other (place, time of day, figures, mood), main motif in the middle of the picture. Return ONLY JSON: {"subjects": ["one sentence, 12 to 28 words, in English"]}` },
   ];
   const check = (t) => {
-    const subject = String(parseJSON(t).subject || '').trim();
-    if (subject.split(/\s+/).length < 8) throw new Error('no subject');
-    return subject;
+    const list = (parseJSON(t).subjects || []).map((x) => String(x).trim()).filter((x) => x.split(/\s+/).length >= 8);
+    if (!list.length) throw new Error('no subject');
+    return list;
   };
-  const free = await freeText(messages, { maxTokens: 300, temperature: 0.95, check });
-  if (free) return { orient, subject: free.value };
-  if (!(await budget(PER_TEXT, 'a new subject with Workers AI'))) throw new Error('4006 no free text source left today');
-  return { orient, subject: check(await text(messages, { maxTokens: 220, temperature: 0.95 })) };
+  const free = await freeText(messages, { maxTokens: 900, temperature: 0.95, check });
+  if (free) return free.value;
+  if (!(await budget(PER_TEXT, 'new subjects with Workers AI'))) throw new Error('4006 no free text source left today');
+  return check(await text(messages, { maxTokens: 700, temperature: 0.95 }));
 }
 
 // The picture itself, never a picture of a canvas on a wall: the words "canvas", "frame" and "border" stay out of the prompt
@@ -211,21 +203,13 @@ async function paintOnce(g, subject, orient, scene, seed) {
   const [w, h] = SIZES[orient];
   const style = g.style.replace(/ on canvas/g, '');
   const prompt = `${scene} Subject: ${subject}. Rendered as ${style}. The scene fills the whole image and runs off all four sides, seen straight on at close range, visible brushwork, museum-quality fine art, masterful composition, harmonious colour, free of any lettering.`;
-  if (orient === 'S') {
-    const png = await aiSquare(SQUARE, prompt.slice(0, 2000), STEPS);
-    spend(SQUARE_COST);
-    return { png, prompt, model: SQUARE };
-  }
-  let png;
-  try {
-    png = await aiImage(IMAGE, prompt, w, h, seed);
-  } catch (e) {
-    if (!(e.status === 400 && /seed/i.test(e.message))) throw e;
-    png = await aiImage(IMAGE, prompt, w, h);
-  }
-  spend(tiles(w, h) * TILE);
-  return { png, prompt, model: IMAGE };
+  // Every shape with FLUX.1 [schnell] (58 neurons instead of 104): portrait and landscape are cut from the square.
+  let png = await aiSquare(SQUARE, prompt.slice(0, 2000), STEPS);
+  spend(SQUARE_COST);
+  if (orient !== 'S') png = await sharp(png).resize(1024, 1024).extract({ left: Math.floor((1024 - w) / 2), top: Math.floor((1024 - h) / 2), width: w, height: h }).png().toBuffer();
+  return { png, prompt, model: SQUARE };
 }
+
 async function paint(g, subject, orient, scene, seed) {
   const first = await paintOnce(g, subject, orient, scene, seed);
   if (!(await findEdges(first.png))) return first;
@@ -356,7 +340,6 @@ async function main() {
       const files = [
         ['rubiy-data', `master/${id}.jpg`, d.master, 'image/jpeg'],
         ['rubiy-data', `master-sq/${id}.jpg`, d.sq, 'image/jpeg'],
-        ['rubiy-data', `nft/${id}.webp`, d.nft, 'image/webp'],
         ['rubiy-art', `w/${id}.webp`, d.web, 'image/webp'],
         ['rubiy-art', `t/${id}.webp`, d.thumb, 'image/webp'],
         ['rubiy-art', `og/${id}.jpg`, d.og, 'image/jpeg'],

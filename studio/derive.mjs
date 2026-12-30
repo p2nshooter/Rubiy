@@ -42,7 +42,7 @@ export async function watermark(buf) {
 
 // Every derived image of a work from its master: public (watermarked) and the clean NFT picture.
 export async function derivedImages(master) {
-  const nft = await sharp(master).resize(1600, 1600, { fit: 'inside' }).webp({ quality: 84, effort: 5 }).toBuffer();
+  const nft = await sharp(master).resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 84, effort: 5 }).toBuffer();
   const web = await (await watermark(nft)).webp({ quality: 84, effort: 5 }).toBuffer();
   const small = await sharp(master).resize(640, 640, { fit: 'inside' }).toBuffer();
   const thumb = await (await watermark(small)).webp({ quality: 78, effort: 5 }).toBuffer();

@@ -1,6 +1,7 @@
 // Text pages of rubiy.de: about, shipping and the legal pages (German law; English and French versions
 // for buyers who order in those languages). The trader's identity is never written into this public repository: it is
 // read from R2 (rubiy-data/config/impressum.json), which the owner fills in on /admin.
+import { nftSales } from './nft-config.js';
 import { fill } from './langs.js';
 import { LOC } from './locales/index.js';
 import { esc } from './util.js';
@@ -64,7 +65,8 @@ export function aboutPage(env, lang, index) {
 <h2>Des prix clairs</h2><p>Vous voyez séparément le prix de l’œuvre et les frais de livraison. Nous facturons la livraison exactement au tarif de l’imprimeur, sans majoration ; la TVA et les éventuels droits de douane sont compris. Rien n’est ajouté à la livraison.</p>
 <h2>Aussi en NFT</h2><p>Chaque œuvre est aussi vendue sous la forme d’un NFT unique (1/1) sur Base – séparément du tirage, à son propre prix. <a href="${pre(lang)}/nft">Voir les œuvres NFT</a>.</p><h2>Les salles</h2><ul class="hall-list">${halls}</ul>`,
   }, 'about', { n: n || 100, p: pre(lang), halls });
-  return textPage(env, lang, '/ueber', t.aboutTitle, html, { active: 'about' });
+  const cetak = nftSales(env) ? html : html.replace(/<h2>[^<]*NFT[^<]*<\/h2>[\s\S]*?(?=<h2>)/g, '');
+  return textPage(env, lang, '/ueber', t.aboutTitle, cetak, { active: 'about' });
 }
 
 // Collection image for marketplaces (contractURI → image): the hall's numeral on its colour.
@@ -215,7 +217,10 @@ export function agbPage(env, lang, c) {
 <h2>9 Droits d’utilisation</h2><p>Par l’achat, vous acquérez la propriété du produit livré pour un usage privé. Toute reproduction ou utilisation commerciale des œuvres est interdite.</p>
 <h2>10 Dispositions finales</h2><p>Le droit allemand s’applique, à l’exclusion de la Convention des Nations unies sur la vente internationale de marchandises. Pour les consommateurs, ce choix ne s’applique que dans la mesure où il ne les prive pas de la protection des dispositions impératives du droit de leur résidence habituelle. Les langues du contrat sont l’allemand, l’anglais et le français.</p>`,
   }, 'agb', {}, true);
-  return textPage(env, lang, '/agb', t.legal.agb, html, { legal: true });
+  // Print only: § 8 stays for NFTs already bought, but no longer says that every work is also on sale as one.
+  const closed = { de: 'Neue NFTs werden nicht mehr angeboten. Die folgenden Bestimmungen gelten für bereits erworbene NFTs.', en: 'New NFTs are no longer offered. The following terms apply to NFTs already bought.', fr: 'Nous ne proposons plus de nouveaux NFT. Les dispositions suivantes s’appliquent aux NFT déjà achetés.' };
+  const terms = nftSales(env) ? html : html.replace(/(<h2>(?:§ )?8 [^<]*NFT[^<]*<\/h2><p>)[^.]*\./, `$1${closed[lang] || closed.en}`);
+  return textPage(env, lang, '/agb', t.legal.agb, terms, { legal: true });
 }
 
 // ---------- Privacy ----------

@@ -18,7 +18,7 @@ class R2 {
 }
 
 const OWNER = addressOf(`0x${'a1'.repeat(32)}`);
-const make = (extra = {}) => ({ DATA: new R2(), BACKUP: new R2(), SITE_URL: 'https://rubiy.de', NFT_DEPLOYER_KEY: `0x${'c3'.repeat(32)}`, NFT_SIGNER_KEY: `0x${'d4'.repeat(32)}`, ...extra });
+const make = (extra = {}) => ({ DATA: new R2(), BACKUP: new R2(), SITE_URL: 'https://rubiy.de', NFT_SALES: 'on', NFT_DEPLOYER_KEY: `0x${'c3'.repeat(32)}`, NFT_SIGNER_KEY: `0x${'d4'.repeat(32)}`, ...extra });
 const plan = async (env) => JSON.parse(env.DATA.m.get('config/nft-plan-8453.json') || 'null');
 const putState = (env, st) => env.DATA.put('config/nft-8453.json', JSON.stringify(st));
 

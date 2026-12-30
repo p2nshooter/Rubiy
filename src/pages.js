@@ -1,4 +1,5 @@
 // Server-rendered pages of rubiy.de (German at the root, every other language under /<code>, see src/langs.js). Styles: public/rubiy.css, behaviour: public/rubiy.js.
+import { nftSales } from './nft-config.js';
 import { invoiceWord } from './invoice.js';
 import { esc } from './util.js';
 import { T, COUNTRIES, LANGS } from './i18n.js';
@@ -59,7 +60,7 @@ function header(env, lang, path, active) {
   const zu = encodeURIComponent(path);
   const sw = `<details class="langs"><summary aria-label="${esc(t.x.language)}"><span lang="${META[lang].html}">${esc(META[lang].native)}</span></summary><ul>${LANGS.map((l) => `<li><a href="/sprache/${l}?zu=${zu}" hreflang="${META[l].html}" lang="${META[l].html}" dir="${dirOf(l)}" class="${l === lang ? 'on' : ''}" rel="nofollow">${esc(META[l].native)}</a></li>`).join('')}<li class="auto"><a href="/sprache/auto?zu=${zu}" rel="nofollow">${esc(t.x.auto)}</a></li></ul></details>`;
   const b = env.BRAND, logo = b && logoUrl(env, b);
-  const nav = [['/#hallen', t.nav.galleries, 'halls'], ['/werke', t.nav.works, 'works'], ...(b ? [] : [['/nft', t.nav.nft, 'nft']]), ...(b && !b.about ? [] : [['/ueber', b ? fill(bt(lang).b.about, { b: b.name }) : t.nav.about, 'about']])];
+  const nav = [['/#hallen', t.nav.galleries, 'halls'], ['/werke', t.nav.works, 'works'], ...(nftSales(env) ? [['/nft', t.nav.nft, 'nft']] : []), ...(b && !b.about ? [] : [['/ueber', b ? fill(bt(lang).b.about, { b: b.name }) : t.nav.about, 'about']])];
   const mark = b ? `<a class="mark own" href="${p || '/'}" aria-label="${esc(b.name)}">${logo ? `<img src="${esc(logo)}" alt="" height="44">` : ''}<span class="mark-text"><span class="word">${esc(b.name)}</span>${b.tagline ? `<span class="sub">${esc(b.tagline)}</span>` : ''}</span></a>`
     : `<a class="mark" href="${p || '/'}" aria-label="Rubiy"><img src="/img/emblem.webp" alt="" width="59" height="44"><span class="mark-text"><span class="word">RUBIY</span><span class="sub">${esc(t.tagline)}</span></span></a>`;
   return `<header class="top">${mark}
@@ -96,7 +97,7 @@ ${header(env, lang, o.path || '/', o.active)}<main id="main">${o.body}</main>${f
 <button class="chat-fab" type="button" data-chat-open aria-haspopup="dialog" aria-label="${esc(T[lang].chatOpen)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="9" cy="10.5" r="1" fill="currentColor"/><circle cx="12" cy="10.5" r="1" fill="currentColor"/><circle cx="15" cy="10.5" r="1" fill="currentColor"/></svg><span>${esc(T[lang].chatFab)}</span></button>
 <section class="chat" data-chat hidden role="dialog" aria-modal="false" aria-label="${esc(T[lang].chatOpen)}"></section>
 <script type="application/json" id="i18n">${JSON.stringify(T[lang].ui).replace(/</g, '\\u003c')}</script>
-<script type="application/json" id="i18n-chat">${JSON.stringify(env.BRAND ? { ...T[lang].chat, chips: T[lang].chat.chips.filter(([k]) => k !== 'nft') } : T[lang].chat).replace(/</g, '\\u003c')}</script>
+<script type="application/json" id="i18n-chat">${JSON.stringify(!nftSales(env) ? { ...T[lang].chat, chips: T[lang].chat.chips.filter(([k]) => k !== 'nft') } : T[lang].chat).replace(/</g, '\\u003c')}</script>
 <script type="module" src="/rubiy.js?v=${VERSION}"></script>${o.scripts || ''}</body></html>`;
 }
 
@@ -117,7 +118,7 @@ ${b.tagline ? `<p class="intro-sub">${esc(b.tagline)}</p>` : ''}</div><button cl
 export function home(env, lang, index, extra = {}) {
   const t = T[lang];
   const p = pre(lang);
-  const works = index?.works || [], nft = (x) => (env.BRAND ? '' : x); // a brand shop sells prints only
+  const works = index?.works || [], nft = (x) => (nftSales(env) ? x : ''); // a brand shop sells prints only
   const day = Math.floor(Date.now() / 86400_000);
   const hero = works.length ? works[day % works.length] : null;
   const latest = [...works].sort((a, b) => (b.created || '').localeCompare(a.created || '')).slice(0, 8);
@@ -147,7 +148,7 @@ ${extra.printful ? `<section class="printers-wrap reveal" id="pencetak"><header 
 <div class="halls">${halls}</div>${extra.stock || ''}</section>
 ${latest.length ? `<section class="latest"><header class="section-head reveal"><h2 class="display">${esc(t.newTitle)}</h2></header><div class="wall-grid">${latest.map((w) => card(env, lang, w)).join('')}</div>
 <p class="center"><a class="btn ghost" href="${p}/werke">${esc(t.allWorks)}</a></p></section>` : ''}${extra.nft || ''}
-<section class="how"><header class="section-head reveal"><h2 class="display">${esc(t.howTitle)}</h2></header><ol class="steps">${t.how.filter(([h]) => !env.BRAND || !/NFT/.test(h)).map(([h, x], i) => `<li class="reveal"><span class="step-n">${['I', 'II', 'III', 'IV'][i]}</span><h3>${esc(h)}</h3><p>${esc(x)}</p></li>`).join('')}</ol></section>`;
+<section class="how"><header class="section-head reveal"><h2 class="display">${esc(t.howTitle)}</h2></header><ol class="steps">${t.how.filter(([h]) => nftSales(env) || !/NFT/.test(h)).map(([h, x], i) => `<li class="reveal"><span class="step-n">${['I', 'II', 'III', 'IV'][i]}</span><h3>${esc(h)}</h3><p>${esc(x)}</p></li>`).join('')}</ol></section>`;
   return page(env, lang, {
     path: '/', body, intro: true, chatHint: true, bodyClass: 'home', image: hero ? `${cdnOf(env)}/og/${hero.id}.jpg?${WM}` : undefined,
     jsonld: env.BRAND ? { '@context': 'https://schema.org', '@type': 'OnlineStore', name: env.BRAND.name, url: siteOf(env), ...(logoUrl(env, env.BRAND) ? { logo: logoUrl(env, env.BRAND) } : {}), description: t.description } : { '@context': 'https://schema.org', '@type': 'ArtGallery', name: 'Rubiy', url: siteOf(env), logo: `${siteOf(env)}/img/logo.png`, image: `${siteOf(env)}/img/og.jpg?v=2`, description: t.description },
@@ -186,7 +187,7 @@ export function hallPage(env, lang, g, all, no = 1) {
   const prev = GALLERIES[(i + 9) % 10], next = GALLERIES[(i + 1) % 10];
   const works = newest(all), cutTo = cut(works, no), path = `/galerie/${g.slug}`;
   const body = `<section class="hall-head" style="--hall:${g.color}"><p class="numeral big">${g.hall}</p><p class="kicker">${esc(t.hall)} ${g.hall}</p>
-<h1 class="display">${esc(g.name[lang])}</h1><p class="lead">${esc(g.line[lang])}</p><p class="hall-total">${works.length} ${esc(t.works)}${env.BRAND ? '' : ` · ${works.length} NFT`}</p></section>
+<h1 class="display">${esc(g.name[lang])}</h1><p class="lead">${esc(g.line[lang])}</p><p class="hall-total">${works.length} ${esc(t.works)}${nftSales(env) ? ` · ${works.length} NFT` : ''}</p></section>
 <section class="wall-grid hall-grid" style="--hall:${g.color}">${cutTo.rows.map((w) => card(env, lang, w)).join('') || `<p class="center muted">${esc(t.soon)}</p>`}</section>${pager(cutTo, (n) => `${pre(lang)}${withPage(path, n)}`)}
 <nav class="hall-nav"><a href="${pre(lang)}/galerie/${prev.slug}">← ${prev.hall} · ${esc(prev.name[lang])}</a><a href="${pre(lang)}/galerie/${next.slug}">${next.hall} · ${esc(next.name[lang])} →</a></nav>`;
   return page(env, lang, { path: withPage(path, cutTo.at), title: `${g.name[lang]} – ${t.hall} ${g.hall} · Rubiy`, description: g.line[lang], body, active: 'halls', bodyClass: 'hall-page', image: works[0] ? `${cdnOf(env)}/og/${works[0].id}.jpg?${WM}` : undefined });
@@ -199,7 +200,7 @@ export function worksPage(env, lang, index, url) {
   const path = g ? `/werke?g=${g.slug}` : '/werke';
   const cutTo = cut(g ? works.filter((w) => w.gallery === g.slug) : works, pageNo(url));
   const count = (slug) => works.filter((w) => w.gallery === slug).length;
-  const body = `<section class="section-head"><h1 class="display">${esc(t.allWorks)}</h1><p class="lead count">${works.length} ${esc(t.works)}${env.BRAND ? '' : ` · ${works.length} NFT`}</p></section>
+  const body = `<section class="section-head"><h1 class="display">${esc(t.allWorks)}</h1><p class="lead count">${works.length} ${esc(t.works)}${nftSales(env) ? ` · ${works.length} NFT` : ''}</p></section>
 <nav class="filters" aria-label="${esc(t.nav.galleries)}"><a href="${p}/werke" class="${g ? '' : 'on'}">∗ ${works.length}</a>${GALLERIES.map((h) => `<a href="${p}/werke?g=${h.slug}" class="${g === h ? 'on' : ''}" style="--hall:${h.color}">${h.hall} · ${esc(h.name[lang])} (${count(h.slug)})</a>`).join('')}</nav>
 <section class="wall-grid">${cutTo.rows.map((w) => card(env, lang, w)).join('') || `<p class="center muted">${esc(t.soon)}</p>`}</section>${pager(cutTo, (n) => `${p}${withPage(path, n)}`)}`;
   return page(env, lang, { path: withPage(path, cutTo.at), title: `${t.allWorks}${g ? ` · ${g.name[lang]}` : ''}${cutTo.at > 1 ? ` · ${cutTo.at}` : ''} · Rubiy`, description: `${t.hallsText} ${works.length} ${t.works}.`, body, active: 'works' });

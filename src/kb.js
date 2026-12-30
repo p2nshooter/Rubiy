@@ -112,6 +112,15 @@ function topics(lang, f, p, mail, partner) {
 }
 
 // The whole knowledge base for one language. `data` = { catalog, index, contact, site }.
+// Print only (owner, 30 Dec 2026): the helper no longer offers NFTs; owners of sold ones keep the certificate topic.
+function forShop(list, lang, p, print) {
+  if (!print) return list;
+  const L = (de, en, fr) => ({ de, en, fr })[lang] ?? en;
+  return list.filter((x) => x.id !== 'wallet').map((x) => (x.id !== 'nft' ? x : { ...x,
+    a: L('Rubiy verkauft keine neuen NFTs mehr: Alle Werke gibt es als Drucke. Wer bereits ein NFT von rubiy.de besitzt, findet es weiterhin unter „Mein Konto“.', 'Rubiy no longer sells new NFTs: every work is available as a print. If you already own a rubiy.de NFT, you still find it under “My account”.', 'Rubiy ne vend plus de nouveaux NFT : toutes les œuvres existent en tirage. Si vous possédez déjà un NFT rubiy.de, il reste visible dans « Mon compte ».'),
+    l: [[L('Alle Werke', 'All works', 'Toutes les œuvres'), `${p}/werke`]] }));
+}
+
 export function buildKB(lang, data) {
   const p = lang === 'de' ? '' : `/${lang}`;
   const f = facts(data.catalog);
@@ -119,7 +128,7 @@ export function buildKB(lang, data) {
   const works = (data.index?.works || []).map((w) => ({ id: w.id, t: workTitle(w, lang) || w.id, g: w.gallery, o: w.orient, s: w.subject || '' }));
   return {
     lang, contact: mail, facts: f,
-    topics: topics(lang, f, p, mail, data.partner || partnerSettings()),
+    topics: forShop(topics(lang, f, p, mail, data.partner || partnerSettings()), lang, p, data.print),
     galleries: GALLERIES.map((g) => ({ slug: g.slug, hall: g.hall, name: g.name[lang], line: g.line[lang], color: g.color })),
     lines: LINES.map((l) => ({ key: l.key, group: l.group, groupName: GROUPS[l.group][lang], name: l.name[lang], wall: Boolean(l.wall), canvas: Boolean(l.canvas), framed: Boolean(l.framed) })),
     works,
