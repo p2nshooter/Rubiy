@@ -116,6 +116,26 @@ jobs:
             if [ "$(echo "$R" | jq -r '.success')" = true ]; then echo "workers.dev subdomain created: $S"; exit 0; fi
           done
           echo "could not create a workers.dev subdomain"; exit 1
+      - name: Addresses of the partners' own shops (*.rubiy.de), every other address kept off the Worker
+        run: |
+          API=https://api.cloudflare.com/client/v4
+          if [ "$CF_MODE" = token ]; then H=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json"); else H=(-H "X-Auth-Email: $CLOUDFLARE_EMAIL" -H "X-Auth-Key: $CLOUDFLARE_API_KEY" -H "Content-Type: application/json"); fi
+          [ -n "$ZONE" ] || { echo "zone not found"; exit 1; }
+          DNS=$(curl -sS "${H[@]}" "$API/zones/$ZONE/dns_records?per_page=1000")
+          [ "$(echo "$DNS" | jq -r '.success')" = true ] || { echo "cannot read the dns records"; exit 1; }
+          routes() { curl -sS "${H[@]}" "$API/zones/$ZONE/workers/routes"; }
+          HAVE=$(routes | jq -r '.result[]?.pattern')
+          # A route without a script negates the wildcard: requests go where they went before (cdn.rubiy.de: the picture bucket).
+          made=0; kept=0
+          for N in $( (echo cdn.rubiy.de; echo "$DNS" | jq -r '.result[]? | select(.proxied == true) | .name') | sort -u | grep -v -e '^rubiy\.de$' -e '^www\.rubiy\.de$' -e '^\*'); do
+            if echo "$HAVE" | grep -qF "$N/"; then kept=$((kept+1)); continue; fi
+            OK=$(curl -sS "${H[@]}" -X POST "$API/zones/$ZONE/workers/routes" --data "{\"pattern\":\"$N/*\"}" | jq -r '.success'); [ "$OK" = true ] && made=$((made+1))
+          done
+          echo "addresses kept off the shop worker: $made new, $kept already there"
+          routes | jq -e '[.result[]? | select(.pattern == "cdn.rubiy.de/*" and ((.script // "") == ""))] | length > 0' > /dev/null || { echo "the pictures' address is not protected: stopping before the deploy"; exit 1; }
+          if [ "$(echo "$DNS" | jq '[.result[]? | select(.name == "*.rubiy.de")] | length')" = 0 ]; then
+            curl -sS "${H[@]}" -X POST "$API/zones/$ZONE/dns_records" --data '{"type":"AAAA","name":"*.rubiy.de","content":"100::","proxied":true}' | jq -c '{wildcard_dns: .success, errors: [.errors[]? | {code, message}]}'
+          fi
       - name: Deploy Worker, assets and cron
         run: npx --yes wrangler@4 deploy
       - name: Sync Worker secrets (values never printed)
@@ -165,7 +185,7 @@ jobs:
           fail=0
           # The runner's country would send it to another language, so the German pages are asked for with the language
           # cookie set to German; the other languages are asked for under their own prefix.
-          for p in / /werke /nft /versand /zertifikat /konto /en/konto /partner /id/partner /ar/partner /en/partner/bedingungen /partner/konto /bestellstatus /impressum /id /ar/werke /hi/ueber /ja/zertifikat /zh/nft /ko/versand /es/impressum /pt/konto /api/status /kb/de.json /kb/ja.json /sitemap.xml /rubiy.css /rubiy.js /konto.js /partner.js /partner.css /img/logo.webp /favicon.ico; do
+          for p in / /werke /nft /versand /zertifikat /konto /en/konto /partner /id/partner /ar/partner /en/partner/bedingungen /partner/konto /partner/white-label /id/partner/white-label /bestellstatus /impressum /id /ar/werke /hi/ueber /ja/zertifikat /zh/nft /ko/versand /es/impressum /pt/konto /api/status /kb/de.json /kb/ja.json /sitemap.xml /rubiy.css /rubiy.js /konto.js /partner.js /partner.css /img/logo.webp /favicon.ico; do
             for t in 1 2 3 4 5 6; do   # a new version can take a minute to reach every edge
               c=$(curl -sS -o /dev/null -w '%{http_code}' -H 'cookie: rubiy_lang=de' "https://rubiy.de$p?smoke=$t"); [ "$c" = 200 ] && break; sleep 10
             done
@@ -174,6 +194,21 @@ jobs:
           # Language choice: the menu link sets the cookie and leads to the chosen language.
           L=$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "https://rubiy.de/sprache/ja?zu=%2Fwerke"); echo "language menu: $L"
           case "$L" in "302 https://rubiy.de/ja/werke") ;; *) fail=1 ;; esac
+          # The pictures' own address still answers from the bucket; if not, the wildcard address is taken back at once.
+          W=$(curl -sS https://rubiy.de/kb/de.json | jq -r '.works[0].id // empty')
+          c=$(curl -sS -o /dev/null -w '%{http_code}' "https://cdn.rubiy.de/t/$W.webp?smoke=$RANDOM"); echo "$c picture"
+          if [ -n "$W" ] && [ "$c" != 200 ]; then
+            API=https://api.cloudflare.com/client/v4
+            if [ "$CF_MODE" = token ]; then H=(-H "Authorization: Bearer $CLOUDFLARE_API_TOKEN"); else H=(-H "X-Auth-Email: $CLOUDFLARE_EMAIL" -H "X-Auth-Key: $CLOUDFLARE_API_KEY"); fi
+            RID=$(curl -sS "${H[@]}" "$API/zones/$ZONE/workers/routes" | jq -r '.result[]? | select(.pattern == "*.rubiy.de/*") | .id')
+            [ -n "$RID" ] && curl -sS "${H[@]}" -X DELETE "$API/zones/$ZONE/workers/routes/$RID" | jq -c '{wildcard_route_removed: .success}'
+            fail=1
+          fi
+          # A partner's own shop: the example shop answers under its own address.
+          for t in 1 2 3 4 5 6 7 8 9 10; do
+            S=$(curl -sS "https://demo.rubiy.de/en?smoke=$t" 2>/dev/null | grep -c 'data-brand="1"' || true); [ "$S" -ge 1 ] && break; sleep 10
+          done
+          echo "example shop: $S"; [ "$S" -ge 1 ] || { echo "::warning::the example shop does not answer yet (a new address can take a few minutes)"; }
           R=$(curl -sS https://rubiy.de/api/status); echo "$R" | jq -c .
           [ "$(echo "$R" | jq -r '.rates // empty')" != "" ] || { echo "::warning::rates still empty"; }
           curl -sS https://rubiy.de/api/status | jq -c .

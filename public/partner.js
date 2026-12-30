@@ -30,6 +30,62 @@ on('[data-partner-apply]', async (f, ok) => {
   });
   if (ok(r)) location.href = f.dataset.to;
 });
+
+// ---------- a partner's own shop (white label): application, fee, look, prices ----------
+on('[data-shop-apply]', async (f, ok) => {
+  const known = f.dataset.known === '1', email = val(f, 'email'), pw = f.elements.pw?.value || '';
+  if (!known && pw.length < 10) { ok({ error: 'PW' }); return; }
+  const r = await post('/api/partner/toko/daftar', {
+    ...Object.fromEntries(['brand', 'slug', 'street', 'zip', 'city', 'vat', 'name', 'company', 'country', 'web', 'about', 'paypal', 'fax'].map((k) => [k, val(f, k)])),
+    pkg: f.elements.pkg.value, ...(known ? {} : { email, key: await keyOf(email, pw) }), agree: f.elements.agree.checked, lang: f.dataset.lang,
+  });
+  if (ok(r)) location.href = f.dataset.to;
+});
+$$('[data-pick]').forEach((a) => a.addEventListener('click', () => { const r = document.querySelector(`[data-shop-apply] [value="${a.dataset.pick}"]`); if (r) r.checked = true; }));
+$$('[data-shop-apply]').forEach((f) => {
+  // a first idea for the address from the brand's name, until the person types their own
+  let own = false;
+  const slug = f.elements.slug, plain = (s) => s.normalize('NFKD').replace(/ß/g, 'ss').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 30).replace(/^-|-$/g, '');
+  slug.addEventListener('input', () => { own = true; slug.value = slug.value.toLowerCase().replace(/[^a-z0-9-]/g, ''); });
+  f.elements.brand.addEventListener('input', (e) => { if (!own) slug.value = plain(e.target.value); });
+});
+on('[data-shop-pay]', async (f, ok) => {
+  const r = await post('/api/partner/toko/bayar', { lang: f.dataset.lang });
+  if (ok(r) && /^https:\/\/www\.(sandbox\.)?paypal\.com\//.test(r.url)) location.href = r.url;
+});
+on('[data-shop-price]', async (f, ok) => {
+  if (ok(await post('/api/partner/toko', { markup: Number(f.elements.markup.value), on: f.elements.on.checked }))) location.reload(); // the table shows the new prices and profits
+});
+on('[data-shop-look]', async (f, ok, say) => {
+  const r = await post('/api/partner/toko', Object.fromEntries(['tagline', 'about', 'color', 'logo'].map((k) => [k, val(f, k)])));
+  if (ok(r)) say(r.wait ? f.dataset.saved : f.dataset.same, true);
+});
+// The logo is made small here (at most 640 × 240, a transparent background stays) and sent as WebP or PNG.
+async function small(file) {
+  const img = await createImageBitmap(file), k = Math.min(1, 640 / img.width, 240 / img.height), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  const as = (t) => new Promise((r) => { c.toBlob(r, t, .92); }), webp = await as('image/webp');
+  return webp?.type === 'image/webp' ? webp : as('image/png');
+}
+$$('[data-shop-look]').forEach((f) => {
+  const pick = f.querySelector('[data-logo]'), view = f.querySelector('[data-logo-view]'), msg = f.querySelector('[data-msg]'), t = JSON.parse(f.dataset.e || '{}');
+  pick.addEventListener('change', async () => {
+    if (!pick.files[0]) return;
+    msg.textContent = '';
+    try {
+      const blob = await small(pick.files[0]);
+      const r = await fetch('/api/partner/toko/logo', { method: 'POST', headers: { 'content-type': blob.type }, credentials: 'same-origin', body: blob }).then((x) => x.json());
+      if (!r.ok) throw new Error(r.error);
+      f.elements.logo.value = r.logo;
+      view.querySelector('img').src = URL.createObjectURL(blob);
+      view.hidden = false;
+    } catch (e) { msg.className = 'bad small'; msg.textContent = t[e.message] || t.LOGO; }
+  });
+  f.querySelector('[data-logo-del]').addEventListener('click', () => { f.elements.logo.value = ''; pick.value = ''; view.hidden = true; });
+});
+if (new URLSearchParams(location.search).has('bayar')) history.replaceState(null, '', `${location.pathname}#toko`); // back from PayPal
+
 on('[data-partner-login]', async (f, ok) => {
   const email = val(f, 'email');
   if (ok(await post('/api/partner/masuk', { email, key: await keyOf(email, f.elements.pw.value) }))) location.reload();

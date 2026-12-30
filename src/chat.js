@@ -8,8 +8,9 @@ import { match, norm, findWorks } from '../public/match.js';
 import { ask } from './kolam.js';
 
 const kbs = new Map();
+const slot = (env, lang) => `${env.BRAND?.slug || ''}|${lang}`; // each brand shop has its own knowledge (its name, no NFTs)
 async function kbOf(env, lang) {
-  const hit = kbs.get(lang);
+  const at = slot(env, lang), hit = kbs.get(at);
   if (hit && Date.now() - hit.at < 10 * 60_000) return hit.kb;
   let kb = null;
   try {
@@ -17,7 +18,7 @@ async function kbOf(env, lang) {
     kb = await knowledge(env, lang);
   } catch { kb = null; }
   const v = kb ? hex(await crypto.subtle.digest('SHA-256', enc.encode(JSON.stringify(kb.topics)))).slice(0, 12) : '0';
-  kbs.set(lang, { at: Date.now(), kb, v });
+  kbs.set(at, { at: Date.now(), kb, v });
   return kb;
 }
 
@@ -38,7 +39,8 @@ export const SORRY = {
 };
 for (const l of EXTRA) SORRY[l] = LOC[l]?.sorry || SORRY.en;
 
-function system(lang, kb, picks) {
+function system(lang, kb, picks, shop) {
+  const who = shop ? `des Kunstdruck-Shops „${shop.name}“ (${shop.host})` : 'von Rubiy (rubiy.de)';
   const name = META[lang].native;
   const wissen = [
     ...picks.map((x) => `- ${x.t.a}`),
@@ -46,7 +48,7 @@ function system(lang, kb, picks) {
     `- Produkte: ${kb.lines.map((l) => l.name).join(', ')}.`,
     `- Kontakt: ${kb.contact}.`,
   ].join('\n');
-  return `Du bist der freundliche Kundenservice von Rubiy (rubiy.de), einer Online-Galerie mit Kunstdrucken auf Leinwand und Papier, Lieferung in die EU.
+  return `Du bist der freundliche Kundenservice ${who}, einer Online-Galerie mit Kunstdrucken auf Leinwand und Papier, Lieferung in die EU.${shop ? ' Verkauf, Zahlung und Versand laufen über Rubiy (rubiy.de).' : ''}
 Antworte auf ${name}, höchstens 3 kurze Sätze, sachlich und warm.
 Nutze NUR das folgende WISSEN. Steht die Antwort nicht darin, sag ehrlich, dass du es nicht sicher weißt, und nenne die Kontaktadresse.
 Erfinde nichts: keine Preise, Rabatte, Lieferzusagen, Telefonnummern, Adressen oder Links, die nicht im WISSEN stehen.
@@ -71,7 +73,7 @@ export async function chat(request, env) {
   if (limited(ip, 40)) return json({ error: 'SLOW' }, 429, { 'retry-after': '60' });
   const kb = await kbOf(env, lang);
   if (!kb) return json({ a: SORRY[lang].replace('{mail}', 'support@rubiy.de'), src: 'none' });
-  const v = kbs.get(lang).v;
+  const v = kbs.get(slot(env, lang)).v;
 
   // 1. the same question asked before (normalised) → the stored answer
   const key = hex(await crypto.subtle.digest('SHA-256', enc.encode(`${v}|${lang}|${norm(q)}`))).slice(0, 32);
@@ -96,7 +98,7 @@ export async function chat(request, env) {
 
   // 3. free AI, grounded in the knowledge base only
   if (limited(`ai:${ip}`, 10)) return json({ a: SORRY[lang].replace('{mail}', kb.contact), src: 'none' });
-  const res = await ask(env, [{ role: 'system', content: system(lang, kb, picks) }, { role: 'user', content: q }]);
+  const res = await ask(env, [{ role: 'system', content: system(lang, kb, picks, env.BRAND && { name: env.BRAND.name, host: new URL(env.SITE_URL).host }) }, { role: 'user', content: q }]);
   if (!res) return json({ a: SORRY[lang].replace('{mail}', kb.contact), l: works.map((w) => [w.t, `${lang === 'de' ? '' : `/${lang}`}/werk/${w.id}`]), src: 'none' });
   const a = clean(res.text, kb);
   const l = [...(picks[0]?.t.l || []), ...works.map((w) => [w.t, `${lang === 'de' ? '' : `/${lang}`}/werk/${w.id}`])].slice(0, 4);

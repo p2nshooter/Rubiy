@@ -87,7 +87,7 @@ function chrome() {
   }
   // Owner's door: five quick taps on the RUBIY mark open /admin; a single tap still goes home.
   const mark = $('.top .mark');
-  if (mark) {
+  if (mark && !document.body.dataset.brand) { // a partner's own shop has no such door
     let taps = 0, timer = null;
     mark.addEventListener('click', (e) => {
       e.preventDefault();

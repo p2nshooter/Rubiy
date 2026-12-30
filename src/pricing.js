@@ -48,6 +48,7 @@ export function settings(env = {}, cfg = null) {
     fxBuffer: Number(env.FX_BUFFER ?? 0.04), // PayPal/Printify currency conversion spread
     ppRate: Number(env.PAYPAL_FEE_PERCENT || 0.044),
     ppFixed: Number(env.PAYPAL_FEE_FIXED_EUR || 0.35),
+    brand: Math.min(5, Math.max(1, Number(env.BRAND?.k) || 1)), // a partner's own shop: its factor on the shop's product price
   };
 }
 export const multOf = (s, group) => s.groups?.[group] || s.mult;
@@ -64,7 +65,8 @@ const cents = (x) => Math.ceil(Math.round(x * 1e6) / 1e4) / 100; // round up to 
  * @param {string} p.origin   ISO code of the maker
  * @param {string} [p.group] product group (wall, home, fashion, goods) for a per-group factor
  * @param {object} rates      { usd: USD per 1 EUR (ECB), vat: { CC: rate } }
- * @returns {{ total: number, item: number, shipping: number, printify: number, paypal: number, margin: number, vatIn: number, vat: number } | null}
+ * @returns {{ total: number, item: number, base: number, shipping: number, printify: number, paypal: number, margin: number, vatIn: number, vat: number } | null}
+ *          base = the product price on the main shop; item = the same, or a brand shop's own price on top of it;
  *          total = item + shipping (what the buyer pays per piece); vatIn = the VAT inside the print shop's bill
  */
 export function quote(p, rates, s = settings()) {
@@ -76,12 +78,13 @@ export function quote(p, rates, s = settings()) {
   const prod = (p.cost / 100) * eur;
   if (nonEU && prod >= IOSS_LIMIT_EUR) return null;
   const shipNet = (p.ship / 100) * eur * (1 + vat) + (nonEU ? DUTY_EUR : 0);
-  const item = pretty((prod * multOf(s, p.group) + prod * vat + s.ppFixed) / (1 - s.ppRate));
+  const base = pretty((prod * multOf(s, p.group) + prod * vat + s.ppFixed) / (1 - s.ppRate));
+  const item = s.brand > 1 ? pretty(base * s.brand) : base;
   const shipping = cents(shipNet / (1 - s.ppRate));
   const total = Math.round((item + shipping) * 100) / 100;
   const printify = prod * (1 + vat) + shipNet;
   const fee = total * s.ppRate + s.ppFixed;
-  return { total, item, shipping, printify: +printify.toFixed(2), paypal: +fee.toFixed(2), margin: +(total - fee - printify).toFixed(2), vatIn: +((prod + (p.ship / 100) * eur) * vat).toFixed(2), vat };
+  return { total, item, base, shipping, printify: +printify.toFixed(2), paypal: +fee.toFixed(2), margin: +(total - fee - printify).toFixed(2), vatIn: +((prod + (p.ship / 100) * eur) * vat).toFixed(2), vat };
 }
 
 /**

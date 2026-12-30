@@ -7,9 +7,11 @@
 //   partners/new/<pid>           an application that waits for the owner (the number in the admin menu)
 //   ledger/<pid>.json            every credited order and every payout of one partner in one document, changed only by
 //                                compare-and-swap, so a commission can never be paid out twice
+//   partners/shop/<slug>.json    which partner a brand shop's address belongs to (src/brand-partner.js)
 //   clicks/<pid>/<yyyy-mm>.json  visits through the link, counted per day; no address, no browser, no person
 //
-// The buyer always buys from rubiy.de at the normal price. Money leaves the shop only when the owner sends it with PayPal and
+// Through a partner's link the buyer always buys from rubiy.de at the normal price; a partner's own brand shop (white label) has
+// its own address and prices and uses the same ledger. Money leaves the shop only when the owner sends it with PayPal and
 // then records it in /admin/mitra. NFT sales happen on the chain and never carry a partner.
 import { LANGS } from './langs.js';
 import { getJSON, createJSON, update } from './store.js';
@@ -30,18 +32,19 @@ const MAIL = /^[^@\s<>"',;]+@[^@\s<>"',;]+\.[^@\s<>"',;]{2,}$/;
 const KEY = /^[0-9a-f]{64}$/;
 const RESERVED = ['RUBIY', 'ADMIN', 'SUPPORT', 'PAYPAL', 'PRINTIFY', 'PRINTFUL', 'TEST', 'NULL', 'NONE', 'UNDEFINED'];
 
-const docKey = (pid) => `partners/p/${pid}.json`;
+export const docKey = (pid) => `partners/p/${pid}.json`;
 const codeKey = (code) => `partners/code/${code}.json`;
+export const slugKey = (slug) => `partners/shop/${slug}.json`;
 const newKey = (pid) => `partners/new/${pid}`;
 const ledgerKey = (pid) => `ledger/${pid}.json`;
 const mailKey = async (env, email) => `partners/email/${(await hmac(env.SIGNING_KEY, `partner-email|${email}`)).slice(0, 40)}.json`;
 
 export const cleanCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 17);
-const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, n);
+export const clean = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, n);
 const mail = (v) => clean(v, 160).toLowerCase();
 const webOf = (v) => { const s = clean(v, 200); if (!s) return ''; try { const u = new URL(/^https?:\/\//i.test(s) ? s : `https://${s}`); return /\./.test(u.hostname) ? u.href.slice(0, 200) : ''; } catch { return ''; } };
 export const cents = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const down = (n) => Math.floor(Math.round(n * 1e6) / 1e4) / 100; // to the cent, never above the exact figure
+export const down = (n) => Math.floor(Math.round(n * 1e6) / 1e4) / 100; // to the cent, never above the exact figure
 
 export const getPartner = (env, pid) => (PID.test(pid) ? getJSON(env.DATA, docKey(pid)) : null);
 export const ledgerOf = async (env, pid) => (await getJSON(env.DATA, ledgerKey(pid))) || { v: 1, entries: {}, payouts: [] };
@@ -108,7 +111,7 @@ export async function book(env, o) {
   const p = await getPartner(env, c.id);
   if (!p) return null;
   const cfg = await partnerConfig(env);
-  const self = own(p, o), back = refundsOf(o), stopped = ['cancelled', 'payment_failed'].includes(o.status);
+  const self = c.kind !== 'shop' && own(p, o), back = refundsOf(o), stopped = ['cancelled', 'payment_failed'].includes(o.status);
   const share = o.status === 'refunded' || o.status === 'payment_failed' ? 1 : Math.min(1, o.total > 0 ? back / o.total : 0);
   const fresh = {
     kind: c.kind, at, country: o.country, rate: c.rate, base: c.base, amount: self ? 0 : c.amount, net: self ? 0 : down(c.amount * (1 - share)),
@@ -227,12 +230,12 @@ async function freeCode(env, pid, want, name) {
   for (let i = 0; i < 8; i += 1) { const c = `${stem}${rand(i < 4 ? 3 : 6)}`; if (await createJSON(env.DATA, codeKey(c), { id: pid })) return c; }
   return null;
 }
-// POST /api/partner/daftar
-async function apply(request, env) {
-  const b = await readJSON(request, 6000);
+// POST /api/partner/daftar. `shop` = the checked application for a brand shop, when the partner applies with one.
+const apply = async (request, env) => register(request, env, await readJSON(request, 6000), null);
+export async function register(request, env, b, shop) {
   if (b.fax) return json({ ok: true }); // a field nobody sees: only programs fill it in
   const cfg = await partnerConfig(env);
-  if (!cfg.affiliate.open) return json({ error: 'CLOSED' }, 403);
+  if (!(shop ? cfg.shop.open : cfg.affiliate.open)) return json({ error: 'CLOSED' }, 403);
   if (await A.locked(env, request, 'partner-new/')) return json({ error: 'LOCKED' }, 429);
   const f = { name: clean(b.name, 100), company: clean(b.company, 120), country: /^[A-Z]{2}$/.test(b.country) ? b.country : '', web: webOf(b.web), about: String(b.about || '').trim().slice(0, 1200), paypal: mail(b.paypal), email: mail(b.email) };
   if (!f.name || !f.country || !f.about || !MAIL.test(f.email) || !MAIL.test(f.paypal) || (b.web && !f.web)) return json({ error: 'INPUT' }, 422);
@@ -245,8 +248,9 @@ async function apply(request, env) {
   if (await getJSON(env.DATA, mk)) return json({ error: 'EMAIL' }, 409);
   const code = await freeCode(env, pid, want, f.company || f.name);
   if (!code) return json({ error: 'CODE' }, 409);
-  if (!(await createJSON(env.DATA, mk, { id: pid }))) { await env.DATA.delete(codeKey(code)); return json({ error: 'EMAIL' }, 409); }
-  const p = { id: pid, kind: 'affiliate', status: 'pending', at, code, lang: langOf(b.lang), ...f, pw: await keyMac(env, pid, b.key), pwv: 1, terms: { v: TERMS_VERSION, at }, history: [{ at, what: 'applied' }] };
+  if (shop && !(await createJSON(env.DATA, slugKey(shop.slug), { id: pid }))) { await env.DATA.delete(codeKey(code)); return json({ error: 'SLUG' }, 409); }
+  if (!(await createJSON(env.DATA, mk, { id: pid }))) { await env.DATA.delete([codeKey(code), ...(shop ? [slugKey(shop.slug)] : [])]); return json({ error: 'EMAIL' }, 409); }
+  const p = { id: pid, kind: 'affiliate', status: 'pending', at, code, lang: langOf(b.lang), ...f, pw: await keyMac(env, pid, b.key), pwv: 1, terms: { v: TERMS_VERSION, at }, ...(shop ? { shop } : {}), history: [{ at, what: shop ? 'applied (shop)' : 'applied' }] };
   await createJSON(env.DATA, docKey(pid), p);
   await createJSON(env.DATA, newKey(pid), { at });
   await log(env, 'partner-applied', { pid });
@@ -321,8 +325,13 @@ export async function decide(env, pid, status) {
   if (!['active', 'blocked', 'rejected'].includes(status)) return null;
   const at = new Date().toISOString();
   const d = await update(env.DATA, docKey(pid), (p) => (p.status === status ? null : { ...p, status, history: [...(p.history || []), { at, what: status }].slice(-50) }));
-  if (d) await env.DATA.delete(newKey(pid));
+  if (d) await notice(env, d);
   return d;
+}
+/** The owner's bell in the admin menu: on while something of this partner waits for a decision, off as soon as nothing does. */
+export async function notice(env, p) {
+  if (p.status === 'pending' || p.shop?.state === 'requested' || p.shop?.next) await createJSON(env.DATA, newKey(p.id), { at: new Date().toISOString() });
+  else await env.DATA.delete(newKey(p.id));
 }
 /** The owner's own rate for one partner (null = the programme's rate) and a note only the owner sees. */
 export const adjust = (env, pid, { rate, note }) => update(env.DATA, docKey(pid), (p) => {
@@ -330,11 +339,12 @@ export const adjust = (env, pid, { rate, note }) => update(env.DATA, docKey(pid)
   if (rate === null) delete next.rate; else if (rate >= 0 && rate <= 0.5) next.rate = rate;
   return next;
 });
-/** Deletes a partner and their data. Only without sales: a ledger with entries belongs to the books. */
+/** Deletes a partner and their data. Only without sales and without a paid shop: those belong to the books. */
 export async function forget(env, pid) {
   const p = await getPartner(env, pid);
-  if (!p || Object.keys((await ledgerOf(env, pid)).entries).length) return false;
+  if (!p || p.shop?.paid || Object.keys((await ledgerOf(env, pid)).entries).length) return false;
   const clicks = await env.DATA.list({ prefix: `clicks/${pid}/`, limit: 1000 });
+  if (p.shop?.slug && (await getJSON(env.DATA, slugKey(p.shop.slug)))?.id === pid) await env.DATA.delete([slugKey(p.shop.slug), `brand/${p.shop.slug}.json`]);
   await env.DATA.delete([docKey(pid), codeKey(p.code), await mailKey(env, p.email), newKey(pid), ledgerKey(pid), ...clicks.objects.map((o) => o.key)]);
   await log(env, 'partner-deleted', { pid });
   return true;

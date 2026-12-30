@@ -8,22 +8,20 @@ import { getJSON } from './store.js';
 import { page, pre, textPage, siteOf, cdnOf, WM } from './pages.js';
 import { bpFor, loadCatalog, loadIndex, loadRates, loadWork, offers } from './catalog.js';
 import { line } from './lines.js';
-import { countries } from './kanvas.js';
 import { workTitle } from './worktext.js';
 import { panel } from './panel.js';
 import { docPage, docDay, docIntl, docMoney, docPercent, mark, rowsHtml } from './dokumen.js';
 import { partnerConfig } from './partner-config.js';
 import { balance, clicksOf, commission, ledgerOf, rateOf, resetOk, saleNo, whoIs } from './partner.js';
 import { pt, termsHtml } from './partner-text.js';
+import { STYLE, SCRIPT, applyFields } from './partner-form.js';
+import { backFromPaypal, shopSection } from './brand-pages.js';
+import { bt } from './brand-text.js';
 
-const V = '20261229a';
-const SCRIPT = `<script type="module" src="/partner.js?v=${V}"></script>`;
-const STYLE = `<link rel="stylesheet" href="/partner.css?v=${V}">`;
 const NOINDEX = '<meta name="robots" content="noindex">';
 const EXAMPLES = ['leinwand-galerie', 'poster-rahmen', 'poster', 'tshirt', 'tasse'];
 const mailOf = (env, imp) => imp?.email || env.CONTACT_EMAIL || 'support@rubiy.de';
 const mailLink = (m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`;
-const landOptions = (lang, cur) => countries(lang).map(([c, n]) => `<option value="${c}"${c === cur ? ' selected' : ''}>${esc(n)}</option>`).join('');
 const vars = (cfg, lang, rate = cfg.affiliate.rate) => ({ r: docPercent(rate, lang), d: cfg.refDays, h: cfg.holdDays });
 
 /** Real prices of today: one work, delivery to Germany, the middle variant of some products, and what a partner earns on each. */
@@ -41,10 +39,8 @@ async function examples(env, lang, cfg) {
 }
 
 export async function landing(env, lang, request) {
-  const t = pt(lang), p = pre(lang), cfg = await partnerConfig(env), f = t.f, x = vars(cfg, lang);
+  const t = pt(lang), w = bt(lang), p = pre(lang), cfg = await partnerConfig(env), f = t.f, x = vars(cfg, lang);
   const ex = await examples(env, lang, cfg).catch(() => []);
-  const cc = String(request.cf?.country || request.headers.get('cf-ipcountry') || '').toUpperCase();
-  const field = (name, label, attrs = '', hint = '') => `<label class="field"><span>${esc(label)}${hint ? ` <small>(${esc(hint)})</small>` : ''}</span><input name="${name}" ${attrs}></label>`;
   const agree = esc(f.agree).replace('{a}', `<a href="${p}/partner/bedingungen" target="_blank" rel="noopener">`).replace('{/a}', '</a>');
   const body = `<section class="pt-hero"><p class="kicker">${esc(t.kicker)}</p><h1 class="display">${esc(t.h1)}</h1><p class="lead">${esc(fill(t.lead, x))}</p>
 <p class="ctas"><a class="btn gold" href="#bewerben">${esc(t.join)}</a><a class="btn ghost" href="${p}/partner/konto">${esc(t.signin)}</a></p>
@@ -53,13 +49,10 @@ export async function landing(env, lang, request) {
 <section class="pt-two">${ex.length ? `<div class="reveal"><h2 class="display small">${esc(t.exTitle)}</h2><p class="muted">${esc(t.exText)}</p>
 <table class="pt-table"><thead><tr>${t.exCols.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${ex.map((r) => `<tr><td><b>${esc(r.name)}</b><small>${esc(r.label)}</small></td><td>${esc(money(r.price, lang))}</td><td class="gold">${esc(money(r.amount, lang))}</td></tr>`).join('')}</tbody></table></div>` : ''}
 <div class="reveal"><h2 class="display small">${esc(t.rulesTitle)}</h2><ul class="pt-rules">${t.rules.map((r) => `<li>${esc(r)}</li>`).join('')}</ul></div></section>
+${cfg.shop.open ? `<section class="pt-own reveal"><div><p class="kicker">${esc(w.kicker)}</p><h2 class="display small">${esc(w.a.none[0])}</h2><p>${esc(fill(w.a.none[1], { s: docPercent(Math.max(...Object.values(cfg.shop.packages).map((k) => k.share)), lang) }))}</p></div><a class="btn ghost" href="${p}/partner/white-label">${esc(w.a.none[2])}</a></section>` : ''}
 <section class="pt-form" id="bewerben"><h2 class="display">${esc(t.formTitle)}</h2>${cfg.affiliate.open ? `<p class="lead">${esc(t.formText)}</p>
 <form data-partner-apply data-lang="${lang}" data-e="${esc(JSON.stringify(t.e))}" data-to="${p}/partner/konto">
-<div class="fields">${field('name', f.name, 'required maxlength="100" autocomplete="name"')}${field('company', f.company, 'maxlength="120" autocomplete="organization"', f.optional)}
-<label class="field"><span>${esc(f.country)}</span><select name="country" required autocomplete="country">${cc ? '' : '<option value=""></option>'}${landOptions(lang, cc)}</select></label>${field('web', f.web, 'maxlength="200" inputmode="url" autocomplete="url"', f.optional)}</div>
-<label class="field"><span>${esc(f.about)}</span><textarea name="about" rows="4" required maxlength="1200"></textarea></label>
-<div class="fields">${field('paypal', f.paypal, 'type="email" required maxlength="160" autocomplete="off"')}${field('code', f.code, 'pattern="[A-Za-z0-9]{4,16}" maxlength="16" autocomplete="off" autocapitalize="characters"', `${f.optional}, ${f.codeHint}`)}
-${field('email', f.email, 'type="email" required maxlength="160" autocomplete="username"')}${field('pw', f.pw, 'type="password" required minlength="10" maxlength="200" autocomplete="new-password"', f.pwHint)}</div>
+${applyFields(lang, request)}
 <label class="pt-hide" aria-hidden="true">Fax <input name="fax" tabindex="-1" autocomplete="off"></label>
 <label class="pt-agree"><input type="checkbox" name="agree" required><span>${agree}</span></label>
 <button class="btn gold">${esc(f.send)}</button><p class="bad" data-msg role="alert"></p></form>` : `<p class="lead">${esc(t.closed)}</p>`}</section>`;
@@ -89,8 +82,12 @@ const signIn = (lang, m) => {
 const qrSvg = (text) => { const q = qrcode(0, 'M'); q.addData(text); q.make(); return q.createSvgTag({ cellSize: 5, margin: 8, scalable: true }); };
 
 export async function account(request, env, lang, imp) {
-  const t = pt(lang), x = t.p, m = mailOf(env, imp), p = await whoIs(request, env);
+  const t = pt(lang), x = t.p, m = mailOf(env, imp);
+  let p = await whoIs(request, env);
   if (!p) return frame(lang, '/partner/konto', t.loginTitle, signIn(lang, m));
+  const paid = await backFromPaypal(env, p, new URL(request.url));
+  if (paid === '') p = await whoIs(request, env); // the fee is booked: show the open shop
+  const shopHtml = await shopSection(env, lang, p, mailLink(m), paid || ''), own = bt(lang).a.nav;
   const cfg = await partnerConfig(env), rate = rateOf(p, cfg), h = cfg.holdDays;
   const [ledger, clicks, index] = await Promise.all([ledgerOf(env, p.id), clicksOf(env, p.id), loadIndex(env)]);
   const b = balance(ledger), site = siteOf(env), link = `${site}/?ref=${p.code}`;
@@ -112,6 +109,7 @@ ${live ? `<section class="admin-card"><h2>${esc(x.linkTitle)}</h2><p>${esc(fill(
 ${live ? sec('tautan', x.links, `<section class="admin-grid"><div class="admin-card"><h2>${esc(x.linkTitle)}</h2>${copyRow(link)}<h3>${esc(x.anyTitle)}</h3><p class="small muted">${esc(x.anyText)}</p>
 <form data-partner-link data-code="${esc(p.code)}" data-site="${esc(site)}" data-bad="${esc(x.anyBad)}"><label class="field"><input name="url" type="text" inputmode="url" placeholder="${esc(site)}/werk/…" required aria-label="${esc(x.anyTitle)}"></label><button class="btn ghost">${esc(x.make)}</button><div data-out hidden>${copyRow('')}</div><p class="bad small" data-msg role="alert"></p></form></div>
 <div class="admin-card"><h2>${esc(x.qr)}</h2><p class="small muted">${esc(x.qrText)}</p><div class="qr">${qrSvg(link)}</div></div></section><section class="admin-card"><h2>${esc(x.worksTitle)}</h2><div class="pt-works">${works}</div></section>`) : ''}
+${shopHtml ? sec('toko', own, shopHtml) : ''}
 ${sec('penjualan', x.sales, `<section class="admin-card"><h2>${esc(x.sales)}</h2>${sales}</section>`)}
 ${sec('pencairan', x.payouts, `<section class="admin-card"><h2>${esc(x.payouts)}</h2><p>${esc(x.payText)}</p>${pays}</section>`)}
 ${sec('profil', x.profile, `<section class="admin-grid"><form class="admin-card" data-partner-profile data-email="${esc(p.email)}" data-paypal="${esc(p.paypal)}" data-saved="${esc(x.saved)}" ${errs(t)}><h2>${esc(x.profTitle)}</h2><p class="small muted">${esc(x.yourCode)}: <b>${esc(p.code)}</b> · ${esc(p.email)}</p>
@@ -120,7 +118,7 @@ ${inp('name', t.f.name, p.name, 'required maxlength="100"')}${inp('company', t.f
 <form class="admin-card" data-partner-password data-email="${esc(p.email)}" data-saved="${esc(x.saved)}" ${errs(t)}><h2>${esc(x.pwTitle)}</h2>${inp('pw', x.pwOld, '', 'type="password" required autocomplete="current-password"')}${inp('next', `${x.pwNew} (${t.f.pwHint})`, '', 'type="password" required minlength="10" autocomplete="new-password"')}<button class="btn gold">${esc(x.save)}</button><p class="small" data-msg role="status"></p></form></section>
 <p class="small"><a href="${pre(lang)}/partner/bedingungen" target="_blank" rel="noopener">${esc(x.terms)}</a> · ${mailLink(m)}</p>`)}`;
   const link2 = (id, label, icon) => ({ href: `#${id}`, label, icon, section: true });
-  const nav = [link2('ringkasan', x.overview, 'home'), ...(live ? [link2('tautan', x.links, 'tag')] : []), link2('penjualan', x.sales, 'orders'), link2('pencairan', x.payouts, 'card'), link2('profil', x.profile, 'user'), { href: pre(lang) || '/', label: 'rubiy.de ↗', icon: 'store' }, { href: '#abmelden', label: x.logout, icon: 'out' }];
+  const nav = [link2('ringkasan', x.overview, 'home'), ...(live ? [link2('tautan', x.links, 'tag')] : []), ...(shopHtml ? [link2('toko', own, 'store')] : []), link2('penjualan', x.sales, 'orders'), link2('pencairan', x.payouts, 'card'), link2('profil', x.profile, 'user'), { href: pre(lang) || '/', label: 'rubiy.de ↗', icon: 'store' }, { href: '#abmelden', label: x.logout, icon: 'out' }];
   return frame(lang, '/partner/konto', x.overview, body, nav, `<b>${esc(p.name)}</b>${esc(p.code)}`);
 }
 

@@ -1,5 +1,6 @@
 // rubiy.de – Worker entry: pages (German at the root, ten more languages under /<code>, see src/langs.js), shop API, PayPal and Printify webhooks, NFT metadata, the owner's
 // /admin, and one cron (every 15 minutes) for order repair, NFT contracts, rates, webhooks and backups.
+// A partner's own shop (white label) at <address>.rubiy.de is the same shop under the partner's name: see `brandShop` below.
 // Storage: R2 only (DATA = rubiy-data, private; ART = rubiy-art behind cdn.rubiy.de; BACKUP = rubiy-backups).
 import { html, json, esc } from './util.js';
 import { GALLERIES, gallery } from './galleries.js';
@@ -26,9 +27,12 @@ import { chat } from './chat.js';
 import { buildKB } from './kb.js';
 import * as PP from './partner-pages.js';
 import { partnerApi } from './partner.js';
+import { shopApi } from './brand-partner.js';
 import { partnerConfig } from './partner-config.js';
 import { checkPage } from './nft-cert.js';
 import { LANGS, META, langForCountry } from './langs.js';
+import { brandEnv, brandIndex, brandOf, dress, renamed, shopHost, slugOf } from './brand.js';
+import { closedPage, feePage, whiteLabel } from './brand-pages.js';
 
 const LEGACY = { '/legal/impressum.html': '/impressum', '/legal/agb.html': '/agb', '/legal/datenschutz.html': '/datenschutz', '/index.html': '/', '/legal': '/impressum' };
 
@@ -90,24 +94,26 @@ function countryOf(request, url) {
   return EU.includes(c) ? c : 'DE';
 }
 
+const worksOf = async (env) => brandIndex(env, await loadIndex(env));
 async function routePage(request, env, url, lang, rest) {
   const notFound = () => privateRes(env, P.notFound(env, lang), 404);
+  if (rest === '/' && env.BRAND) return pageRes(env, P.home(env, lang, await worksOf(env), { printful: shopOn(env) }));
   if (rest === '/') {
     const [index, cfg, sold] = await Promise.all([loadIndex(env), saleConfig(env), S.soldSet(env)]);
     return pageRes(env, P.home(env, lang, index, { printful: shopOn(env), stock: NP.stockBlock(lang, index?.works || [], sold, { halls: false }), nft: NP.homeSection(env, lang, index, cfg, sold) }));
   }
-  if (rest === '/werke') return pageRes(env, P.worksPage(env, lang, await loadIndex(env), url));
+  if (rest === '/werke') return pageRes(env, P.worksPage(env, lang, await worksOf(env), url));
   let m = rest.match(/^\/galerie\/([a-z-]+)$/);
   if (m) {
     const g = gallery(m[1]);
     if (!g) return notFound();
-    const index = await loadIndex(env);
+    const index = await worksOf(env);
     return pageRes(env, P.hallPage(env, lang, g, (index?.works || []).filter((w) => w.gallery === g.slug), P.pageNo(url)));
   }
   m = rest.match(/^\/werk\/([a-z-]+-\d{2,4})$/);
   if (m) {
     const work = await loadWork(env, m[1]);
-    if (!work) return notFound();
+    if (!work || (env.BRAND && !(await worksOf(env))?.works?.some((w) => w.id === work.id))) return notFound();
     const [catalog, rates] = await Promise.all([loadCatalog(env), loadRates(env)]);
     const country = countryOf(request, url);
     const priced = offers(env, work, catalog, rates, country, lang);
@@ -115,13 +121,13 @@ async function routePage(request, env, url, lang, rest) {
     // The page script needs every product that suits the work (with its Printify blueprint) and takes the prices of the
     // visitor's country from /p/<country>.json – the same formula as checkout, so a country change needs no reload.
     const ctx = {
-      nftNote: NP.workNote(lang, work, await saleConfig(env), (await S.soldSet(env)).has(work.id)),
-      country, offers: priced, boot: rates ? staticOffers(work, catalog, lang) : [], printful: shopOn(env), paypal: paypalReady(env), catalogReady: Boolean(catalog && rates),
+      nftNote: env.BRAND ? '' : NP.workNote(lang, work, await saleConfig(env), (await S.soldSet(env)).has(work.id)),
+      country, offers: priced, boot: rates ? staticOffers(work, catalog, lang) : [], printful: shopOn(env), paypal: paypalReady(env) && !env.BRAND?.demo, catalogReady: Boolean(catalog && rates),
       lowPrice: all.length ? Math.min(...all) : null, highPrice: all.length ? Math.max(...all) : null,
     };
     return pageRes(env, P.workPage(env, lang, work, ctx), 200, { vary: 'cf-ipcountry' });
   }
-  if (rest === '/warenkorb') return privateRes(env, P.cartPage(env, lang, { country: countryOf(request, url), clientId: paypalReady(env) ? env.PAYPAL_CLIENT_ID : '' }));
+  if (rest === '/warenkorb') return privateRes(env, P.cartPage(env, lang, { country: countryOf(request, url), clientId: paypalReady(env) && !env.BRAND?.demo ? env.PAYPAL_CLIENT_ID : '' }));
   m = rest.match(/^\/bestellung\/(RB-\d{6}-[A-Z0-9]{6})\/rechnung$/);
   if (m) {
     // the buyer's invoice: only what they paid to rubiy.de, never the print shops' costs
@@ -172,10 +178,13 @@ async function routePage(request, env, url, lang, rest) {
   }
   if (rest === '/partner') return pageRes(env, await PP.landing(env, lang, request), 200, { vary: 'cf-ipcountry' });
   if (rest === '/partner/bedingungen') return pageRes(env, await PP.terms(env, lang, await C.loadImpressum(env)));
+  if (rest === '/partner/white-label') { const r = await whiteLabel(request, env, lang); return r.signedIn ? privateRes(env, r.body) : pageRes(env, r.body, 200, { 'cache-control': 'private, max-age=0' }); }
   if (rest === '/partner/konto') return privateRes(env, await PP.account(request, env, lang, await C.loadImpressum(env)));
   if (rest === '/partner/passwort') { const r = await PP.newPassword(env, lang, url, await C.loadImpressum(env)); return privateRes(env, r.body, r.ok ? 200 : 403); }
   m = rest.match(/^\/partner\/abrechnung\/(PA-\d{4}-\d{5,})$/);
   if (m) { const s = await PP.ownStatement(request, env, lang, m[1]); return s ? privateRes(env, s) : notFound(); }
+  m = rest.match(/^\/partner\/toko\/(rechnung|storno)$/);
+  if (m) { const inv = await feePage(request, env, lang, m[1] === 'storno'); return inv ? privateRes(env, inv) : notFound(); }
   if (rest === '/versand') return pageRes(env, C.versandPage(env, lang, await loadCatalog(env)));
   if (rest === '/impressum') return pageRes(env, C.impressumPage(env, lang, await C.loadImpressum(env)));
   if (rest === '/agb') return pageRes(env, C.agbPage(env, lang, await C.loadImpressum(env)));
@@ -221,6 +230,7 @@ async function routeApi(request, env, url, path) {
       if (path === '/api/konto/dompet') return await M.walletSignIn(request, env);
       if (path === '/api/konto/kanvas') return await M.canvasClaim(request, env);
       if (path === '/api/reklamation') return await M.complaint(request, env);
+      if (path === '/api/partner/toko' || path.startsWith('/api/partner/toko/')) return await shopApi(request, env, path);
       if (path.startsWith('/api/partner/')) return await partnerApi(request, env, path);
     } catch (e) {
       console.log(`api ${path}: ${e?.name}: ${String(e?.message).replace(/0x[0-9a-fA-F]{6,}/g, '0x…').slice(0, 200)}`);
@@ -229,7 +239,7 @@ async function routeApi(request, env, url, path) {
   }
   m = path.match(/^\/api\/master\/([a-z0-9-]+\.jpg)$/);
   if (m && method === 'GET') return O.master(env, m[1], url);
-  if (path === '/api/pay-config' && method === 'GET') return json({ clientId: paypalReady(env) ? env.PAYPAL_CLIENT_ID : '', currency: 'EUR' }, 200, { 'cache-control': 'public, max-age=300' });
+  if (path === '/api/pay-config' && method === 'GET') return json({ clientId: paypalReady(env) && !env.BRAND?.demo ? env.PAYPAL_CLIENT_ID : '', currency: 'EUR' }, 200, { 'cache-control': 'public, max-age=300' });
   if (path === '/api/status' && method === 'GET') {
     const [index, catalog, rates, nft, pc] = await Promise.all([loadIndex(env), loadCatalog(env), loadRates(env), N.deployState(env), getJSON(env.DATA, 'stats/print-check.json').catch(() => null)]);
     return json({
@@ -252,22 +262,56 @@ async function nftRoute(env, slug, file) {
 
 // The chat's knowledge base, built from the live catalog, the works and the Impressum (public facts only).
 export async function knowledge(env, lang) {
-  const [catalog, index, imp, partner] = await Promise.all([loadCatalog(env), loadIndex(env), C.loadImpressum(env), partnerConfig(env)]);
-  return buildKB(lang, { partner, catalog, index, contact: imp?.email || env.CONTACT_EMAIL || 'support@rubiy.de', site: P.siteOf(env) });
+  const [catalog, index, imp, partner] = await Promise.all([loadCatalog(env), worksOf(env), C.loadImpressum(env), partnerConfig(env)]);
+  const kb = buildKB(lang, { partner, catalog, index, contact: imp?.email || env.CONTACT_EMAIL || 'support@rubiy.de', site: P.siteOf(env) });
+  return env.BRAND ? brandKB(kb, env.BRAND, shopHost(env, env.BRAND.slug)) : kb;
+}
+// In a brand shop the chat knows neither NFTs nor the partner programme nor customer accounts, and speaks of the shop by its name.
+function brandKB(kb, brand, host) {
+  const topics = kb.topics.filter((t) => !['partner', 'white-label'].includes(t.id) && !/NFT/.test(t.a)).map((t) => ({
+    ...t, a: renamed(t.a.replace(/ (?:und unter „Mein Konto“|and under “My account”|et dans « Mon compte »)/, ''), brand, host),
+    ...(t.l ? { l: t.l.filter(([, to]) => brand.about || !to.endsWith('/ueber')).map(([n, to]) => [renamed(n, brand, host), to]) } : {}),
+  }));
+  return { ...kb, topics, brand: brand.name };
 }
 
 async function sitemap(env) {
   const site = P.siteOf(env);
-  const index = await loadIndex(env);
-  const paths = ['/', '/werke', '/nft', '/ueber', '/versand', '/zertifikat', '/pruefen', '/partner', '/impressum', '/agb', '/widerruf', '/datenschutz', ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).flatMap((w) => [`/werk/${w.id}`, `/nft/${w.id}`])];
+  const index = await worksOf(env), b = env.BRAND;
+  const pages = b ? ['/', '/werke', ...(b.about ? ['/ueber'] : []), '/versand', '/impressum', '/agb', '/widerruf', '/datenschutz'] : ['/', '/werke', '/nft', '/ueber', '/versand', '/zertifikat', '/pruefen', '/partner', '/partner/white-label', '/impressum', '/agb', '/widerruf', '/datenschutz'];
+  const paths = [...pages, ...GALLERIES.map((g) => `/galerie/${g.slug}`), ...(index?.works || []).flatMap((w) => (b ? [`/werk/${w.id}`] : [`/werk/${w.id}`, `/nft/${w.id}`]))];
   const loc = (l, p) => `${site}${P.pre(l)}${p === '/' && l !== 'de' ? '' : p}`;
   const urls = paths.map((p) => `<url><loc>${esc(loc('de', p))}</loc>${LANGS.map((l) => `<xhtml:link rel="alternate" hreflang="${META[l].html}" href="${esc(loc(l, p))}"/>`).join('')}<xhtml:link rel="alternate" hreflang="x-default" href="${esc(loc('de', p))}"/></url>`).join('');
   return new Response(`<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">${urls}</urlset>`, { headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': 'public, max-age=3600' } });
 }
 
+// ---------- Brand shops: <address>.rubiy.de ----------
+// Only what a shop needs is reachable there: works, cart, checkout, the buyer's order and the legal pages. Accounts, NFTs, the
+// partner area and /admin exist on the main address alone. A closed shop still shows its buyers their orders.
+const SHOP_PAGE = /^\/(?:$|werke$|galerie\/|werk\/|warenkorb$|bestellung\/|bestellstatus$|ueber$|versand$|impressum$|agb$|widerruf$|datenschutz$|vertrag-widerrufen$)/;
+const SHOP_AFTER = /^\/(?:bestellung\/|bestellstatus$|versand$|impressum$|agb$|widerruf$|datenschutz$|vertrag-widerrufen$)/;
+const SHOP_API = /^\/api\/(?:offers\/|quote$|checkout$|checkout\/shipping$|checkout\/capture$|bestellung\/suche$|widerruf$|track$|chat$|pay-config$)/;
+const SHOP_FILE = /^\/(?:sprache\/|kb\/|harga\/|p\/|robots\.txt$|sitemap\.xml$)/;
+async function brandShop(request, main, url, slug) {
+  const { lang, rest } = split(url.pathname.length > 1 ? url.pathname.replace(/\/+$/, '') : '/'), brand = await brandOf(main, slug, lang);
+  if (!brand) return new Response(null, { status: 302, headers: { location: `${P.siteOf(main)}/`, 'cache-control': 'no-store' } });
+  const env = await brandEnv(main, brand), api = url.pathname.startsWith('/api/'), host = shopHost(main, slug);
+  if (rest === '/konto') return new Response(null, { status: 302, headers: { location: `${langPath(lang, '/bestellstatus')}`, 'cache-control': 'no-store' } });
+  if (api && (!SHOP_API.test(url.pathname) || (!brand.open && /\/(?:quote|checkout)$/.test(url.pathname)))) return json({ error: brand.open ? 'NOT_FOUND' : 'CLOSED' }, 404);
+  const known = api || SHOP_FILE.test(url.pathname) || (brand.open ? SHOP_PAGE.test(rest) && (rest !== '/ueber' || brand.about) : SHOP_AFTER.test(rest));
+  const res = known ? await handle(request, env) : privateRes(env, SHOP_PAGE.test(rest) && !brand.open ? closedPage(env, lang) : P.notFound(env, lang), 404);
+  if (!/^text\/html/.test(res.headers.get('content-type') || '') || /\/rechnung$/.test(rest)) return res; // an invoice is the seller's own document
+  const out = new Response(dress(await res.text(), brand, host), res);
+  if (brand.demo) out.headers.set('x-robots-tag', 'noindex');
+  return out;
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
   let path = url.pathname;
+  const slug = env.BRAND ? '' : slugOf(env, url.hostname);
+  if (slug === 'cdn') return fetch(request); // never ours: the pictures' own address (deploy.yml also keeps it off this Worker)
+  if (slug && slug !== 'www') return brandShop(request, env, url, slug);
   if (LEGACY[path]) return Response.redirect(`${url.origin}${LEGACY[path]}`, 301);
   if (path.length > 1 && path.endsWith('/')) return Response.redirect(`${url.origin}${path.replace(/\/+$/, '')}${url.search}`, 301);
   if (path.startsWith('/api/')) return routeApi(request, env, url, path);
@@ -290,6 +334,7 @@ async function handle(request, env) {
   if (m && !LANGS.includes(m[1])) m = null;
   if (m) return json(await knowledge(env, m[1]), 200, { 'cache-control': 'public, max-age=600' });
   if (path === '/robots.txt') {
+    if (env.BRAND) return new Response(env.BRAND.demo ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /bestellung/\nDisallow: /warenkorb\nSitemap: ${P.siteOf(env)}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } });
     return new Response(`User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\nDisallow: /bestellung/\nDisallow: /warenkorb\nDisallow: /konto\nDisallow: /partner/konto\nDisallow: /*/partner/konto\nSitemap: ${P.siteOf(env)}/sitemap.xml\n`, { headers: { 'content-type': 'text/plain' } });
   }
   if (!['GET', 'HEAD'].includes(request.method)) return new Response('method not allowed', { status: 405 });
@@ -315,7 +360,7 @@ async function backup(env) {
   const day = new Date().toISOString().slice(0, 10);
   const since = Date.now() - 26 * 3600_000;
   let copied = 0;
-  for (const prefix of ['orders/', 'withdrawals/', 'config/', 'events/', 'customers/', 'wallets/', 'canvas/', 'complaints/', 'counters/', 'invoices/', 'supplier/', 'partners/', 'ledger/', 'payouts/', 'nft/owners', 'nft/sales']) {
+  for (const prefix of ['orders/', 'withdrawals/', 'config/', 'events/', 'customers/', 'wallets/', 'canvas/', 'complaints/', 'counters/', 'invoices/', 'supplier/', 'partners/', 'ledger/', 'payouts/', 'brand/', 'nft/owners', 'nft/sales']) {
     let cursor;
     do {
       const l = await env.DATA.list({ prefix, cursor, limit: 1000 });

@@ -73,7 +73,7 @@ export async function invoiceOf(env, o) {
   return open(env, o.id, async () => {
     const imp = (await getJSON(env.DATA, 'config/impressum.json')) || {};
     const s = saleLines(o);
-    return { kind: 'invoice', order: o.id, paidAt: at, lang: o.lang || 'de', country: o.country, currency: 'EUR', seller: sellerOf(imp), buyer: buyerOf(o), ...s, tax: taxOf(imp, Number(o.vatRate), s.total), capture: o.paypal?.capture || '' };
+    return { kind: 'invoice', order: o.id, paidAt: at, lang: o.lang || 'de', country: o.country, currency: 'EUR', seller: sellerOf(imp), buyer: buyerOf(o), ...s, tax: taxOf(imp, Number(o.vatRate), s.total), capture: o.paypal?.capture || '', ...(o.brand ? { shop: o.brand.name } : {}) };
   });
 }
 
@@ -97,6 +97,15 @@ export const nftInvoice = (env, sale, title = '') => (sale?.usd > 0 ? open(env, 
   const imp = (await getJSON(env.DATA, 'config/impressum.json')) || {};
   return { kind: 'nft', work: sale.id, paidAt: sale.at, lang: 'en', currency: 'USD', seller: sellerOf(imp), buyer: [sale.to], lines: [{ name: title || sale.id, detail: '', qty: 1, item: sale.usd, ship: 0, amount: sale.usd }], goods: sale.usd, shipping: 0, total: sale.usd,
     tax: imp.taxMode === 'small' ? { mode: 'small' } : { mode: '' }, wallet: sale.to, tx: sale.tx, paid: { currency: sale.currency, amount: sale.amount } };
+}) : null);
+
+/** The invoice of a brand shop's one-time fee (US dollars), and its cancellation when the fee was sent back. */
+export const feeInvoice = (env, p, back = null) => (p?.shop?.paid?.usd > 0 ? open(env, `WL-${p.id}${back ? '~back' : ''}`, async () => {
+  const imp = (await getJSON(env.DATA, 'config/impressum.json')) || {}, s = p.shop, usd = s.paid.usd, first = back && (await feeInvoice(env, p));
+  if (first) { const { v, ref, no, at, ...same } = first; return { ...same, kind: 'cancel', of: { no, at }, paidAt: back.at, capture: back.id || '' }; }
+  return { kind: 'fee', order: `WL-${p.id}`, paidAt: s.paid.at, lang: p.lang || 'en', country: p.country, currency: 'USD', seller: sellerOf(imp), buyer: [p.company, p.name, s.street, [s.zip, s.city].filter(Boolean).join(' '), p.country, s.vat].filter(Boolean),
+    lines: [{ name: `White label · ${s.pkg === 'maison' ? 'Maison' : 'Studio'}`, detail: s.name, qty: 1, item: usd, ship: 0, amount: usd }], goods: usd, shipping: 0, total: usd,
+    tax: taxOf({ taxMode: imp.taxMode === 'vat' && p.country !== 'DE' ? '' : imp.taxMode }, 0.19, usd), capture: s.paid.capture || '' };
 }) : null);
 
 /** Every document of an order, the invoice first, then its cancellation or corrections. */

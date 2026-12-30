@@ -5,6 +5,7 @@ import { workTitle } from './worktext.js';
 import { GALLERIES } from './galleries.js';
 import { COUNTRIES, T } from './i18n.js';
 import { pt, fill } from './partner-text.js';
+import { bt } from './brand-text.js';
 import { partnerSettings } from './partner-config.js';
 
 const span = (xs) => (xs.length ? [Math.min(...xs), Math.max(...xs)] : null);
@@ -102,6 +103,9 @@ function topics(lang, f, p, mail, partner) {
     { id: 'partner', k: ['partner', 'partnerprogramm', 'affiliate', 'afiliasi', 'mitra', 'komisi', 'provision', 'provisionen', 'commission', 'commissions', 'mitverdienen', 'reseller', 'partenaire', 'partenaires', 'afiliado', 'comision', 'parceiro', 'comissao'],
       a: fill(pt(lang).kb, { r: new Intl.NumberFormat(T[lang]?.htmlLang || 'en', { style: 'percent', maximumFractionDigits: 1 }).format(partner.affiliate.rate) }),
       l: [[pt(lang).title, `${p}/partner`]] },
+    ...(partner.shop.open ? [{ id: 'white-label', k: ['white label', 'whitelabel', 'white-label', 'marque blanche', 'marca blanca', 'marca propria', 'eigene marke', 'eigener shop', 'own brand', 'own shop', 'merek sendiri', 'toko sendiri', 'dropshipping'],
+      a: fill(bt(lang).a.none[1], { s: new Intl.NumberFormat(T[lang]?.htmlLang || 'en', { style: 'percent', maximumFractionDigits: 1 }).format(Math.max(...Object.values(partner.shop.packages).map((x) => x.share))) }),
+      l: [[bt(lang).title, `${p}/partner/white-label`]] }] : []),
     { id: 'beratung', flow: 'advise', k: ['beratung', 'beraten', 'empfehlung', 'empfehlen', 'welches bild', 'was passt', 'unsicher', 'hilfe beim', 'advice', 'recommend', 'which picture', 'help me choose', 'conseil', 'conseiller', 'quelle oeuvre'],
       a: L('Sehr gern helfe ich bei der Auswahl – vier kurze Fragen.', 'I’d love to help you choose – four quick questions.', 'Avec plaisir – quatre petites questions.') },
   ];
