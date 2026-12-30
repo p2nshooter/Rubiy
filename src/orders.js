@@ -19,7 +19,7 @@ import { book, credit, refInfo } from './partner.js';
 import { feeEvent, shopCredit } from './brand-partner.js';
 
 const MAX_ITEMS = 10, MAX_QTY = 5;
-// One switch for every order that goes to a print shop – sales, and the free canvas of an NFT (owner, 26 and 28 Dec 2026:
+// One switch for every order that goes to a print shop – sales and free orders (owner, 26 and 28 Dec 2026:
 // „Klo admin menghidupkan otomatis, seluruh alurnya sampe pembayaran otomatis tp klo manual berarti nunggu admin menerima
 // pesanan, ini berlaku di semua prosesnya, hawatir saldo admin di PayPal kosong“): 'manual' (default) waits until the owner
 // accepts the order in /admin; 'auto' orders and pays it at once with the owner's payment method at the print shop. Either way

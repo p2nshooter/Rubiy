@@ -7,7 +7,6 @@
       "galleries": "Halls",
       "works": "Works",
       "about": "About",
-      "nft": "NFT works for sale",
       "cart": "Cart"
     },
     "skip": "Skip",
@@ -21,7 +20,6 @@
     "tallyWorks": "works in the gallery",
     "tallyHalls": "halls",
     "tallyToday": "new today",
-    "tallyNft": "every work also as a 1/1 NFT",
     "hallsTitle": "The ten halls",
     "hallsText": "From the Old Masters to the Dream Worlds – stroll through the rooms of the Rubiy gallery.",
     "hall": "Hall",
@@ -41,10 +39,6 @@
       [
         "Made for you",
         "Our print partners make your piece to order – we name the materials exactly as the maker states them."
-      ],
-      [
-        "Also as an NFT",
-        "Every work also exists as a single NFT (1/1) on Base – sold separately from the print, at its own price, paid in ETH or USDC."
       ]
     ],
     "promiseTitle": "Clear prices.",
@@ -192,9 +186,6 @@
     "x": {
       "account": "My account",
       "certificate": "Certificate",
-      "creating": "being created",
-      "contracts": "The ten contracts",
-      "contract": "Contract",
       "depth": "depth",
       "days": "days",
       "someDays": "a few",
@@ -254,10 +245,6 @@
         [
           "zahlung",
           "Payment"
-        ],
-        [
-          "nft",
-          "NFT works"
         ],
         [
           "kontakt",
@@ -412,14 +399,14 @@
     "how": "From digital original to printed work",
     "lines": [
       "Rubiy is a studio for digital art. Every work is conceived as a digital original; its printing is entrusted to a partner.",
-      "Our print partner is Printify. Your work is produced by a print workshop of the Printify network in or near the country of delivery and sent to you directly from there, by the shortest route and with care.",
+      "Our print partners are Printify and Printful; you choose. Your work is made by a Printify partner workshop in or near the country of delivery, or by Printful’s own production in the EU, and sent to you directly from there, by the shortest route and with care.",
       "Shipping costs are not set by Rubiy: they follow the print shop’s rate at the place of printing, are shown separately and paid by the buyer.",
-      "For any question about printing or delivery, Printify’s customer service is at your disposal; we pass on your message from “My account” without delay."
+      "For any question about printing or delivery, the customer service of Printify or Printful is at your disposal; we pass on your message from “My account” without delay."
     ]
   },
   "pages": {
-    "about": "<p class=\"lead\">Rubiy is an online gallery and art dealer. Ten halls hold {n} works – Old Masters and Modernism, landscapes and dream worlds, the cheerful and the legendary. Every work tells a story of its own, which you can read next to the picture.</p>\n<h2>How our works are made</h2><p>The works are originals of the Rubiy studio. They are made digitally: we design subject, style and story, create the pictures with generative imaging software, select them, enlarge them for print and write each work’s story. They look like paintings – but they are not hand-painted one-offs; they are high-quality prints of these digital originals.</p>\n<h2>Printed to order</h2><p>Every piece is made only when you order it – by specialised print partners, mostly in Europe. For every product we name the material exactly as the maker describes it and show the maker’s original text. Depending on the product, the canvases are cotton or a cotton-polyester fabric on a wooden stretcher – the material painters work on.</p>\n<h2>Clear prices</h2><p>You see the price of the work and the shipping cost separately. We charge shipping at exactly the print shop’s rate, with no mark-up; VAT and any customs duty are included. Nothing is added at your door.</p>\n<h2>Also as an NFT</h2><p>Every work is also sold as a single NFT (1/1) on Base – separately from the print, at its own price. <a href=\"{p}/nft\">See the NFT works</a>.</p><h2>The halls</h2><ul class=\"hall-list\">{halls}</ul>",
-    "versand": "<h2>Delivery countries</h2><p>We deliver to all 27 EU member states: {cc}.</p>\n<h2>Prices and shipping costs</h2><p>All prices are final prices in euros including VAT. The price of the work and the shipping cost are shown separately – on the product page, in the cart and at PayPal. The buyer pays the shipping: exactly what the Printify print shop charges for delivery to your country, plus VAT and – for makers outside the EU – the EU import charge. Rubiy adds nothing to the shipping. Customs and import charges are thus paid; nothing is added on delivery. Prices can differ by destination country because taxes and shipping rates differ; you see them before you order.</p>\n<h2>Carriers</h2><p>Printify does not ship itself: every piece is made by the print shop that produces it and sent from there with that shop’s carrier – for example DHL, UPS, GLS or the national post. You see the carrier and the tracking number with your order as soon as the parcel is on its way.</p>\n<h2>Payment</h2><p>You pay securely with PayPal – with your PayPal account or the payment methods PayPal offers you (e.g. direct debit or credit and debit card, also without a PayPal account). Your account is charged when you place the order.</p>\n<h2>Production and delivery time</h2><p>Every piece is made individually after you order and then shipped with tracking. The production time is stated by the maker; the shipping time is estimated by our print service Printify for each country – you also see both on the product page. If an order contains products from different makers, they arrive in separate parcels.</p>"
+    "about": "<p class=\"lead\">Rubiy is an online gallery and art dealer. Ten halls hold {n} works – Old Masters and Modernism, landscapes and dream worlds, the cheerful and the legendary. Every work tells a story of its own, which you can read next to the picture.</p>\n<h2>How our works are made</h2><p>The works are originals of the Rubiy studio. They are made digitally: we design subject, style and story, create the pictures with generative imaging software, select them, enlarge them for print and write each work’s story. They look like paintings – but they are not hand-painted one-offs; they are high-quality prints of these digital originals.</p>\n<h2>Printed to order</h2><p>Every piece is made only when you order it – by specialised print partners, mostly in Europe. For every product we name the material exactly as the maker describes it and show the maker’s original text. Depending on the product, the canvases are cotton or a cotton-polyester fabric on a wooden stretcher – the material painters work on.</p>\n<h2>Clear prices</h2><p>You see the price of the work and the shipping cost separately. We charge shipping at exactly the print shop’s rate, with no mark-up; VAT and any customs duty are included. Nothing is added at your door.</p>\n<h2>The halls</h2><ul class=\"hall-list\">{halls}</ul>",
+    "versand": "<h2>Delivery countries</h2><p>We deliver to all 27 EU member states: {cc}.</p>\n<h2>Prices and shipping costs</h2><p>All prices are final prices in euros including VAT. The price of the work and the shipping cost are shown separately – on the product page, in the cart and at PayPal. The buyer pays the shipping: exactly what the print shop you chose (Printify or Printful) charges for delivery to your country, plus VAT and – for makers outside the EU – the EU import charge. Rubiy adds nothing to the shipping. Customs and import charges are thus paid; nothing is added on delivery. Prices can differ by destination country because taxes and shipping rates differ; you see them before you order.</p>\n<h2>Carriers</h2><p>With Printify the partner print shop makes and ships your piece, with Printful its own production in the EU – always with their carrier – for example DHL, UPS, GLS or the national post. You see the carrier and the tracking number with your order as soon as the parcel is on its way.</p>\n<h2>Payment</h2><p>You pay securely with PayPal – with your PayPal account or the payment methods PayPal offers you (e.g. direct debit or credit and debit card, also without a PayPal account). Your account is charged when you place the order.</p>\n<h2>Production and delivery time</h2><p>Every piece is made individually after you order and then shipped with tracking. The production time is stated by the maker; the shipping time is estimated by the print service (Printify or Printful) for each country – you also see both on the product page. If an order contains products from different makers, they arrive in separate parcels.</p>"
   },
   "withdrawForm": {
     "t": "Withdraw from the contract",
@@ -459,8 +446,8 @@
     },
     "describe": "Description (please send photos by e-mail if you have any)",
     "send": "Send complaint",
-    "printify": "Our works are printed and shipped in your country by our print partner Printify. Print and shipping defects are handled by Printify’s customer service: we forward your report there at once and come back to you with the result – usually a free reprint or a refund.",
-    "sent": "Thank you – your report has been received and is being forwarded to Printify’s customer service.",
+    "printify": "Our works are printed and shipped by the print partner you chose (Printify or Printful). Print and shipping defects are handled by its customer service: we forward your report there at once and come back to you with the result – usually a free reprint or a refund.",
+    "sent": "Thank you – your report has been received and is being forwarded to the print shop’s customer service.",
     "already": "There is already a report for this order.",
     "wrong": "Order number or e-mail address do not match.",
     "error": "That did not work. Please try again later."

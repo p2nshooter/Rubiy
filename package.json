@@ -2,22 +2,17 @@
   "name": "rubiy",
   "private": true,
   "type": "module",
-  "description": "rubiy.de – online art gallery and art store (Cloudflare Worker, R2, Printify, PayPal, NFT on Base)",
+  "description": "rubiy.de – online art gallery and art store (Cloudflare Worker, R2, Printify, PayPal)",
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "build:nft": "node contracts/build.mjs",
-    "check": "node --check src/index.js && node contracts/build.mjs --check",
+    "check": "node --check src/index.js",
     "studio:catalog": "node studio/catalog.mjs",
     "studio:paint": "node studio/paint.mjs"
   },
   "dependencies": {
-    "@noble/curves": "1.9.7",
-    "@noble/hashes": "1.8.0",
     "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
-    "@openzeppelin/contracts": "5.4.0",
-    "sharp": "0.34.5",
-    "solc": "0.8.28"
+    "sharp": "0.34.5"
   }
 }

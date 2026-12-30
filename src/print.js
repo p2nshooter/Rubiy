@@ -1,7 +1,6 @@
 // Print files: the private bucket keeps a small original of every work, and the file is enlarged only when it is
-// fetched – by Printify for an order, or by the owner from /admin (owner, 22 Dec 2026: „pastikan di portal admin bisa
-// download karya NFT untuk di cetak, saat download otomatis di Resize biar filenya jadi sangat besar dan tajam, tp saat
-// download aja, klo file aslinya kecil aja“). Cloudflare Images enlarges it with its AI upscaler: free plan, 5,000
+// fetched – by Printify for an order, or by the owner from /admin (owner, 22 Dec 2026: very large, sharp
+// files at download time, small originals in storage). Cloudflare Images enlarges it with its AI upscaler: free plan, 5,000
 // unique transformations a month (one work in one size counts once a month), never billed – past the limit a new
 // enlargement is refused and the original is served instead.
 import { getJSON, putJSON } from './store.js';

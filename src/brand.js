@@ -1,6 +1,6 @@
 // Brand shops (white label; owner, 28 Dec 2026: „bikin whitelabel dengan keuntungan sampe 70% dari harga di rubiy.de tidak
-// termasuk NFT“). A partner's own shop runs in this same Worker at <address>.rubiy.de: the partner's name, logo, colour, texts
-// and price factor, without NFTs, accounts, partner pages or /admin. The seller is always the operator of the main shop: the
+//“). A partner's own shop runs in this same Worker at <address>.rubiy.de: the partner's name, logo, colour, texts
+// and price factor, without accounts, partner pages or /admin. The seller is always the operator of the main shop: the
 // legal pages keep the operator's name, and every page says who sells and ships.
 //
 //   brand/<slug>.json        what the public shop needs, and nothing else about the partner (written by src/brand-partner.js)

@@ -1,5 +1,5 @@
 // Knowledge base of the Rubiy chat (customer service + advisor), built from the site's own data at build time and
-// published as /kb/<lang>.json. Only public facts – no costs, margins, keys, wallets or internal notes.
+// published as /kb/<lang>.json. Only public facts – no costs, margins, keys or internal notes.
 import { LINES, GROUPS } from './lines.js';
 import { workTitle } from './worktext.js';
 import { GALLERIES } from './galleries.js';
@@ -64,14 +64,6 @@ function topics(lang, f, p, mail, partner) {
     { id: 'ki', k: ['handgemalt', 'gemalt', 'original', 'ki', 'kunstliche intelligenz', 'kunstler', 'wer malt', 'hand painted', 'ai', 'artist', 'who paints', 'peint', 'ia', 'artiste'],
       a: L('Die Werke sind digitale Originale des Rubiy-Studios, entstanden mit generativer Bildsoftware und kuratiert von uns; jede Geschichte wurde für ihr Bild geschrieben. Sie erhalten einen hochwertigen Druck, kein handgemaltes Bild.', 'The works are digital originals by the Rubiy studio, created with generative imaging software and curated by us; every story was written for its picture. You receive a high-quality print, not a hand-painted picture.', 'Les œuvres sont des originaux numériques de l’atelier Rubiy, créés avec un logiciel d’image génératif et sélectionnés par nous ; chaque histoire a été écrite pour son image. Vous recevez une impression de qualité, pas une peinture à la main.'),
       l: [[L('Über Rubiy', 'About', 'À propos'), `${p}/ueber`]] },
-    { id: 'nft-certificate', k: ['zertifikat nft', 'eigentumszertifikat', 'zertifikat prufen', 'echtheit', 'certificate', 'ownership', 'authenticity', 'verify', 'certificat', 'authenticite', 'sertifikat', 'keaslian', 'kepemilikan', 'master', 'download'],
-      a: L('Wer ein NFT von rubiy.de besitzt, findet unter „Mein Konto“ ein Eigentumszertifikat und ein NFT-Zertifikat zum Drucken, den Master ohne Wasserzeichen in höchster Auflösung und die Rechnung. Jedes Zertifikat trägt eine Nummer und einen QR-Code; auf der Prüfseite sieht jeder, ob es echt ist und ob die Wallet das NFT noch besitzt.', 'Owners of a rubiy.de NFT find a certificate of ownership and an NFT certificate to print, the master without the watermark in the highest resolution, and the invoice under "My account". Every certificate has a number and a QR code; on the check page anyone can see whether it is genuine and whether the wallet still owns the NFT.', 'Les propriétaires d’un NFT rubiy.de trouvent dans « Mon compte » un certificat de propriété et un certificat NFT à imprimer, le master sans filigrane en très haute résolution et la facture. Chaque certificat porte un numéro et un QR code ; sur la page de vérification, chacun voit s’il est authentique et si le wallet possède toujours le NFT.'),
-      l: [[L('Zertifikat prüfen', 'Check a certificate', 'Vérifier un certificat'), `${p}/pruefen`], [L('Mein Konto', 'My account', 'Mon compte'), `${p}/konto`]] },
-    { id: 'nft', k: ['nft', 'blockchain', 'base', 'krypto', 'token', 'digital', 'crypto', 'numerique', '1/1'],
-      a: L('Jedes Werk gibt es zusätzlich als einzelnes NFT (1/1) auf Base, getrennt vom Druck verkauft. Preis und Vorteile stehen auf der NFT-Seite des Werks; bezahlt wird mit ETH oder USDC direkt aus Ihrer Wallet, die Netzwerkgebühr trägt der Käufer.', 'Every work is also available as a single NFT (1/1) on Base, sold separately from the print. Its price and benefits are on the work’s NFT page; you pay in ETH or USDC straight from your wallet, and the buyer pays the network fee.', 'Chaque œuvre existe aussi sous la forme d’un NFT unique (1/1) sur Base, vendu séparément du tirage. Son prix et ses avantages figurent sur la page NFT de l’œuvre ; vous payez en ETH ou en USDC directement depuis votre wallet, les frais de réseau étant à la charge de l’acheteur.'),
-      l: [[L('NFT-Werke kaufen', 'NFT works for sale', 'Œuvres NFT à vendre'), `${p}/nft`]] },
-    { id: 'wallet', k: ['wallet', 'metamask', 'coinbase', 'gas', 'netzwerkgebuhr', 'portefeuille', 'usdc', 'eth'],
-      a: L('So kaufen Sie ein NFT: rubiy.de im Browser Ihrer Wallet-App öffnen (z. B. MetaMask oder Coinbase Wallet), das Werk auf der NFT-Seite wählen und mit ETH oder USDC bezahlen. Zahlung und Prägung erfolgen in einer Transaktion auf Base; die Netzwerkgebühr beträgt meist wenige Cent.', 'To buy an NFT: open rubiy.de in your wallet app’s browser (e.g. MetaMask or Coinbase Wallet), choose the work on the NFT page and pay in ETH or USDC. Payment and minting happen in one transaction on Base; the network fee is usually a few cents.', 'Pour acheter un NFT : ouvrez rubiy.de dans le navigateur de votre application wallet (p. ex. MetaMask ou Coinbase Wallet), choisissez l’œuvre sur la page NFT et payez en ETH ou en USDC. Le paiement et la frappe ont lieu en une seule transaction sur Base ; les frais de réseau sont souvent de quelques centimes.') },
     { id: 'kontakt', k: ['kontakt', 'email', 'e-mail', 'mail', 'telefon', 'anrufen', 'mensch', 'mitarbeiter', 'support', 'contact', 'phone', 'human', 'humain', 'telephone'],
       a: L(`Sie erreichen uns per E-Mail an ${mail}. Nennen Sie bei Fragen zu einer Bestellung bitte die Bestellnummer.`, `You can reach us by e-mail at ${mail}. For questions about an order, please include the order number.`, `Vous pouvez nous écrire à ${mail}. Pour une commande, indiquez le numéro de commande.`),
       l: [[L('Impressum', 'Legal notice', 'Mentions légales'), `${p}/impressum`]] },
@@ -86,7 +78,7 @@ function topics(lang, f, p, mail, partner) {
     { id: 'geschenk', k: ['geschenk', 'verschenken', 'andere adresse', 'lieferadresse', 'gift', 'present', 'other address', 'cadeau', 'offrir'],
       a: L('Als Geschenk: Wählen Sie bei PayPal einfach die Lieferadresse der beschenkten Person in der EU. Eine Geschenkverpackung bieten wir nicht an.', 'As a gift: simply choose the recipient’s delivery address in the EU at PayPal. We do not offer gift wrapping.', 'En cadeau : choisissez simplement chez PayPal l’adresse du destinataire dans l’UE. Nous ne proposons pas d’emballage cadeau.') },
     { id: 'rechte', k: ['rechte', 'lizenz', 'kommerziell', 'urheberrecht', 'nutzungsrechte', 'license', 'copyright', 'commercial', 'licence', 'droits'],
-      a: L('Mit einem Druck erwerben Sie das gedruckte Stück, mit einem NFT den Token des Werks. Urheber- und Nutzungsrechte am Motiv (z. B. für Werbung oder Weiterverkauf von Drucken) sind in keinem Fall enthalten.', 'A print gives you the printed piece, an NFT gives you the work’s token. Copyright and usage rights to the motif (e.g. for advertising or reselling prints) are never included.', 'Un tirage vous donne la pièce imprimée, un NFT le jeton de l’œuvre. Les droits d’auteur et d’utilisation du motif (publicité, revente de tirages) ne sont jamais inclus.'),
+      a: L('Mit einem Druck erwerben Sie das gedruckte Stück. Urheber- und Nutzungsrechte am Motiv (z. B. für Werbung oder Weiterverkauf von Drucken) sind nicht enthalten.', 'A print gives you the printed piece. Copyright and usage rights to the motif (e.g. for advertising or reselling prints) are not included.', 'Un tirage vous donne la pièce imprimée. Les droits d’auteur et d’utilisation du motif (publicité, revente de tirages) ne sont pas inclus.'),
       l: [[L('AGB', 'Terms', 'CGV'), `${p}/agb`]] },
     { id: 'datenschutz', k: ['datenschutz', 'daten', 'cookies', 'privatsphare', 'privacy', 'data', 'confidentialite', 'donnees'],
       a: L('Wir speichern nur, was für Ihre Bestellung nötig ist, und setzen keine Werbe-Cookies. Details stehen in der Datenschutzerklärung.', 'We only store what your order needs and use no advertising cookies. Details are in the privacy policy.', 'Nous ne conservons que ce qu’exige votre commande, sans cookies publicitaires. Détails dans la politique de confidentialité.'),
@@ -112,15 +104,6 @@ function topics(lang, f, p, mail, partner) {
 }
 
 // The whole knowledge base for one language. `data` = { catalog, index, contact, site }.
-// Print only (owner, 30 Dec 2026): the helper no longer offers NFTs; owners of sold ones keep the certificate topic.
-function forShop(list, lang, p, print) {
-  if (!print) return list;
-  const L = (de, en, fr) => ({ de, en, fr })[lang] ?? en;
-  return list.filter((x) => x.id !== 'wallet').map((x) => (x.id !== 'nft' ? x : { ...x,
-    a: L('Rubiy verkauft keine neuen NFTs mehr: Alle Werke gibt es als Drucke. Wer bereits ein NFT von rubiy.de besitzt, findet es weiterhin unter „Mein Konto“.', 'Rubiy no longer sells new NFTs: every work is available as a print. If you already own a rubiy.de NFT, you still find it under “My account”.', 'Rubiy ne vend plus de nouveaux NFT : toutes les œuvres existent en tirage. Si vous possédez déjà un NFT rubiy.de, il reste visible dans « Mon compte ».'),
-    l: [[L('Alle Werke', 'All works', 'Toutes les œuvres'), `${p}/werke`]] }));
-}
-
 export function buildKB(lang, data) {
   const p = lang === 'de' ? '' : `/${lang}`;
   const f = facts(data.catalog);
@@ -128,7 +111,7 @@ export function buildKB(lang, data) {
   const works = (data.index?.works || []).map((w) => ({ id: w.id, t: workTitle(w, lang) || w.id, g: w.gallery, o: w.orient, s: w.subject || '' }));
   return {
     lang, contact: mail, facts: f,
-    topics: forShop(topics(lang, f, p, mail, data.partner || partnerSettings()), lang, p, data.print),
+    topics: topics(lang, f, p, mail, data.partner || partnerSettings()),
     galleries: GALLERIES.map((g) => ({ slug: g.slug, hall: g.hall, name: g.name[lang], line: g.line[lang], color: g.color })),
     lines: LINES.map((l) => ({ key: l.key, group: l.group, groupName: GROUPS[l.group][lang], name: l.name[lang], wall: Boolean(l.wall), canvas: Boolean(l.canvas), framed: Boolean(l.framed) })),
     works,

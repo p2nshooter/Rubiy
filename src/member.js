@@ -13,19 +13,7 @@ import { esc, enc, hex, json, readJSON, sign, verify, money } from './util.js';
 import { summary } from './track.js';
 import { page, pre } from './pages.js';
 import { T as BASE } from './i18n.js';
-import { loadIndex, loadWork } from './catalog.js';
-import { listPrice, saleConfig } from './nft-config.js';
-import { portalSection } from './nft-pages.js';
-import { soldSet, holdings, saleOf } from './nft-sale.js';
-import { workTitle } from './worktext.js';
-import { nftInvoice } from './invoices.js';
-import { invoicePage, invoiceWord } from './invoice.js';
-import { claimCanvas, canvasOf, canvasChoices, holderOf } from './kanvas.js';
-import { certificatePage } from './nft-cert.js';
-import { chainOf, nftState } from './nft.js';
-import { DOWNLOAD_LONG, printFile } from './print.js';
-import { challenge, proven } from './wallet.js';
-import { nt } from './nft-text.js';
+import { invoiceWord } from './invoice.js';
 
 const COOKIE = 'rb_konto';
 const ID = /^RB-\d{6}-[A-Z0-9]{6}$/;
@@ -106,53 +94,6 @@ async function signedIn(env, key) {
   return json({ ok: true }, 200, { 'set-cookie': cookie(v, 30 * 86400), 'cache-control': 'no-store' });
 }
 
-// ---------- wallets: sign in with a wallet, or link it to the account (personal_sign: free, no transaction) ----------
-// NFT buyers may have no print order, so the account also opens with the wallet alone. wallets/<address>.json says which
-// account a wallet belongs to (written once), so one wallet never shows its NFTs in two accounts.
-const walletKey = (w) => `wallets/${String(w).toLowerCase()}.json`;
-const langOf = (l) => (LANGS.includes(l) ? l : 'en');
-
-// POST /api/konto/dompet/pesan { address, link, lang } → the text the wallet signs
-export async function walletNonce(request, env) {
-  const b = await readJSON(request, 2000);
-  const x = nt(langOf(b.lang));
-  const c = await challenge(env, b.address, b.link ? x.linkLine : x.walletLine);
-  return c ? json(c, 200, { 'cache-control': 'no-store' }) : json({ error: 'INPUT' }, 400);
-}
-
-// POST /api/konto/dompet { message, exp, token, signature } – signed in: link the wallet; else: sign in with it
-export async function walletSignIn(request, env) {
-  const b = await readJSON(request, 8000);
-  const wallet = await proven(env, b);
-  const nonce = (String(b.message || '').match(/\nNonce: ([0-9a-f]{24})\n/) || [])[1];
-  if (!wallet || !nonce) return json({ error: 'WALLET' }, 401);
-  const at = new Date().toISOString();
-  if (!(await createJSON(env.DATA, `wallets/used/${nonce}.json`, { at }))) return json({ error: 'WALLET' }, 401); // each signature once
-  const cur = await who(request, env);
-  let key = (await getJSON(env.DATA, walletKey(wallet)))?.key;
-  if (cur && key && key !== cur) return json({ error: 'TAKEN' }, 409);
-  if (!key) {
-    const want = cur || `customers/w-${wallet.toLowerCase()}.json`;
-    key = (await createJSON(env.DATA, walletKey(wallet), { key: want, at })) ? want : (await getJSON(env.DATA, walletKey(wallet)))?.key;
-    if (cur && key !== cur) return json({ error: 'TAKEN' }, 409);
-  }
-  const doc = (await getJSON(env.DATA, key)) || { orders: [], cart: [] };
-  if (!(doc.wallets || []).includes(wallet)) await putJSON(env.DATA, key, { ...doc, wallets: [...(doc.wallets || []), wallet].slice(-5), updated: at });
-  return cur ? json({ ok: true, linked: wallet }, 200, { 'cache-control': 'no-store' }) : signedIn(env, key);
-}
-
-// POST /api/konto/kanvas { work, name, street, …, lang } – the free canvas for an NFT from the minimum price; the address
-// is where the canvas is sent (owner, 22 Dec 2026: „Itu claim di portal member, alamat yg d input buat kirim canvas,
-// tracking jasa kirim“). Ownership is read from the contract at the moment of the claim.
-export async function canvasClaim(request, env) {
-  const key = await who(request, env);
-  if (!key) return json({ error: 'AUTH' }, 401);
-  const b = await readJSON(request, 6000);
-  const doc = await getJSON(env.DATA, key);
-  const r = await claimCanvas(env, doc?.wallets || [], b, langOf(b.lang));
-  return r.ok ? json({ ok: true, status: r.doc.status }, 200, { 'cache-control': 'no-store' }) : json({ error: r.error }, r.status);
-}
-
 export const logout = () => json({ ok: true }, 200, { 'set-cookie': cookie('', 0), 'cache-control': 'no-store' });
 
 // POST /api/konto/warenkorb { cart } – mirrors the browser basket for a signed-in customer; returns the stored one.
@@ -187,11 +128,11 @@ export async function complaint(request, env) {
   return json({ ok: true });
 }
 
-// The account is a control panel like /admin (owner, 21 Dec 2026): menu on the left (overview, orders, basket, NFT
-// works with the member's own NFTs, back to the shop, sign out), one section at a time (public/konto.js), every storefront language.
+// The account is a control panel like /admin (owner, 21 Dec 2026): menu on the left (overview, orders, basket,
+// back to the shop, sign out), one section at a time (public/konto.js), every storefront language.
 function frame(lang, title, body, nav = [], who = '') {
   const tools = `<select data-cp-lang aria-label="${esc(BASE[lang].x?.language || 'Language')}">${LANGS.map((l) => `<option value="/sprache/${l}?zu=${encodeURIComponent('/konto')}" ${l === lang ? 'selected' : ''} lang="${META[l].html}">${esc(META[l].native)}</option>`).join('')}</select>`;
-  return panel({ lang: META[lang].html, dir: dirOf(lang), title, brand: TX[lang].title, home: `${pre(lang) || ''}/konto`, who, nav, tools, body, scripts: '<script src="/konto.js?v=20261228c" defer></script>' });
+  return panel({ lang: META[lang].html, dir: dirOf(lang), title, brand: TX[lang].title, home: `${pre(lang) || ''}/konto`, who, nav, tools, body, scripts: '<script src="/konto.js?v=20261231a" defer></script>' });
 }
 
 export async function portal(request, env, lang) {
@@ -202,23 +143,10 @@ export async function portal(request, env, lang) {
     const body = `<section class="admin-card narrow"><h1>${esc(t.title)}</h1><p class="muted">${esc(t.intro)}</p>
 <form class="lookup" data-konto-login data-msg-wrong="${esc(t.wrong)}" data-msg-error="${esc(t.error)}"><label class="field"><span>${esc(BASE[lang].orderNumber)}</span><input name="id" required pattern="[Rr][Bb]-\\d{6}-[A-Za-z0-9]{6}" placeholder="RB-261221-ABC234" autocomplete="off"></label>
 <label class="field"><span>${esc(BASE[lang].email)}</span><input name="email" type="email" required autocomplete="email"></label><button class="btn gold">${esc(t.login)}</button><p class="muted" data-konto-msg></p></form>
-<div class="wallet-in"><p class="muted">${esc(nt(lang).or)}</p>${walletButton(lang, false)}</div>
 <p class="small"><a href="${p || '/'}">← rubiy.de</a></p></section>`;
     return frame(lang, t.title, body);
   }
-  const [doc0, index, cfg, sold] = await Promise.all([getJSON(env.DATA, key), loadIndex(env), saleConfig(env), soldSet(env)]);
-  const doc = doc0 || { orders: [], cart: [] };
-  const wallets = doc.wallets || [];
-  const mine = await holdings(env, wallets);
-  const [canvases, sales] = await Promise.all([Promise.all(mine.map((h) => canvasOf(env, h.id))), Promise.all(mine.map((h) => saleOf(env, h.id)))]);
-  // The canvases to choose from, our recommendation first, for every NFT whose canvas is still to be claimed.
-  const country = String(request.cf?.country || '').toUpperCase();
-  const choices = await Promise.all(mine.map(async (h, i) => {
-    if (canvases[i] || (sales[i]?.usd ?? listPrice(cfg, h.id)) < cfg.canvasMin) return [];
-    const work = await loadWork(env, h.id);
-    return work ? canvasChoices(env, work, lang, country) : [];
-  }));
-  const my = { country, wallets, button: walletButton(lang, true), items: mine.map((h, i) => ({ ...h, canvas: canvases[i], choices: choices[i], usd: sales[i]?.usd, bill: boughtBy(sales[i], wallets) ? `${p}/konto/rechnung/${h.id}` : '' })) };
+  const doc = (await getJSON(env.DATA, key)) || { orders: [], cart: [] };
   const orders = (await Promise.all(doc.orders.slice(0, 100).map((id) => getJSON(env.DATA, `orders/${id}.json`)))).filter(Boolean);
   const total = orders.reduce((n, o) => n + (['refunded', 'cancelled'].includes(o.status) ? 0 : o.total), 0);
   const step = (s) => `<li class="${s.done ? 'done' : ''}"><i></i><b>${esc(BASE[lang].statuses[s.key])}</b><span>${s.at ? esc(new Date(s.at).toLocaleDateString(lang, { day: 'numeric', month: 'short' })) : ''}</span></li>`;
@@ -243,58 +171,16 @@ ${s.shipments.map((x) => `<p class="small">${esc((x.carrier || '').toUpperCase()
   const last = cards[0] || `<p class="muted">${esc(t.none)}</p>`;
   const body = `${sec('ringkasan', t.title, `<div class="kpis"><div><span>${esc(t.orders)}</span><b>${orders.length}</b></div><div class="hl"><span>${esc(t.spent)}</span><b>${esc(money(total, lang))}</b></div><div><span>${esc(t.basket)}</span><b>${(doc.cart || []).reduce((n, i) => n + (Number(i.qty) || 0), 0)}</b></div></div>${last}`)}
 ${sec('pesanan', t.orders, cards.join('') || `<div class="admin-card"><p class="muted">${esc(t.none)}</p></div>`)}
-${sec('keranjang', t.basket, `<div class="admin-card"><h2>${esc(t.basket)}</h2><div data-konto-basket data-signed-in="1">${basket}</div><p><a class="btn gold" href="${p}/warenkorb">${esc(t.toBasket)} →</a></p></div>`)}
-${sec('nft', nt(lang).title, portalSection(env, lang, index, cfg, sold, my))}`;
+${sec('keranjang', t.basket, `<div class="admin-card"><h2>${esc(t.basket)}</h2><div data-konto-basket data-signed-in="1">${basket}</div><p><a class="btn gold" href="${p}/warenkorb">${esc(t.toBasket)} →</a></p></div>`)}`;
   const nav = [
     { href: '#ringkasan', label: t.title, icon: 'home', section: true },
     { href: '#pesanan', label: t.orders, icon: 'orders', section: true, badge: orders.length || '' },
     { href: '#keranjang', label: t.basket, icon: 'store', section: true },
-    { href: '#nft', label: nt(lang).title, icon: 'hex', section: true },
     { href: p || '/', label: 'rubiy.de ↗', icon: 'gem' },
     { href: '#abmelden', label: t.logout, icon: 'out' },
   ];
-  const label = orders[0]?.payer?.email || orders[0]?.address?.email || (wallets[0] ? `${wallets[0].slice(0, 6)}…${wallets[0].slice(-4)}` : '');
+  const label = orders[0]?.payer?.email || orders[0]?.address?.email || '';
   return frame(lang, t.title, body, nav, `<b>${esc(t.title)}</b>${esc(label)}`);
-}
-
-// The invoice of an NFT, for the wallet that bought it (a later owner did not pay rubiy.de).
-const boughtBy = (sale, wallets) => Boolean(sale?.to && (wallets || []).some((w) => w.toLowerCase() === sale.to.toLowerCase()));
-export async function nftBill(request, env, lang, id) {
-  const key = await who(request, env);
-  if (!key) return null;
-  const [doc, sale, work] = await Promise.all([getJSON(env.DATA, key), saleOf(env, id), loadWork(env, id)]);
-  if (!boughtBy(sale, doc?.wallets)) return null;
-  const inv = await nftInvoice(env, sale, work ? workTitle(work, 'en') : '');
-  return inv && invoicePage(inv, lang, { back: `${pre(lang)}/konto#nft`, title: work ? workTitle(work, lang) : '' });
-}
-
-// What only the owner of an NFT may open: the wallets of this account are asked on the contract, at this moment.
-async function heldBy(request, env, id) {
-  const key = await who(request, env);
-  const doc = key && (await getJSON(env.DATA, key));
-  return doc?.wallets?.length ? holderOf(env, doc.wallets, id) : null;
-}
-// /konto/zertifikat/<work>[?art=nft] – the two certificates (src/nft-cert.js)
-export async function certificate(request, env, lang, id, kind) {
-  const holder = await heldBy(request, env, id);
-  const work = holder && (await loadWork(env, id));
-  if (!work) return null;
-  const [sale, st, own] = await Promise.all([saleOf(env, id), nftState(env), getJSON(env.DATA, `nft/owners-${chainOf(env)}.json`)]);
-  return certificatePage(env, lang, work, kind, { holder, since: boughtBy(sale, [holder]) ? sale.at : '', mintTx: own?.works?.[id]?.mintTx || '', contract: st?.contracts?.[work.gallery]?.address || '' });
-}
-// GET /api/konto/master/<work>.jpg – the clean master without the watermark, enlarged while it downloads (src/print.js)
-export async function masterFile(request, env, id) {
-  if (!(await heldBy(request, env, id))) return null;
-  const res = await printFile(env, id, { long: DOWNLOAD_LONG });
-  if (res) { res.headers.set('content-disposition', `attachment; filename="rubiy-${id}.jpg"`); res.headers.set('cache-control', 'private, no-store'); }
-  return res;
-}
-
-// The wallet button (public/konto.js): asks the wallet for its address, the Worker for the text, the wallet for a free
-// signature, then signs in or links.
-function walletButton(lang, link) {
-  const x = nt(lang);
-  return `<button class="btn ghost" type="button" data-wallet-sign data-link="${link ? 1 : ''}" data-lang="${lang}" data-no-wallet="${esc(x.noWallet)}" data-taken="${esc(x.walletTaken)}" data-fail="${esc(x.err.WALLET)}">${esc(link ? x.linkWallet : x.walletLogin)}</button><p class="small muted">${esc(link ? x.linkLine : x.walletLine)}</p><p class="small" data-wallet-msg></p>`;
 }
 
 // /admin/reklamationen – open complaints, each with the order, the customer's words and a direct way to Printify.

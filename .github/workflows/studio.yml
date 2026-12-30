@@ -46,7 +46,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Catalog (Printify, live)
         run: node studio/catalog.mjs
-      - name: Watermark the public images of existing works (RUBIY.DE, centred; clean copy only for claimed NFTs)
+      - name: Watermark the public images of existing works (RUBIY.DE, centred)
         continue-on-error: true # a transient API error must not stop the day's painting; the next run continues
         run: node studio/watermark.mjs
       - name: Today's count (skip the rest once today's works are made or the free allocation is used up)

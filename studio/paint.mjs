@@ -233,10 +233,10 @@ async function derive(id, rawPng) {
   const master = await sharp(rawPng).jpeg({ quality: 95, chromaSubsampling: '4:4:4', mozjpeg: true }).toBuffer();
   const side = Math.min(meta.width, meta.height);
   const sq = await sharp(rawPng).extract({ left: Math.floor((meta.width - side) / 2), top: Math.floor((meta.height - side) / 2), width: side, height: side }).jpeg({ quality: 95, chromaSubsampling: '4:4:4', mozjpeg: true }).toBuffer();
-  const { nft, web, thumb, og } = await derivedImages(rawPng);
+  const { web, thumb, og } = await derivedImages(rawPng);
   const lqip = `data:image/webp;base64,${(await sharp(rawPng).resize(24, 24, { fit: 'inside' }).webp({ quality: 40 }).toBuffer()).toString('base64')}`;
   const webMeta = await sharp(web).metadata();
-  return { master, sq, nft, web, thumb, og, lqip, mw: meta.width, mh: meta.height, w: webMeta.width, h: webMeta.height, colors: await palette(rawPng) };
+  return { master, sq, web, thumb, og, lqip, mw: meta.width, mh: meta.height, w: webMeta.width, h: webMeta.height, colors: await palette(rawPng) };
 }
 
 async function main() {
@@ -291,7 +291,7 @@ async function main() {
   if (completed) console.log(`completed languages for ${completed} work(s)`);
 
   // 2. New works: curated briefs first (10 halls × 10, one per hall per round so every hall grows evenly), then one
-  //    invented subject per hall per round (up to 999 per hall: the token id of the hall's NFT contract).
+  //    invented subject per hall per round (up to 999 per hall).
   const todo = [];
   for (let n = 1; n <= 10; n += 1) for (const g of GALLERIES) {
     const key = briefKey(g.slug, n);

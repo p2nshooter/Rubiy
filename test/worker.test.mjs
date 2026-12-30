@@ -25,8 +25,20 @@ const req = (path, init = {}) => worker.fetch(new Request(`https://rubiy.de${pat
 const form = (path, data, cookie = '') => req(path, { method: 'POST', body: new URLSearchParams(data), headers: { 'content-type': 'application/x-www-form-urlencoded', origin: 'https://rubiy.de', cookie: `rb_admin_lang=de; ${cookie}` } });
 const post = (path, data, cookie = '') => req(path, { method: 'POST', body: JSON.stringify(data), headers: { 'content-type': 'application/json', origin: 'https://rubiy.de', cookie } });
 
+test('the closed addresses answer 410 Gone and no page links to them', async () => {
+  for (const p of ['/nft', '/en/nft', '/id/nft/moderne-07', '/nft/moderne', '/pruefen', '/zh/pruefen', '/api/nft/quote']) {
+    const r = await req(p);
+    assert.equal(r.status, 410, p);
+    assert.equal(r.headers.get('x-robots-tag'), 'noindex', p);
+  }
+  for (const p of ['/', '/id', '/werke', '/werk/moderne-07', '/ueber', '/agb', '/datenschutz', '/sitemap.xml', '/kb/id.json', '/en/konto']) {
+    const h = await (await req(p)).text();
+    assert.doesNotMatch(h, /\bNFT|\/nft\b|\/pruefen|[Bb]lockchain/, p);
+  }
+});
+
 test('public pages render in three languages', async () => {
-  for (const p of ['/', '/en', '/fr', '/werke', '/nft', '/versand', '/zertifikat', '/en/zertifikat', '/konto', '/impressum', '/agb', '/widerruf', '/datenschutz', '/ueber', '/bestellstatus', '/warenkorb']) {
+  for (const p of ['/', '/en', '/fr', '/werke', '/versand', '/zertifikat', '/en/zertifikat', '/konto', '/impressum', '/agb', '/widerruf', '/datenschutz', '/ueber', '/bestellstatus', '/warenkorb']) {
     const r = await req(p);
     assert.equal(r.status, 200, p);
     assert.match(await r.text(), /RUBIY/, p);
@@ -86,7 +98,13 @@ test('owner sign-in: password, then TOTP enrolment, then code; wrong password co
   assert.equal(r.headers.get('x-print'), 'original');
   assert.equal(await r.text(), 'small original');
   assert.notEqual((await req('/admin/cetak/moderne-07.jpg')).headers.get('content-type'), 'image/jpeg', 'no file without a session');
-  assert.match(dash, /Unduh karya untuk cetak[\s\S]*href="\/admin\/cetak\/moderne"/, 'the NFT section links every gallery');
+  assert.match(dash, /Unduh karya untuk cetak[\s\S]*href="\/admin\/cetak\/moderne"/, 'the gallery section links every gallery');
+  assert.doesNotMatch(dash, /NFT|\/admin\/kanvas|#nft/, 'nothing about NFTs left in the admin');
+  for (const [pg, must] of [['/admin/printify', 'pricing-printify'], ['/admin/printful', 'pricing-printful'], ['/admin/produk', 'class="note"']]) {
+    const page = await req(pg, { headers: { cookie } });
+    assert.equal(page.status, 200, pg);
+    assert.ok((await page.text()).includes(must), `${pg} shows ${must}`);
+  }
   const hall = await (await req('/admin/cetak/moderne', { headers: { cookie: `${cookie}; rb_admin_lang=en` } })).text();
   assert.match(hall, /Print files of the works/);
   assert.equal((await req('/admin/cetak/moderne-99.jpg', { headers: { cookie } })).status, 404);
@@ -152,7 +170,7 @@ test('every language renders, with its html lang, direction and a language menu 
   const { LANGS, META } = await import('../src/langs.js');
   for (const l of LANGS) {
     const base = l === 'de' ? '' : `/${l}`;
-    for (const p of ['', '/werke', '/zertifikat', '/impressum', '/versand', '/ueber', '/nft', '/konto', '/vertrag-widerrufen']) {
+    for (const p of ['', '/werke', '/zertifikat', '/impressum', '/versand', '/ueber', '/konto', '/vertrag-widerrufen']) {
       const r = await req(`${base}${p}` || '/');
       assert.equal(r.status, 200, `${l} ${p}`);
       const html = await r.text();

@@ -1,5 +1,4 @@
-// Puts the centred RUBIY.DE watermark on the public images of every existing work (cdn.rubiy.de w/ t/ og/) and keeps a
-// clean 1600 px copy for the NFT in the private bucket (rubiy-data nft/<id>.webp). Made from the private print master,
+// Puts the centred RUBIY.DE watermark on the public images of every existing work (cdn.rubiy.de w/ t/ og/). Made from the private print master,
 // so running it again never stacks watermarks. Repeatable: rubiy-data config/watermark.json lists the works done for the
 // current WATERMARK_VERSION, and only the rest are processed. Afterwards the CDN cache of the changed images is purged.
 // The works in studio/edges.mjs KNOWN (a wall or the edge of a canvas around the picture) are cropped here to the painted
@@ -64,7 +63,6 @@ async function main() {
       cropped += 1;
     }
     const d = await derivedImages(src);
-    await r2Put('rubiy-data', `nft/${w.id}.webp`, d.nft, 'image/webp');
     await r2Put('rubiy-art', `w/${w.id}.webp`, d.web, 'image/webp', cache);
     await r2Put('rubiy-art', `t/${w.id}.webp`, d.thumb, 'image/webp', cache);
     await r2Put('rubiy-art', `og/${w.id}.jpg`, d.og, 'image/jpeg', cache);

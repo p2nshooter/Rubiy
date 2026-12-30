@@ -21,27 +21,21 @@ export const kindWord = (doc, lang) => tx(lang)[doc.kind] || tx(lang).invoice;
 export const parcelsOf = (o) => [...(o.printify?.shipments || []), ...(o.printful?.shipments || [])].map((s) => ({ carrier: s.carrier || '', number: s.number || '', url: s.url || '', at: s.at || null }));
 
 const landName = (cc, lang) => { try { return new Intl.DisplayNames([docIntl(lang)], { type: 'region' }).of(cc) || cc; } catch { return cc; } };
-const coin = (paid, lang) => {
-  const usdc = paid?.currency === 'usdc';
-  const n = Number(BigInt(paid?.amount || 0) / (usdc ? 1n : 10n ** 9n)) / (usdc ? 1e6 : 1e9);
-  return `${new Intl.NumberFormat(docIntl(lang), { maximumFractionDigits: usdc ? 2 : 6 }).format(n)} ${usdc ? 'USDC' : 'ETH'}`;
-};
-
 /**
- * One document of the invoice book as a printable page: GET /bestellung/<id>/rechnung?k=… (buyer), /konto/rechnung/<work>
- * (NFT buyer), /admin/rechnung/<number> (owner). `docs`: the order's other documents; `title`: the work's title in `lang`.
+ * One document of the invoice book as a printable page: GET /bestellung/<id>/rechnung?k=… (buyer),
+ * /admin/rechnung/<number> (owner). `docs`: the order's other documents.
  */
-export function invoicePage(doc, lang, { parcels = null, back = null, docs = [], title = '' } = {}) {
+export function invoicePage(doc, lang, { parcels = null, back = null, docs = [] } = {}) {
   const t = tx(lang);
   const minus = doc.kind === 'cancel' || doc.kind === 'credit';
   const money = (n) => docMoney(minus ? -n : n, doc.currency, lang);
   const s = doc.seller || {};
-  const nft = doc.kind === 'nft', fee = doc.currency === 'USD' && !nft; // a brand shop's fee: no goods, no delivery
+  const fee = doc.currency === 'USD'; // a brand shop's fee: no goods, no delivery
   // <bdi>: names, addresses and sizes keep their own direction inside the arabic page
   const bdi = (x) => `<bdi>${esc(x)}</bdi>`;
   const block = (rows) => rows.filter(Boolean).map((x) => bdi(/^[A-Z]{2}$/.test(x) ? landName(x, lang) : x)).join('<br>');
   const seller = block([s.operator, s.person, s.street, [s.zip, s.city].filter(Boolean).join(' '), s.country, s.email]) || 'Rubiy · rubiy.de';
-  const lines = doc.lines.length ? doc.lines.map((l, i) => ({ ...l, name: (nft && i === 0 && title) || l.name, detail: nft ? t.nftItem : l.detail })) : [{ name: t.partial, detail: '', qty: 1, item: doc.total, ship: 0, amount: doc.total }];
+  const lines = doc.lines.length ? doc.lines : [{ name: t.partial, detail: '', qty: 1, item: doc.total, ship: 0, amount: doc.total }];
   const withShip = lines.some((l) => l.ship);
   const num = (label, v) => `<td class="num" data-l="${esc(label)}">${esc(v)}</td>`;
   const rows = lines.map((l) => `<tr><td><b>${bdi(l.name)}</b>${l.detail ? `<br><span class="small muted">${bdi(l.detail)}</span>` : ''}</td>${num(t.qty, l.qty)}${num(t.price, money(l.item))}${withShip ? num(t.ship, money(l.ship)) : ''}${num(t.sum, money(l.amount))}</tr>`).join('');
@@ -49,16 +43,16 @@ export function invoicePage(doc, lang, { parcels = null, back = null, docs = [],
   const tax = doc.tax || {};
   const totals = `${withShip ? total('', t.goods, doc.goods) + total('', t.shipping, doc.shipping) : ''}${total('grand', t.total, doc.total)}${tax.mode === 'vat' ? total('tax', t.net, tax.net) + total('tax', fill(t.vat, { r: docPercent(tax.rate, lang) }), tax.vat) : ''}`;
   const others = docs.filter((d) => d.no !== doc.no);
-  const paidLine = minus ? t.refunded : nft ? `${t.paidChain}: ${coin(doc.paid, lang)}` : `${t.paidWith} · ${t.paidOn} ${docDay(doc.paidAt, lang)}`;
+  const paidLine = minus ? t.refunded : `${t.paidWith} · ${t.paidOn} ${docDay(doc.paidAt, lang)}`;
   const body = `<div class="d-top"><div>${mark}<p class="small muted">rubiy.de</p></div><div><h1>${esc(kindWord(doc, lang))}</h1>${rowsHtml([
     [t.no, doc.no], [t.date, docDay(doc.at, lang)], [t.order, doc.order], [t.paidOn, minus ? '' : docDay(doc.paidAt, lang)],
   ])}${doc.of ? `<p class="small muted">${esc(fill(t.refOf, { no: doc.of.no, d: docDay(doc.of.at, lang) }))}</p>` : ''}${minus && doc.kind === 'credit' ? `<p class="d-stamp">${esc(t.partial)}</p>` : ''}</div></div>
 <div class="d-cols"><div><p class="d-h">${esc(t.seller)}</p><p>${seller}</p>${rowsHtml([[t.vatId, s.vatId], [t.taxNo, s.taxNo]])}</div>
-<div><p class="d-h">${esc(nft ? t.wallet : t.buyer)}</p><p class="d-wrap">${block(doc.buyer || [])}</p></div></div>
+<div><p class="d-h">${esc(t.buyer)}</p><p class="d-wrap">${block(doc.buyer || [])}</p></div></div>
 <table class="d-items"><thead><tr><th>${esc(t.item)}</th><th class="num">${esc(t.qty)}</th><th class="num">${esc(t.price)}</th>${withShip ? `<th class="num">${esc(t.ship)}</th>` : ''}<th class="num">${esc(t.sum)}</th></tr></thead><tbody>${rows}</tbody></table>
 <table class="d-tot"><tbody>${totals}</tbody></table>
-<p class="d-note">${esc(paidLine)}${doc.capture ? ` · ${esc(doc.capture)}` : ''}</p>${nft ? `<p class="d-note">${esc(t.usd)} · ${esc(t.tx)}: <a class="d-wrap" href="https://basescan.org/tx/${esc(doc.tx)}" rel="noopener" target="_blank">${esc(doc.tx)}</a></p>` : ''}
-<p class="d-note">${esc(tax.mode === 'small' ? t.small : tax.mode === 'vat' ? '' : t.incl)}${minus || nft || fee ? '' : ` ${esc(t.delivery)}`}</p>${doc.shop ? `
+<p class="d-note">${esc(paidLine)}${doc.capture ? ` · ${esc(doc.capture)}` : ''}</p>
+<p class="d-note">${esc(tax.mode === 'small' ? t.small : tax.mode === 'vat' ? '' : t.incl)}${minus || fee ? '' : ` ${esc(t.delivery)}`}</p>${doc.shop ? `
 <p class="d-note">${esc(fill(bt(lang).b.via, { b: doc.shop }))}</p>` : ''}
 ${parcels ? `<div class="d-box"><p class="d-h">${esc(t.parcels)}</p>${parcels.length ? parcels.map((p) => `<p>${esc((p.carrier || '').toUpperCase())} <b>${esc(p.number)}</b>${p.at ? ` · ${esc(docDay(p.at, lang))}` : ''}${p.url ? ` · <a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(t.track)}</a>` : ''}</p>`).join('') : `<p class="small muted">${esc(t.noParcel)}</p>`}</div>` : ''}
 ${others.length ? `<div class="d-box d-screen"><p class="d-h">${esc(t.docs)}</p>${others.map((d) => `<p><a href="${esc(d.href)}">${esc(kindWord(d, lang))} ${esc(d.no)}</a> · ${esc(docDay(d.at, lang))}</p>`).join('')}</div>` : ''}

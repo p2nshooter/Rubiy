@@ -1,17 +1,14 @@
 // Payment test without network and without money (owner, 21 Dec 2026: "pembayaran PayPal dll harus sudah di uji").
-// The real Worker runs with an in-memory R2 and fake PayPal + Printify + chain servers. The fake PayPal checks what the
+// The real Worker runs with an in-memory R2 and fake PayPal + Printify servers. The fake PayPal checks what the
 // real one checks (the amount breakdown adds up to the cent, JPEG/PNG item images) and answers like the real API.
 // Covered: cart → PayPal order (product price and shipping as separate lines) → buyer approves → capture → paid order →
 // Printify order with the PRIVATE print master (signed, expiring link; never the watermarked public picture) → production.
 // The signed link opens for Printify and is refused when changed; capturing twice orders once; a declined payment orders
-// nothing. NFT: the picture is watermarked until an edition is claimed, then clean (never the print master).
+// nothing.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../src/index.js';
-import { usd, listPrice, saleConfig, defaultPrice, NFT_MIN } from '../src/nft-config.js';
-import { addressOf, keccak, recoverAddress, saleDigest, toHex } from '../src/eth.js';
 import { remember } from '../src/store.js';
-import { CODE } from '../src/nft-code.js';
 
 class R2 {
   constructor() { this.m = new Map(); this.n = 0; }
@@ -34,7 +31,7 @@ class R2 {
 }
 
 const env = {
-  DATA: new R2(), BACKUP: new R2(), SIGNING_KEY: 'test-signing-key', SITE_URL: 'https://rubiy.de', NFT_SALES: 'on',
+  DATA: new R2(), BACKUP: new R2(), SIGNING_KEY: 'test-signing-key', SITE_URL: 'https://rubiy.de',
   PAYPAL_CLIENT_ID: 'client', PAYPAL_SECRET: 'secret', PRINTIFY_API_KEY: 'pf-key', PRINTIFY_SHOP_ID: '777',
   ASSETS: { fetch: async () => new Response('not found', { status: 404 }) },
 };
@@ -46,8 +43,6 @@ const cents = (v) => Math.round(Number(v) * 100);
 const pp = { orders: new Map(), n: 0, captureStatus: 'COMPLETED', tracks: [] };
 const pf = { orders: [], sent: [] };
 const pful = { orders: [], cancelled: [], status: 'pending', pdf: '', asked: 0 };
-const CONTRACT = `0x${'11'.repeat(20)}`;
-const chain = { receipts: new Map() };
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 globalThis.fetch = async (input, init = {}) => {
   const url = new URL(typeof input === 'string' ? input : input.url);
@@ -106,18 +101,6 @@ globalThis.fetch = async (input, init = {}) => {
       return json({ code: 200, result: { id: 9001 + i, status: pful.status, shipments: pful.status === 'fulfilled' ? [{ carrier: 'DHL', tracking_number: 'JD0001', tracking_url: 'https://dhl.de/t/JD0001', ship_date: '2026-12-28' }] : [] } });
     }
   }
-  if (method === 'POST' && body.method === 'eth_getTransactionReceipt') return json({ jsonrpc: '2.0', id: body.id, result: chain.receipts.get(body.params[0]) || null });
-  if (method === 'POST' && body.method === 'eth_call' && body.params[0].data === '0xfeaf968c') {
-    // Chainlink ETH / USD latestRoundData: 1 ETH = 3,000 US dollars (8 decimals), updated now
-    const w = (n) => BigInt(n).toString(16).padStart(64, '0');
-    const now = Math.floor(Date.now() / 1000);
-    return json({ jsonrpc: '2.0', id: body.id, result: `0x${w(1)}${w(3000n * 10n ** 8n)}${w(now)}${w(now)}${w(1)}` });
-  }
-  if (method === 'POST' && body.method === 'eth_call') {
-    // totalSupply(uint256): editions of token 90 have been claimed, of every other token none
-    const id = Number(BigInt(`0x${body.params[0].data.slice(10)}`));
-    return json({ jsonrpc: '2.0', id: body.id, result: `0x${(id === 90 ? 1 : 0).toString(16).padStart(64, '0')}` });
-  }
   throw new Error(`unexpected network call in test: ${method} ${url}`);
 };
 
@@ -146,8 +129,6 @@ await env.DATA.put('catalog/printful.json', JSON.stringify({
 }));
 await env.DATA.put('works/moderne-90.json', JSON.stringify({ id: 'moderne-90', gallery: 'moderne', token: 90, w: 1600, h: 1600, mw: 6400, mh: 6400, orient: 'S', title: { de: 'Probe', en: 'Test', fr: 'Essai' }, story: { de: 'Text.', en: 'Text.', fr: 'Texte.' } }));
 await env.DATA.put('master/moderne-90.jpg', new TextEncoder().encode('PRINT-MASTER-BYTES'));
-await env.DATA.put('nft/moderne-90.webp', new TextEncoder().encode('CLEAN-NFT-PICTURE'));
-await env.DATA.put('config/nft-8453.json', JSON.stringify({ contracts: { moderne: { address: CONTRACT, code: CODE } } }));
 
 // the automatic path (the owner switches it on in /admin; the default is manual, tested below)
 await env.DATA.put('config/fulfil.json', JSON.stringify({ mode: 'auto' }));
@@ -221,128 +202,6 @@ test('PayPal: a declined payment is reported and nothing is ordered at Printify'
 test('PayPal: an unknown or foreign PayPal order is refused', async () => {
   assert.equal((await post('/api/checkout/capture', { paypal: 'NOPE123' })).status, 404);
   assert.equal((await post('/api/checkout', { cart, country: 'US', lang: 'de' })).status, 422, 'EU only');
-});
-
-test('NFT picture: watermarked until an edition is claimed, then clean — never the print master', async () => {
-  const meta = await (await req('/nft/moderne/90.json')).json();
-  assert.equal(meta.image, 'https://rubiy.de/nft/moderne/img/90.webp');
-  const locked = await req('/nft/moderne/img/91.webp');
-  assert.equal(locked.status, 302, 'not claimed: the public, watermarked picture');
-  assert.equal(locked.headers.get('location'), 'https://cdn.rubiy.de/w/moderne-91.webp');
-  const open = await req('/nft/moderne/img/90.webp');
-  assert.equal(open.status, 200);
-  assert.equal(open.headers.get('content-type'), 'image/webp');
-  assert.equal(await open.text(), 'CLEAN-NFT-PICTURE');
-  assert.equal((await req('/nft/nichts/img/1.webp')).status, 404);
-});
-
-test('NFT works are sold, never given away: offer with price and benefits on the work page, list and detail pages, live totals', async () => {
-  await env.DATA.put('index.json', JSON.stringify({ works: [{ id: 'moderne-90', gallery: 'moderne', w: 1600, h: 1600 }, { id: 'abstraktion-01', gallery: 'abstraktion', w: 1600, h: 1200 }] }));
-  await env.DATA.put('works/abstraktion-01.json', JSON.stringify({ id: 'abstraktion-01', gallery: 'abstraktion', w: 1600, h: 1200, orient: 'L', title: { de: 'Gold', en: 'Gold', fr: 'Or' }, story: { de: 'Text.', en: 'Text.', fr: 'Texte.' } }));
-  const OLD = /kostenlose (NFT|digitale Edition)|free (NFT|digital) edition|édition (NFT|numérique) gratuite|edisi NFT|cuma-cuma|Edition abholen|Collect edition|Ambil edisi|NFT gratuita|edição NFT|10[.,\u202f ]000 (je|per|par|por) /i;
-  for (const l of ['', '/en', '/fr', '/id', '/es', '/pt', '/ar', '/hi', '/ja', '/zh', '/ko']) {
-    for (const path of ['/werk/abstraktion-01', '/nft', '/nft/abstraktion-01', '/ueber', '', '/agb', '/datenschutz']) {
-      const r = await req(`${l}${path}` || '/');
-      if (r.status === 404 && ['/agb', '/datenschutz'].includes(path)) continue;
-      assert.equal(r.status, 200, `${l}${path}`);
-      assert.doesNotMatch(await r.text(), OLD, `${l}${path}`);
-    }
-  }
-  const work = await (await req('/id/werk/abstraktion-01')).text();
-  assert.ok(work.includes('Karya ini juga dijual sebagai NFT 1/1 di Base: ') && work.includes(usd('id', defaultPrice({}, 'abstraktion-01'))), 'the work page offers the NFT with its price');
-  assert.match(work, /Keuntungan memiliki NFT-nya/);
-  assert.match(work, /href="\/id\/nft\/abstraktion-01"/);
-  const list = await (await req('/id/nft')).text();
-  assert.match(list, /Jual Karya Digital NFT/);
-  assert.match(list, /<dt>Total karya<\/dt><dd>2<\/dd>/);
-  assert.match(list, /<dt>Total NFT<\/dt><dd>2<\/dd>/);
-  assert.ok(list.includes(usd('id', defaultPrice({}, 'abstraktion-01'))) && list.includes('href="/id/nft/moderne-90"'));
-  const detail = await (await req('/id/nft/abstraktion-01')).text();
-  assert.match(detail, /ERC-1155/);
-  assert.ok(detail.includes(`"price":"${defaultPrice({}, 'abstraktion-01')}","priceCurrency":"USD"`));
-  assert.ok(defaultPrice({}, 'abstraktion-01') >= NFT_MIN && listPrice({ prices: { 'abstraktion-01': 10 } }, 'abstraktion-01') === NFT_MIN, 'no NFT below $50,000, not even a lower admin price');
-  assert.equal((await req('/nft/moderne-99')).status, 404);
-  assert.match(await (await req('/werke')).text(), /2 Werke · 2 NFT/);
-  assert.match(await (await req('/')).text(), /<dt>Werke insgesamt<\/dt><dd>2<\/dd>/);
-});
-
-test('NFT purchase: the Worker signs the price for one wallet in ETH or USDC, the contract accepts only that, and a bought work is sold', async () => {
-  env.NFT_SIGNER_KEY = `0x${'a11ce'.padStart(64, '0')}`;
-  try {
-    const buyer = '0x000000000000000000000000000000000000B0B5';
-    await env.DATA.put('works/moderne-07.json', JSON.stringify({ id: 'moderne-07', gallery: 'moderne', w: 1600, h: 1200, orient: 'L', title: { de: 'Sieben', en: 'Seven', fr: 'Sept' }, story: { de: 'Text.', en: 'Text.', fr: 'Texte.' } }));
-    const idx = { works: [{ id: 'moderne-90', gallery: 'moderne', w: 1600, h: 1600 }, { id: 'abstraktion-01', gallery: 'abstraktion', w: 1600, h: 1200 }, { id: 'moderne-07', gallery: 'moderne', w: 1600, h: 1200 }] };
-    await env.DATA.put('index.json', JSON.stringify(idx));
-    remember('index.json', idx); // a new work appears at once in this isolate, as after the studio adds one
-    const page = await (await req('/id/nft/moderne-07')).text();
-    assert.match(page, /data-nft-buy data-work="moderne-07" data-chain="0x2105"/, 'live: the buy form for the wallet');
-    assert.match(page, /<script type="module" src="\/nft\.js\?v=/);
-    assert.match(page, /metamask\.app\.link\/dapp\/rubiy\.de\/id\/nft\/moderne-07/);
-
-    const usdPrice = listPrice(await saleConfig(env), 'moderne-07');
-    const SEL = toHex(keccak('buy(address,uint256,address,uint256,uint256,bytes)')).slice(0, 10);
-    const decode = (d) => ({ to: `0x${d.slice(34, 74)}`, id: BigInt(`0x${d.slice(74, 138)}`), currency: `0x${d.slice(162, 202)}`, price: BigInt(`0x${d.slice(202, 266)}`), deadline: BigInt(`0x${d.slice(266, 330)}`), sig: `0x${d.slice(458, 588)}` });
-    const signerOf = (v) => recoverAddress(saleDigest({ chainId: 8453, contract: CONTRACT, to: v.to, id: v.id, currency: v.currency, price: v.price, deadline: v.deadline }), v.sig);
-
-    let r = await post('/api/nft/quote', { work: 'moderne-07', currency: 'usdc', to: buyer });
-    assert.equal(r.status, 200);
-    let q = await r.json();
-    assert.equal(q.amount, String(BigInt(Math.round(usdPrice * 100)) * 10_000n), 'USDC has 6 decimals: the price in US dollars');
-    assert.ok(q.data.startsWith(SEL) && q.value === '0x0' && q.contract === CONTRACT && q.chainId === 8453);
-    let v = decode(q.data);
-    assert.equal(v.to.toLowerCase(), buyer.toLowerCase());
-    assert.equal(v.id, 7n);
-    assert.equal(v.currency.toLowerCase(), q.usdc.toLowerCase());
-    assert.equal(v.price, BigInt(q.amount));
-    assert.equal(signerOf(v), addressOf(env.NFT_SIGNER_KEY), 'signed by the shop key the contract trusts');
-
-    r = await post('/api/nft/quote', { work: 'moderne-07', currency: 'eth', to: buyer });
-    q = await r.json();
-    const cents = BigInt(Math.round(usdPrice * 100));
-    const feed = 3000n * 10n ** 8n;
-    assert.equal(q.amount, String((cents * 10n ** 24n + feed - 1n) / feed), 'ETH at the Chainlink rate, rounded up to the wei');
-    assert.equal(BigInt(q.value), BigInt(q.amount));
-    v = decode(q.data);
-    assert.equal(v.currency, `0x${'0'.repeat(40)}`);
-    assert.equal(signerOf(v), addressOf(env.NFT_SIGNER_KEY));
-
-    assert.equal((await post('/api/nft/quote', { work: 'moderne-90', currency: 'eth', to: buyer })).status, 410, 'already minted on the chain: sold');
-    // An older contract version that is being replaced (royalty 2.5 %, 22 Dec 2026) signs no voucher.
-    await env.DATA.put('config/nft-8453.json', JSON.stringify({ contracts: { moderne: { address: CONTRACT, code: '0x0ld' } } }));
-    const old = await post('/api/nft/quote', { work: 'moderne-07', currency: 'eth', to: buyer });
-    assert.equal(old.status, 503);
-    assert.equal((await old.json()).error, 'UPDATING');
-    await env.DATA.put('config/nft-8453.json', JSON.stringify({ contracts: { moderne: { address: CONTRACT, code: '0x0ld', keep: true } } }));
-    assert.equal((await post('/api/nft/quote', { work: 'moderne-07', currency: 'eth', to: buyer })).status, 200, 'an older contract with a sale stays in use');
-    await env.DATA.put('config/nft-8453.json', JSON.stringify({ contracts: { moderne: { address: CONTRACT, code: CODE } } }));
-    assert.equal((await post('/api/nft/quote', { work: 'moderne-07', currency: 'eth', to: 'nope' })).status, 400);
-    assert.equal((await post('/api/nft/quote', { work: 'nichts-01', currency: 'eth', to: buyer })).status, 404);
-    assert.equal((await req('/api/nft/quote', { method: 'POST', body: '{}', headers: { origin: 'https://evil.example' } })).status, 403);
-
-    // the buyer's transaction: TransferSingle (mint) + Sold, read back from its receipt
-    const tx = `0x${'ab'.repeat(32)}`;
-    const topic = (sig) => toHex(keccak(sig));
-    const w = (x) => BigInt(x).toString(16).padStart(64, '0');
-    const a = (x) => `0x${x.slice(2).toLowerCase().padStart(64, '0')}`;
-    chain.receipts.set(tx, { status: '0x1', blockNumber: '0x10', logs: [
-      { address: CONTRACT, blockNumber: '0x10', logIndex: '0x0', transactionHash: tx, topics: [topic('TransferSingle(address,address,address,uint256,uint256)'), a(buyer), a(`0x${'0'.repeat(40)}`), a(buyer)], data: `0x${w(7)}${w(1)}` },
-      { address: CONTRACT, blockNumber: '0x10', logIndex: '0x1', transactionHash: tx, topics: [topic('Sold(address,uint256,address,uint256)'), a(buyer), `0x${w(7)}`], data: `0x${w(0)}${w(q.amount)}` },
-    ] });
-    assert.equal((await post('/api/nft/confirm', { tx: `0x${'cd'.repeat(32)}` })).status, 202, 'not mined yet');
-    r = await post('/api/nft/confirm', { tx });
-    assert.equal(r.status, 200);
-    assert.deepEqual((await r.json()).works, ['moderne-07']);
-    const sale = JSON.parse(await (await env.DATA.get('nft/sales/moderne-07.json')).text());
-    assert.equal(sale.usd, usdPrice);
-    assert.equal(sale.currency, 'eth');
-    assert.equal((await post('/api/nft/quote', { work: 'moderne-07', currency: 'usdc', to: buyer })).status, 410, 'a bought work is never offered again');
-    const sold = await (await req('/nft/moderne-07')).text();
-    assert.ok(sold.includes('Das 1/1-NFT dieses Werks hat seinen Besitzer gefunden.') && !sold.includes('data-nft-buy'));
-    assert.match(sold, /"availability":"https:\/\/schema.org\/SoldOut"/);
-    assert.match(await (await req('/nft?f=sold')).text(), /href="\/nft\/moderne-07"/);
-  } finally {
-    delete env.NFT_SIGNER_KEY;
-  }
 });
 
 // ---------- Printful next to Printify (owner, 26 Dec 2026) ----------
@@ -539,7 +398,7 @@ test('invoice: written once at payment with a running number, and later changes 
   assert.ok(small.includes('§ 19 UStG') && !small.includes('enthaltene MwSt.'));
 });
 
-test('invoice: every language renders, the arabic one from right to left, and a free canvas has none', async () => {
+test('invoice: every language renders, the arabic one from right to left, and a free order has none', async () => {
   const { id, k } = await buy();
   for (const l of ['', '/en', '/fr', '/id', '/es', '/pt', '/ar', '/hi', '/ja', '/zh', '/ko']) {
     const r = await req(`${l}/bestellung/${id}/rechnung?k=${k}`);
@@ -615,20 +474,4 @@ test('print shops: their bills are filed apart, Printful with its own PDF, and o
   const page = await (await req(`/bestellung/${id}/rechnung?k=${k}`)).text();
   for (const x of ['13,50', '12,50', '12,62', 'Printify ↗', 'supplier']) assert.ok(!page.includes(x), `nothing from the print shops for the buyer (${x})`);
   pful.pdf = '';
-});
-
-test('NFT: the wallet that bought it finds its invoice in the account, nobody else does', async () => {
-  const buyer = '0x000000000000000000000000000000000000B0B5';
-  const sale = JSON.parse(env.DATA.m.get('nft/sales/moderne-07.json').body);
-  const inv = JSON.parse(env.DATA.m.get('invoices/of/nft-moderne-07.json').body);
-  assert.match(inv.no, /^RE-/, 'issued with the sale');
-  await env.DATA.put('customers/w-test.json', JSON.stringify({ orders: [], cart: [], wallets: [buyer] }));
-  await env.DATA.put('customers/w-other.json', JSON.stringify({ orders: [], cart: [], wallets: ['0x000000000000000000000000000000000000dEaD'] }));
-  const as = async (key) => { const exp = Math.floor(Date.now() / 1000) + 3600; return { cookie: `rb_konto=${encodeURIComponent(`${key}|${exp}|${await sign(env, 'member', key, exp)}`)}` }; };
-  const r = await req('/id/konto/rechnung/moderne-07', { headers: await as('customers/w-test.json') });
-  assert.equal(r.status, 200);
-  const h = await r.text();
-  assert.ok(h.includes(inv.no) && h.includes('ETH') && h.includes(sale.tx) && h.includes('USD') || h.includes('US$'));
-  assert.equal((await req('/id/konto/rechnung/moderne-07', { headers: await as('customers/w-other.json') })).status, 404);
-  assert.equal((await req('/id/konto/rechnung/moderne-07')).status, 404);
 });
