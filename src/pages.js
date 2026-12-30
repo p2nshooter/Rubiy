@@ -1,5 +1,4 @@
 // Server-rendered pages of rubiy.de (German at the root, every other language under /<code>, see src/langs.js). Styles: public/rubiy.css, behaviour: public/rubiy.js.
-import { nftSales } from './nft-config.js';
 import { invoiceWord } from './invoice.js';
 import { esc } from './util.js';
 import { T, COUNTRIES, LANGS } from './i18n.js';
@@ -7,7 +6,6 @@ import { META, dirOf } from './langs.js';
 import { WORKS } from './locales/index.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { EU } from './pricing.js';
-import { xt } from './nft-extra.js';
 import { pt } from './partner-text.js';
 import { bt, fill } from './brand-text.js';
 import { brandStyle, keep, letterIcon, logoUrl } from './brand.js';
@@ -15,7 +13,7 @@ import { brandStyle, keep, letterIcon, logoUrl } from './brand.js';
 const cdnOf = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 const siteOf = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 export const pre = (lang) => (lang === 'de' ? '' : `/${lang}`);
-export const VERSION = '20261229b';
+export const VERSION = '20261231a';
 // Version of the watermark on the public pictures (studio/derive.mjs WATERMARK_VERSION): part of their address, because
 // browsers and the CDN keep them for a year.
 export const WM = 'wm=2';
@@ -60,7 +58,7 @@ function header(env, lang, path, active) {
   const zu = encodeURIComponent(path);
   const sw = `<details class="langs"><summary aria-label="${esc(t.x.language)}"><span lang="${META[lang].html}">${esc(META[lang].native)}</span></summary><ul>${LANGS.map((l) => `<li><a href="/sprache/${l}?zu=${zu}" hreflang="${META[l].html}" lang="${META[l].html}" dir="${dirOf(l)}" class="${l === lang ? 'on' : ''}" rel="nofollow">${esc(META[l].native)}</a></li>`).join('')}<li class="auto"><a href="/sprache/auto?zu=${zu}" rel="nofollow">${esc(t.x.auto)}</a></li></ul></details>`;
   const b = env.BRAND, logo = b && logoUrl(env, b);
-  const nav = [['/#hallen', t.nav.galleries, 'halls'], ['/werke', t.nav.works, 'works'], ...(nftSales(env) ? [['/nft', t.nav.nft, 'nft']] : []), ...(b && !b.about ? [] : [['/ueber', b ? fill(bt(lang).b.about, { b: b.name }) : t.nav.about, 'about']])];
+  const nav = [['/#hallen', t.nav.galleries, 'halls'], ['/werke', t.nav.works, 'works'], ...(b && !b.about ? [] : [['/ueber', b ? fill(bt(lang).b.about, { b: b.name }) : t.nav.about, 'about']])];
   const mark = b ? `<a class="mark own" href="${p || '/'}" aria-label="${esc(b.name)}">${logo ? `<img src="${esc(logo)}" alt="" height="44">` : ''}<span class="mark-text"><span class="word">${esc(b.name)}</span>${b.tagline ? `<span class="sub">${esc(b.tagline)}</span>` : ''}</span></a>`
     : `<a class="mark" href="${p || '/'}" aria-label="Rubiy"><img src="/img/emblem.webp" alt="" width="59" height="44"><span class="mark-text"><span class="word">RUBIY</span><span class="sub">${esc(t.tagline)}</span></span></a>`;
   return `<header class="top">${mark}
@@ -86,7 +84,7 @@ function footer(env, lang) {
   const L = t.legal;
   return `<footer class="foot"><div class="foot-in"><div class="foot-brand"><img src="/img/logo.webp" alt="Rubiy – Gallery &amp; Art Prints" width="168" height="168" loading="lazy"><p>${esc(t.footer)}</p></div>
 <div class="foot-halls">${GALLERIES.map((g) => `<a href="${p}/galerie/${g.slug}"><i>${g.hall}</i> ${esc(g.name[lang])}</a>`).join('')}</div>
-<div class="foot-legal"><a href="${p}/konto">${esc(t.x.account)}</a><a href="${p}/bestellstatus">${esc(L.status)}</a><a href="${p}/zertifikat">${esc(t.x.certificate)}</a><a href="${p}/pruefen">${esc(xt(lang).vTitle)}</a><a href="${p}/partner">${esc(pt(lang).nav)}</a><a href="${p}/versand">${esc(L.versand)}</a><a href="${p}/agb">${esc(L.agb)}</a><a href="${p}/widerruf">${esc(L.widerruf)}</a><a href="${p}/datenschutz">${esc(L.datenschutz)}</a><a href="${p}/impressum">${esc(L.impressum)}</a></div></div>
+<div class="foot-legal"><a href="${p}/konto">${esc(t.x.account)}</a><a href="${p}/bestellstatus">${esc(L.status)}</a><a href="${p}/zertifikat">${esc(t.x.certificate)}</a><a href="${p}/partner">${esc(pt(lang).nav)}</a><a href="${p}/versand">${esc(L.versand)}</a><a href="${p}/agb">${esc(L.agb)}</a><a href="${p}/widerruf">${esc(L.widerruf)}</a><a href="${p}/datenschutz">${esc(L.datenschutz)}</a><a href="${p}/impressum">${esc(L.impressum)}</a></div></div>
 <div class="foot-base"><span>© ${new Date().getUTCFullYear()} Rubiy</span><span class="pay">PayPal · Visa · Mastercard · SEPA</span></div></footer>`;
 }
 
@@ -97,7 +95,7 @@ ${header(env, lang, o.path || '/', o.active)}<main id="main">${o.body}</main>${f
 <button class="chat-fab" type="button" data-chat-open aria-haspopup="dialog" aria-label="${esc(T[lang].chatOpen)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="9" cy="10.5" r="1" fill="currentColor"/><circle cx="12" cy="10.5" r="1" fill="currentColor"/><circle cx="15" cy="10.5" r="1" fill="currentColor"/></svg><span>${esc(T[lang].chatFab)}</span></button>
 <section class="chat" data-chat hidden role="dialog" aria-modal="false" aria-label="${esc(T[lang].chatOpen)}"></section>
 <script type="application/json" id="i18n">${JSON.stringify(T[lang].ui).replace(/</g, '\\u003c')}</script>
-<script type="application/json" id="i18n-chat">${JSON.stringify(!nftSales(env) ? { ...T[lang].chat, chips: T[lang].chat.chips.filter(([k]) => k !== 'nft') } : T[lang].chat).replace(/</g, '\\u003c')}</script>
+<script type="application/json" id="i18n-chat">${JSON.stringify(T[lang].chat).replace(/</g, '\\u003c')}</script>
 <script type="module" src="/rubiy.js?v=${VERSION}"></script>${o.scripts || ''}</body></html>`;
 }
 
@@ -118,7 +116,7 @@ ${b.tagline ? `<p class="intro-sub">${esc(b.tagline)}</p>` : ''}</div><button cl
 export function home(env, lang, index, extra = {}) {
   const t = T[lang];
   const p = pre(lang);
-  const works = index?.works || [], nft = (x) => (nftSales(env) ? x : ''); // a brand shop sells prints only
+  const works = index?.works || [];
   const day = Math.floor(Date.now() / 86400_000);
   const hero = works.length ? works[day % works.length] : null;
   const latest = [...works].sort((a, b) => (b.created || '').localeCompare(a.created || '')).slice(0, 8);
@@ -127,7 +125,7 @@ export function home(env, lang, index, extra = {}) {
     const thumbs = ws.slice(0, 3).map((w) => `<img src="${cdnOf(env)}/t/${w.id}.webp?${WM}" alt="" loading="lazy" width="${w.w}" height="${w.h}" style="background-image:url('${w.lqip || ''}')">`).join('');
     return `<a class="hall reveal" href="${p}/galerie/${g.slug}" style="--hall:${g.color}"><span class="numeral">${g.hall}</span>
 <span class="hall-thumbs">${thumbs || '<span class="hall-empty"></span>'}</span><span class="hall-name">${esc(g.name[lang])}</span>
-<span class="hall-line">${esc(g.line[lang])}</span><span class="hall-count">${ws.length} ${esc(t.works)}${nft(` · ${ws.length} NFT`)}</span></a>`;
+<span class="hall-line">${esc(g.line[lang])}</span><span class="hall-count">${ws.length} ${esc(t.works)}</span></a>`;
   }).join('');
   // the whole collection, counted at every request from the index, so a new work shows at once (owner, 24 Dec 2026:
   // "Total keseluruhan karya rubiy.de tampilkan di home page, dan jika ada tambahan selalu bertambah")
@@ -136,7 +134,7 @@ export function home(env, lang, index, extra = {}) {
   const fresh = works.filter((w) => String(w.created || '').startsWith(today)).length;
   const tally = works.length ? `<section class="tally reveal"><p class="kicker">${esc(t.tallyKicker)}</p>
 <p class="tally-main"><span class="tally-num" data-count="${works.length}">${fmt(works.length)}</span><span class="tally-label">${esc(t.tallyWorks)}</span></p>
-<ul class="tally-sub"><li><b>${fmt(GALLERIES.length)}</b> ${esc(t.tallyHalls)}</li>${fresh ? `<li><b>+${fmt(fresh)}</b> ${esc(t.tallyToday)}</li>` : ''}${nft(`<li>${esc(t.tallyNft)}</li>`)}</ul></section>` : '';
+<ul class="tally-sub"><li><b>${fmt(GALLERIES.length)}</b> ${esc(t.tallyHalls)}</li>${fresh ? `<li><b>+${fmt(fresh)}</b> ${esc(t.tallyToday)}</li>` : ''}</ul></section>` : '';
   const body = `<section class="hero">${hero ? `<div class="hero-art"><a class="frame gilded kenburns" href="${p}/werk/${hero.id}">${img(env, hero, 'w', '', true, lang)}</a>
 <p class="hero-caption"><span>${esc(t.heroCta2)}</span> ${titleOf(hero, lang)} · ${esc(gallery(hero.gallery)?.name[lang] || '')}</p></div>` : ''}
 <div class="hero-copy"><p class="kicker">${esc(t.heroKicker)}</p><h1 class="display split">${esc(t.heroTitle)}</h1><p class="lead">${esc(t.heroText)}</p>
@@ -145,10 +143,10 @@ ${tally}
 ${extra.printful ? `<section class="printers-wrap reveal" id="pencetak"><header class="section-head"><h2 class="display">${esc(t.ui.pf.homeTitle)}</h2><p class="lead">${esc(t.ui.pf.homeText)}</p></header>${printerChoice(t, true)}</section>` : ''}
 <section class="band promise reveal"><h2 class="eyebrow">${esc(t.promiseTitle)}</h2><ul>${t.promise.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>
 <section class="halls-wrap" id="hallen"><header class="section-head reveal"><p class="kicker">I – X</p><h2 class="display">${esc(t.hallsTitle)}</h2><p class="lead">${esc(t.hallsText)}</p></header>
-<div class="halls">${halls}</div>${extra.stock || ''}</section>
+<div class="halls">${halls}</div></section>
 ${latest.length ? `<section class="latest"><header class="section-head reveal"><h2 class="display">${esc(t.newTitle)}</h2></header><div class="wall-grid">${latest.map((w) => card(env, lang, w)).join('')}</div>
-<p class="center"><a class="btn ghost" href="${p}/werke">${esc(t.allWorks)}</a></p></section>` : ''}${extra.nft || ''}
-<section class="how"><header class="section-head reveal"><h2 class="display">${esc(t.howTitle)}</h2></header><ol class="steps">${t.how.filter(([h]) => nftSales(env) || !/NFT/.test(h)).map(([h, x], i) => `<li class="reveal"><span class="step-n">${['I', 'II', 'III', 'IV'][i]}</span><h3>${esc(h)}</h3><p>${esc(x)}</p></li>`).join('')}</ol></section>`;
+<p class="center"><a class="btn ghost" href="${p}/werke">${esc(t.allWorks)}</a></p></section>` : ''}
+<section class="how"><header class="section-head reveal"><h2 class="display">${esc(t.howTitle)}</h2></header><ol class="steps">${t.how.map(([h, x], i) => `<li class="reveal"><span class="step-n">${['I', 'II', 'III', 'IV'][i]}</span><h3>${esc(h)}</h3><p>${esc(x)}</p></li>`).join('')}</ol></section>`;
   return page(env, lang, {
     path: '/', body, intro: true, chatHint: true, bodyClass: 'home', image: hero ? `${cdnOf(env)}/og/${hero.id}.jpg?${WM}` : undefined,
     jsonld: env.BRAND ? { '@context': 'https://schema.org', '@type': 'OnlineStore', name: env.BRAND.name, url: siteOf(env), ...(logoUrl(env, env.BRAND) ? { logo: logoUrl(env, env.BRAND) } : {}), description: t.description } : { '@context': 'https://schema.org', '@type': 'ArtGallery', name: 'Rubiy', url: siteOf(env), logo: `${siteOf(env)}/img/logo.png`, image: `${siteOf(env)}/img/og.jpg?v=2`, description: t.description },
@@ -187,7 +185,7 @@ export function hallPage(env, lang, g, all, no = 1) {
   const prev = GALLERIES[(i + 9) % 10], next = GALLERIES[(i + 1) % 10];
   const works = newest(all), cutTo = cut(works, no), path = `/galerie/${g.slug}`;
   const body = `<section class="hall-head" style="--hall:${g.color}"><p class="numeral big">${g.hall}</p><p class="kicker">${esc(t.hall)} ${g.hall}</p>
-<h1 class="display">${esc(g.name[lang])}</h1><p class="lead">${esc(g.line[lang])}</p><p class="hall-total">${works.length} ${esc(t.works)}${nftSales(env) ? ` · ${works.length} NFT` : ''}</p></section>
+<h1 class="display">${esc(g.name[lang])}</h1><p class="lead">${esc(g.line[lang])}</p><p class="hall-total">${works.length} ${esc(t.works)}</p></section>
 <section class="wall-grid hall-grid" style="--hall:${g.color}">${cutTo.rows.map((w) => card(env, lang, w)).join('') || `<p class="center muted">${esc(t.soon)}</p>`}</section>${pager(cutTo, (n) => `${pre(lang)}${withPage(path, n)}`)}
 <nav class="hall-nav"><a href="${pre(lang)}/galerie/${prev.slug}">← ${prev.hall} · ${esc(prev.name[lang])}</a><a href="${pre(lang)}/galerie/${next.slug}">${next.hall} · ${esc(next.name[lang])} →</a></nav>`;
   return page(env, lang, { path: withPage(path, cutTo.at), title: `${g.name[lang]} – ${t.hall} ${g.hall} · Rubiy`, description: g.line[lang], body, active: 'halls', bodyClass: 'hall-page', image: works[0] ? `${cdnOf(env)}/og/${works[0].id}.jpg?${WM}` : undefined });
@@ -200,7 +198,7 @@ export function worksPage(env, lang, index, url) {
   const path = g ? `/werke?g=${g.slug}` : '/werke';
   const cutTo = cut(g ? works.filter((w) => w.gallery === g.slug) : works, pageNo(url));
   const count = (slug) => works.filter((w) => w.gallery === slug).length;
-  const body = `<section class="section-head"><h1 class="display">${esc(t.allWorks)}</h1><p class="lead count">${works.length} ${esc(t.works)}${nftSales(env) ? ` · ${works.length} NFT` : ''}</p></section>
+  const body = `<section class="section-head"><h1 class="display">${esc(t.allWorks)}</h1><p class="lead count">${works.length} ${esc(t.works)}</p></section>
 <nav class="filters" aria-label="${esc(t.nav.galleries)}"><a href="${p}/werke" class="${g ? '' : 'on'}">∗ ${works.length}</a>${GALLERIES.map((h) => `<a href="${p}/werke?g=${h.slug}" class="${g === h ? 'on' : ''}" style="--hall:${h.color}">${h.hall} · ${esc(h.name[lang])} (${count(h.slug)})</a>`).join('')}</nav>
 <section class="wall-grid">${cutTo.rows.map((w) => card(env, lang, w)).join('') || `<p class="center muted">${esc(t.soon)}</p>`}</section>${pager(cutTo, (n) => `${p}${withPage(path, n)}`)}`;
   return page(env, lang, { path: withPage(path, cutTo.at), title: `${t.allWorks}${g ? ` · ${g.name[lang]}` : ''}${cutTo.at > 1 ? ` · ${cutTo.at}` : ''} · Rubiy`, description: `${t.hallsText} ${works.length} ${t.works}.`, body, active: 'works' });
@@ -239,7 +237,7 @@ ${printerChoice(t)}
 <label class="field"><span>${esc(t.chooseVariant)}</span><select data-variant></select></label>
 <label class="field qty"><span>${esc(t.qty)}</span><select data-qty>${[1, 2, 3, 4, 5].map((n) => `<option>${n}</option>`).join('')}</select></label>
 <p class="price"><span data-price>—</span><em class="price-split" data-price-split></em><small>${esc(t.priceNote)}</small></p>
-<button class="btn gold wide" data-add>${esc(t.addToCart)}</button>${ctx.nftNote || ''}
+<button class="btn gold wide" data-add>${esc(t.addToCart)}</button>
 <p class="eta" data-eta></p><div class="material" data-material></div><p class="muted" data-empty hidden>${esc(ctx.offers?.length ? t.notOffered : t.soon)}</p></div></section>
 <script type="application/json" id="boot">${JSON.stringify(boot).replace(/</g, '\\u003c')}</script>`;
   const site = siteOf(env);

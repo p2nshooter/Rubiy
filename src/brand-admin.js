@@ -16,7 +16,7 @@ const T = {
     hand: 'Biaya dibayar dengan cara lain? Catat di sini, lalu tokonya buka.', usd: 'Jumlah (USD)', tx: 'Nomor transaksi', book: 'Catat pembayaran', bookAsk: 'Sudah menerima biaya ini?',
     look: 'Tampilan toko', next: 'Tampilan baru menunggu persetujuan', now: 'Tampilan sekarang', tag: 'Baris di bawah nama', about: 'Cerita merek', color: 'Warna', logo: 'Logo', empty: 'belum diisi', yes: 'Tayangkan', no: 'Tolak perubahan',
     close: 'Tutup toko', closeAsk: 'Tutup toko ini? Pembeli masih bisa melihat pesanannya, tapi tidak bisa membeli.', open: 'Buka lagi', own: 'Aturan khusus toko ini', name: 'Nama merek', ownShare: 'Bagi hasil khusus (%), kosong = ikut paket', ownFee: 'Biaya khusus (USD), kosong = ikut paket', save: 'Simpan',
-    set: 'Paket toko merek sendiri', sOpen: 'Terima permohonan toko baru', sDemo: 'Tampilkan toko contoh di {u}', sFee: '{p}: biaya sekali bayar (USD)', sShare: '{p}: bagi hasil sampai (% dari harga produk)', sTop: 'Mitra boleh menaikkan harga sampai (%)', sNote: 'Bagi hasil dipotong otomatis per produk kalau sisanya untuk Rubiy akan kurang dari sisa minimum di atas. Penjual resmi selalu Rubiy, dan NFT tidak ikut.',
+    set: 'Paket toko merek sendiri', sOpen: 'Terima permohonan toko baru', sDemo: 'Tampilkan toko contoh di {u}', sFee: '{p}: biaya sekali bayar (USD)', sShare: '{p}: bagi hasil sampai (% dari harga produk)', sTop: 'Mitra boleh menaikkan harga sampai (%)', sNote: 'Bagi hasil dipotong otomatis per produk kalau sisanya untuk Rubiy akan kurang dari sisa minimum di atas. Penjual resmi selalu Rubiy.',
   },
   en: {
     title: 'Own brand shop', st: { requested: 'Waiting for approval', approved: 'Approved, waiting for the fee', active: 'Open', closed: 'Closed', rejected: 'Rejected' }, off: 'closed by the partner',
@@ -25,7 +25,7 @@ const T = {
     hand: 'Was the fee paid another way? Record it here and the shop opens.', usd: 'Amount (USD)', tx: 'Transaction number', book: 'Record payment', bookAsk: 'Have you received this fee?',
     look: 'Look of the shop', next: 'New look waiting for approval', now: 'Present look', tag: 'Line under the name', about: 'Story of the brand', color: 'Colour', logo: 'Logo', empty: 'not filled in', yes: 'Put it live', no: 'Decline the change',
     close: 'Close shop', closeAsk: 'Close this shop? Buyers can still see their orders but cannot buy.', open: 'Open again', own: 'Rules for this shop', name: 'Brand name', ownShare: 'Own share (%), empty = as the package', ownFee: 'Own fee (USD), empty = as the package', save: 'Save',
-    set: 'Packages for own brand shops', sOpen: 'Accept new shop applications', sDemo: 'Show the example shop at {u}', sFee: '{p}: one-time fee (USD)', sShare: '{p}: share up to (% of the product price)', sTop: 'Partners may raise prices by up to (%)', sNote: 'The share is cut automatically per product where less than the minimum above would be left for Rubiy. The legal seller is always Rubiy, and NFTs are not included.',
+    set: 'Packages for own brand shops', sOpen: 'Accept new shop applications', sDemo: 'Show the example shop at {u}', sFee: '{p}: one-time fee (USD)', sShare: '{p}: share up to (% of the product price)', sTop: 'Partners may raise prices by up to (%)', sNote: 'The share is cut automatically per product where less than the minimum above would be left for Rubiy. The legal seller is always Rubiy.',
   },
   de: {
     title: 'Shop mit eigener Marke', st: { requested: 'Wartet auf Freigabe', approved: 'Freigegeben, wartet auf die Gebühr', active: 'Geöffnet', closed: 'Geschlossen', rejected: 'Abgelehnt' }, off: 'vom Partner geschlossen',
@@ -34,7 +34,7 @@ const T = {
     hand: 'Wurde die Gebühr anders bezahlt? Tragen Sie sie hier ein, dann öffnet der Shop.', usd: 'Betrag (USD)', tx: 'Transaktionsnummer', book: 'Zahlung eintragen', bookAsk: 'Haben Sie diese Gebühr erhalten?',
     look: 'Aussehen des Shops', next: 'Neues Aussehen wartet auf Freigabe', now: 'Jetziges Aussehen', tag: 'Zeile unter dem Namen', about: 'Geschichte der Marke', color: 'Farbe', logo: 'Logo', empty: 'nicht ausgefüllt', yes: 'Veröffentlichen', no: 'Änderung ablehnen',
     close: 'Shop schließen', closeAsk: 'Diesen Shop schließen? Käufer sehen ihre Bestellungen weiter, können aber nichts kaufen.', open: 'Wieder öffnen', own: 'Regeln für diesen Shop', name: 'Name der Marke', ownShare: 'Eigener Anteil (%), leer = wie im Paket', ownFee: 'Eigene Gebühr (USD), leer = wie im Paket', save: 'Speichern',
-    set: 'Pakete für Shops mit eigener Marke', sOpen: 'Neue Bewerbungen für Shops annehmen', sDemo: 'Beispielshop unter {u} zeigen', sFee: '{p}: einmalige Gebühr (USD)', sShare: '{p}: Anteil bis zu (% vom Produktpreis)', sTop: 'Partner dürfen Preise erhöhen um bis zu (%)', sNote: 'Der Anteil wird je Produkt automatisch gekürzt, wenn für Rubiy weniger als der Mindestrest oben bliebe. Verkäufer ist immer Rubiy, NFTs gehören nicht dazu.',
+    set: 'Pakete für Shops mit eigener Marke', sOpen: 'Neue Bewerbungen für Shops annehmen', sDemo: 'Beispielshop unter {u} zeigen', sFee: '{p}: einmalige Gebühr (USD)', sShare: '{p}: Anteil bis zu (% vom Produktpreis)', sTop: 'Partner dürfen Preise erhöhen um bis zu (%)', sNote: 'Der Anteil wird je Produkt automatisch gekürzt, wenn für Rubiy weniger als der Mindestrest oben bliebe. Verkäufer ist immer Rubiy.',
   },
 };
 const tx = (lang) => T[lang] || T.en;

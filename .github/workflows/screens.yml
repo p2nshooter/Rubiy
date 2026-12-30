@@ -49,7 +49,7 @@ jobs:
           console.log('status', JSON.stringify(idx));
           const html = await fetch(`${base}/werke`).then((r) => r.text());
           const work = (html.match(/href="\/werk\/([a-z-]+-\d{2,4})"/) || [])[1];
-          const pages = [['home', '/'], ['werke', '/werke'], ['konto', '/konto'], ['zertifikat', '/zertifikat'], ['warenkorb', '/warenkorb'], ['nft', '/nft'], ...(work ? [['werk', `/werk/${work}`]] : [])];
+          const pages = [['home', '/'], ['werke', '/werke'], ['konto', '/konto'], ['zertifikat', '/zertifikat'], ['warenkorb', '/warenkorb'], ...(work ? [['werk', `/werk/${work}`]] : [])];
           for (const [w, h, tag, mobile] of [[390, 844, 'phone', true], [1440, 900, 'desktop', false]]) {
             const ctx = await b.newContext({ ignoreHTTPSErrors: true, viewport: { width: w, height: h }, deviceScaleFactor: mobile ? 2 : 1, isMobile: mobile, hasTouch: mobile, locale: 'de-DE' });
             const p = await ctx.newPage();

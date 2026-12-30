@@ -12,7 +12,7 @@
 //
 // Through a partner's link the buyer always buys from rubiy.de at the normal price; a partner's own brand shop (white label) has
 // its own address and prices and uses the same ledger. Money leaves the shop only when the owner sends it with PayPal and
-// then records it in /admin/mitra. NFT sales happen on the chain and never carry a partner.
+// then records it in /admin/mitra.
 import { LANGS } from './langs.js';
 import { getJSON, createJSON, update } from './store.js';
 import { hmac, json, log, readJSON, same, sign, verify } from './util.js';

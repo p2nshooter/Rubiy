@@ -1,7 +1,7 @@
 // The fields every new partner fills in, for the affiliate application (/partner) and the brand shop's (/partner/white-label), and
 // the script and style both pages share. V changes with every change of public/partner.js or public/partner.css.
 import { esc } from './util.js';
-import { countries } from './kanvas.js';
+import { countries } from './countries.js';
 import { pt } from './partner-text.js';
 
 const V = '20261229b';

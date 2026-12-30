@@ -1,13 +1,11 @@
 // /admin – the owner's control room: real figures (orders, works, catalog, rates, free-tier usage with 70/90/100 %
-// warnings), NFT and webhook state, withdrawals, and the two things only the owner can provide (Impressum details and
-// the NFT owner wallet). No GitHub step: the access key is created by the Worker itself and stored in the private
+// warnings), webhook state, withdrawals, and the one thing only the owner can provide (the Impressum
+// details). No GitHub step: the access key is created by the Worker itself and stored in the private
 // bucket – the owner reads it in the Cloudflare dashboard (R2 → rubiy-data → private/admin-key.txt).
 import qrcode from 'qrcode-generator';
 import { getJSON, putJSON } from './store.js';
 import { esc, json, html, sign, verify, b64url, same, log } from './util.js';
 import { loadIndex, loadCatalog, loadRates } from './catalog.js';
-import { status as nftStatus, nftState, chainOf, estimate, planStep, deployState } from './nft.js';
-import { CHAINS, isAddress, checksum } from './eth.js';
 import { sync, fulfil, fulfilMode, awaiting, MODE_KEY } from './orders.js';
 import { refreshRates } from './rates.js';
 import { ensureWebhooks, printifyReady, shopId } from './printify.js';
@@ -19,9 +17,6 @@ import { ADMIN_LANGS, ADMIN_NAMES, adminLang, textOf, statusOf, eurOf, numOf, in
 import { panel, icon } from './panel.js';
 import { LINES, GROUPS } from './lines.js';
 import { printFile, printSize, DOWNLOAD_LONG, PRINT_LONG } from './print.js';
-import { soldSet } from './nft-sale.js';
-import { canvasList, canvasSet, CANVAS_STATES } from './kanvas.js';
-import { trackLink } from './nft-pages.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { workTitle } from './worktext.js';
 import { quote, settings, multOf, MULT_MIN, MULT_MAX } from './pricing.js';
@@ -75,7 +70,6 @@ function shell(lang, title, body, here = '/admin', bare = false) {
     { href: '/admin/verkaeufe', label: t.sales, icon: 'chart', on: here.startsWith('/admin/verkaeufe') },
     { href: '/admin/rechnungen', label: booksWord(lang), icon: 'doc', on: here.startsWith('/admin/rechnung') },
     { href: '/admin/reklamationen', label: t.complaints, icon: 'alert', on: here.startsWith('/admin/reklamationen') },
-    { href: '/admin/kanvas', label: t.kLink, icon: 'gem', on: here.startsWith('/admin/kanvas') },
     { href: '/admin/mitra', label: partnerWord(lang), icon: 'user', on: here.startsWith('/admin/mitra') },
     { group: t.gPrint },
     sec('menunggu', t.nAwait, 'orders'),
@@ -84,7 +78,7 @@ function shell(lang, title, body, here = '/admin', bare = false) {
     { href: '/admin/produk', label: t.nCompare, icon: 'chart', on: here.startsWith('/admin/produk') },
     sec('pencetak', t.nPrinters, 'card'),
     { group: t.gShop },
-    sec('harga', t.pricing, 'tag'), sec('katalog', t.gallery, 'image'), sec('pembayaran', t.payments, 'card'), sec('nft', 'NFT', 'hex'),
+    sec('harga', t.pricing, 'tag'), sec('katalog', t.gallery, 'image'), sec('pembayaran', t.payments, 'card'),
     { group: t.gSystem },
     sec('pemakaian', t.freeTier, 'gauge'), sec('widerruf', t.withdrawals, 'undo'), sec('impressum', t.impTitle, 'doc'), sec('pemeliharaan', t.maint, 'wrench'),
     { href: '/', label: 'rubiy.de ↗', icon: 'store' },
@@ -95,66 +89,26 @@ function shell(lang, title, body, here = '/admin', bare = false) {
 
 const bare = (lang, title, body) => shell(lang, title, body, '/admin', true);
 
-// Print files for the owner (22 Dec 2026: „pastikan di portal admin bisa download karya NFT untuk di cetak, saat download
-// otomatis di Resize biar filenya jadi sangat besar dan tajam“): the stored original stays small, src/print.js enlarges
-// it while it is downloaded.
+// Print files for the owner: the stored original stays small, src/print.js enlarges it while it is downloaded.
 const titleOf = (w, lang) => (w ? workTitle(w, lang) || w.title?.[lang] || w.title?.en || w.title?.de || (typeof w.title === 'string' ? w.title : '') || w.id : '');
 const galleryName = (g, lang) => g.name[lang] || g.name.en;
 const dlLinks = (t, id) => `<a class="btn gold" href="/admin/cetak/${esc(id)}.jpg" download>${esc(t.printBig)}</a> <a class="small" href="/admin/cetak/${esc(id)}-ringan.jpg" download>${esc(t.printLight)}</a>`;
-function printCard(t, lang, index, sold) {
+function printCard(t, lang, index) {
   const byId = new Map((index?.works || []).map((w) => [w.id, w]));
-  const ids = [...sold].sort();
   const count = (slug) => (index?.works || []).filter((w) => w.gallery === slug).length;
   return `<div class="admin-card"><h2>${esc(t.printTitle)}</h2><p class="small muted">${esc(t.printNote)}</p>
-<p><a class="btn gold" href="/admin/kanvas">${esc(t.kLink)} →</a></p>
-<h3>${esc(t.printSold)}</h3>${ids.length ? `<div class="table-wrap"><table class="admin-table"><tbody>${ids.map((id) => `<tr><td><code>${esc(id)}</code></td><td>${esc(titleOf(byId.get(id), lang))}</td><td>${dlLinks(t, id)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="muted">${esc(t.printNoSold)}</p>`}
 <h3>${esc(t.printGalleries)}</h3><p>${GALLERIES.map((g) => `<a class="btn ghost" href="/admin/cetak/${g.slug}">${esc(galleryName(g, lang))} · ${count(g.slug)}</a>`).join(' ')}</p></div>`;
 }
-// Canvas claims from NFT owners (owner, 22 Dec 2026: „munculkan di portal admin semua yg claim NFT untuk di cetak“; 28 Dec:
-// „Nanti portal admin menerima pesanan dr member, dan langsung memesan ke perusahaan itu dengan detil yg di isi member“): the
-// member's choice and address, the order at the print shop with its cost, one button to accept it while it waits (manual
-// path, a wish, or a print shop that could not charge), and the parcel. A canvas can still be sent another way by hand.
-async function canvasPage(env, lang) {
-  const t = textOf(lang);
-  const [list, index, rates] = await Promise.all([canvasList(env), loadIndex(env), loadRates(env)]);
-  const eur = eurOf(lang);
-  const byId = new Map((index?.works || []).map((w) => [w.id, w]));
-  const cards = list.map((c) => {
-    const a = c.address || {};
-    const addr = [a.name, a.street, a.extra, [a.zip, a.city].filter(Boolean).join(' '), a.region, a.country].filter(Boolean).map(esc).join('<br>');
-    const tr = trackLink(c);
-    const o = c.orderDoc;
-    const x = o && salesMoney(o, Number(rates?.usd) || 0);
-    const waits = o && (o.status === 'paid' || o.sendError);
-    return `<article class="admin-card" id="${esc(c.work)}"><h2>${esc(titleOf(byId.get(c.work), lang))} <code class="small">${esc(c.work)}</code></h2>
-<dl class="kv"><dt>${esc(t.kStatus)}</dt><dd><b>${esc(t.kSt[c.status] || c.status)}</b></dd><dt>${esc(t.kAt)}</dt><dd>${esc(String(c.at).slice(0, 16).replace('T', ' '))}</dd>
-<dt>${esc(t.kValue)}</dt><dd>${esc(new Intl.NumberFormat(intlOf(lang), { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(Number(c.usd) || 0))}</dd><dt>${esc(t.kCanvas)}</dt><dd>${c.canvas ? `<b>${esc(c.canvas.name)}</b><br>` : ''}${esc(c.size?.label || '—')}${c.size?.best ? ` <span class="small muted">(${esc(t.kBest)})</span>` : ''}</dd>
-<dt>${esc(t.kOrder)}</dt><dd>${c.order ? `<a href="/admin/bestellung/${esc(c.order)}"><code>${esc(c.order)}</code></a>` : esc(t.kNoOrder)}</dd>${x?.pf ? `<dt>${esc(t.kCost)}</dt><dd>${eur(x.pf)}</dd>` : ''}${c.wish ? `<dt>${esc(t.kWish)}</dt><dd><b>${esc(c.wish)}</b></dd>` : ''}
-<dt>${esc(t.kAddress)}</dt><dd>${addr}</dd><dt>${esc(t.kContact)}</dt><dd>${esc(a.phone || '')}<br>${esc(a.email || '')}</dd><dt>${esc(t.kWallet)}</dt><dd><code>${esc(c.wallet || '')}</code></dd>
-${c.number ? `<dt>${esc(t.kNumber)}</dt><dd>${esc(c.carrier || '')} <code>${esc(c.number)}</code>${tr ? ` <a href="${esc(tr)}" target="_blank" rel="noopener">↗</a>` : ''}</dd>` : ''}</dl>
-${o?.sendError ? `<p class="warn">${esc(t.sendErr)}: ${esc(o.sendError.text)}</p>` : ''}${waits && c.wish ? `<p class="note">${esc(t.kWaitWish)}</p>` : ''}
-${waits ? `<form method="post" action="/admin/bestellung/${esc(c.order)}"><input type="hidden" name="action" value="fulfil"><p><button class="btn gold" data-confirm="${esc(`${c.order}: ${t.sendConfirm}`)}">${esc(t.kAccept)}</button></p></form>` : ''}
-<details${c.order && !c.own ? '' : ' open'}><summary>${esc(t.kOwn)}</summary><p class="small muted">${esc(t.kOwnNote)}</p><p>${dlLinks(t, c.work)}</p>
-<form method="post" action="/admin/save" class="admin-grid"><input type="hidden" name="type" value="canvas"><input type="hidden" name="work" value="${esc(c.work)}">
-<label class="field"><span>${esc(t.kStatus)}</span><select name="status">${CANVAS_STATES.map((s) => `<option value="${s}" ${s === c.status ? 'selected' : ''}>${esc(t.kSt[s])}</option>`).join('')}</select></label>
-<label class="field"><span>${esc(t.kCarrier)}</span><input name="carrier" value="${esc(c.carrier || '')}" maxlength="60" placeholder="DHL"></label>
-<label class="field"><span>${esc(t.kNumber)}</span><input name="number" value="${esc(c.number || '')}" maxlength="80"></label>
-<label class="field"><span>${esc(t.kUrl)}</span><input name="url" type="url" value="${esc(c.url || '')}" placeholder="https://"></label>
-<p><button class="btn ghost">${esc(t.save)}</button></p></form></details></article>`;
-  }).join('');
-  return `<div class="admin-card"><h1>${esc(t.kTitle)}</h1><p class="small muted">${esc(t.kNote)}</p></div>${cards || `<div class="admin-card"><p class="muted">${esc(t.kNone)}</p></div>`}`;
-}
-
 async function printPage(env, lang, slug) {
   const t = textOf(lang);
-  const [index, sold] = await Promise.all([loadIndex(env), soldSet(env).catch(() => new Set())]);
+  const index = await loadIndex(env);
   const works = (index?.works || []).filter((w) => w.gallery === slug).sort((a, b) => a.id.localeCompare(b.id));
   const cdn = (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
   const rows = works.map((w) => {
     const [pw, ph] = printSize(w.mw || w.w, w.mh || w.h, DOWNLOAD_LONG);
-    return `<tr><td><img src="${cdn}/t/${esc(w.id)}.webp?${WM}" alt="" width="56" height="56" loading="lazy"></td><td><b>${esc(titleOf(w, lang))}</b><br><code class="small">${esc(w.id)}</code>${sold.has(w.id) ? ` · <b>${esc(t.printSoldBadge)}</b>` : ''}</td><td class="small">${pw} × ${ph} px</td><td>${dlLinks(t, w.id)}</td></tr>`;
+    return `<tr><td><img src="${cdn}/t/${esc(w.id)}.webp?${WM}" alt="" width="56" height="56" loading="lazy"></td><td><b>${esc(titleOf(w, lang))}</b><br><code class="small">${esc(w.id)}</code></td><td class="small">${pw} × ${ph} px</td><td>${dlLinks(t, w.id)}</td></tr>`;
   }).join('');
-  return `<p><a href="/admin#nft">← NFT</a></p><div class="admin-card"><h2>${esc(t.printTitle)} · ${esc(galleryName(gallery(slug), lang))}</h2><p class="small muted">${esc(t.printNote)} ${esc(t.printWait)}</p>
+  return `<p><a href="/admin#katalog">← ${esc(t.gallery)}</a></p><div class="admin-card"><h2>${esc(t.printTitle)} · ${esc(galleryName(gallery(slug), lang))}</h2><p class="small muted">${esc(t.printNote)} ${esc(t.printWait)}</p>
 ${works.length ? `<div class="table-wrap"><table class="admin-table"><tbody>${rows}</tbody></table></div>` : `<p class="muted">${esc(t.printNone)}</p>`}</div>`;
 }
 const eye = (t) => `<button type="button" class="eye" data-eye aria-pressed="false" data-show="${esc(t.show)}" data-hide="${esc(t.hide)}">${esc(t.show)}</button>`;
@@ -249,10 +203,9 @@ async function dashboard(env, lang, msg = '', warn = false) {
   const ST = statusOf(lang);
   const eur = eurOf(lang);
   const mode = await fulfilMode(env);
-  const [index, catalog, rates, nft, usage, orders, imp, ownerCfg, est, sold] = await Promise.all([
-    loadIndex(env), loadCatalog(env), loadRates(env), nftStatus(env), getJSON(env.DATA, 'stats/usage.json'), recentOrders(env),
-    getJSON(env.DATA, 'config/impressum.json'), getJSON(env.DATA, 'config/nft-owner.json'), estimate(env).catch(() => null),
-    soldSet(env).catch(() => new Set()),
+  const [index, catalog, rates, usage, orders, imp] = await Promise.all([
+    loadIndex(env), loadCatalog(env), loadRates(env), getJSON(env.DATA, 'stats/usage.json'), recentOrders(env),
+    getJSON(env.DATA, 'config/impressum.json'),
   ]);
   const wd = (await env.DATA.list({ prefix: 'withdrawals/', limit: 1000 })).objects.slice(-15).reverse();
   const withdrawals = (await Promise.all(wd.map((o) => getJSON(env.DATA, o.key)))).filter(Boolean);
@@ -269,7 +222,6 @@ async function dashboard(env, lang, msg = '', warn = false) {
   const split = paid.flatMap((o) => o.items).reduce((m, i) => ({ ...m, [printerOf(i)]: (m[printerOf(i)] || 0) + (i.qty || 1) }), {});
   const printers = (o) => [...new Set(o.items.map(printerOf))].map((x) => (x === 'printful' ? 'Printful' : 'Printify')).join(' + ');
   const byStatus = orders.reduce((m, o) => ({ ...m, [o.status]: (m[o.status] || 0) + 1 }), {});
-  const chain = CHAINS[chainOf(env)];
   const variants = catalog ? Object.values(catalog.lines).reduce((n, l) => n + l.variants.length, 0) : 0;
   const u = usage || {};
   const warnS = (x) => `<span class="warn">${esc(x)}</span>`;
@@ -283,13 +235,11 @@ async function dashboard(env, lang, msg = '', warn = false) {
   ].join('')}</div><p class="muted small">${esc(fill(t.usageNote, { at: stamp(u.at, lang) }))}</p>` : `<p class="muted">${esc(t.noUsage)}</p>`;
   const c = imp || {};
   const field = (k, label, ph = '') => `<label class="field"><span>${esc(label)}</span><input name="${k}" value="${esc(c[k] || '')}" placeholder="${esc(ph)}"></label>`;
-  const deployed = Object.values(nft.contracts).filter(Boolean).length;
   const ppState = ppHook?.id ? okS(t.registered) : warnS(t.notRegistered);
   const pfCount = Object.keys(pfHook?.topics || {}).length;
   const pfState = pfCount ? okS(fill(t.nRegistered, { n: pfCount })) : warnS(t.notRegistered);
   const tryErr = [hookTry?.paypal?.error && `PayPal: ${hookTry.paypal.error}`, hookTry?.printify?.error && `Printify: ${hookTry.printify.error}`, hookTry?.printful?.error && `Printful: ${hookTry.printful.error}`].filter(Boolean).join(' · ');
   const pfulState = pfulHook?.ok ? okS(t.registered) : warnS(t.notRegistered);
-  const gas = est ? `<p class="small">${esc(fill(t.needPer, { e: est.per.toFixed(6), n: 10 - deployed || 10, t: (est.per * (10 - deployed || 10)).toFixed(6) }))} · ${esc(t.gasWallet)}: ${est.balance.toFixed(6)} ETH</p>` : '';
   // Prices: the owner's factor and what it gives for one variant of every product, delivered to Germany.
   const ps = settings(env, rates?.pricing);
   const cfg = rates?.pricing || {};
@@ -306,10 +256,8 @@ async function dashboard(env, lang, msg = '', warn = false) {
     paypalReady(env) && !ppHook?.id && `${t.paypal} · ${t.webhook}: ${t.notRegistered}`,
     printfulReady(env) && !pfulHook?.ok && `${t.printful} · ${t.webhook}: ${t.notRegistered}`,
     waiting.length && fill(t.fAwait, { n: waiting.length }),
-    !nft.owner && `${t.ownerTitle}: ${t.enterBelow}`, !nft.gasWallet && `${t.gasWallet}: ${t.keysMissing}`,
     !c.operator && `${t.impTitle}: ${t.missing}`,
   ].filter(Boolean);
-  const ownerNow = ownerCfg?.address || env.NFT_OWNER || '';
   const orderTable = (list, filterable) => `<div class="table-wrap"><table class="admin-table stack"${filterable ? ' data-filter-table="orders"' : ''}><thead><tr><th>${esc(t.thNo)}</th><th>${esc(t.thDate)}</th><th>${esc(t.thCountry)}</th><th>${esc(t.thStatus)}</th><th>${esc(t.thPrinter)}</th><th class="num">${esc(t.thTotal)}</th><th>${esc(t.thItems)}</th></tr></thead><tbody>
 ${list.map((o) => `<tr data-status="${esc(o.status)}" data-text="${esc(`${o.id} ${o.country} ${o.items.map((i) => i.name).join(' ')}`.toLowerCase())}"><td data-label="${esc(t.thNo)}"><a href="/admin/bestellung/${esc(o.id)}"><code>${esc(o.id)}</code></a></td><td data-label="${esc(t.thDate)}">${esc(stamp(o.created, lang))}</td><td data-label="${esc(t.thCountry)}">${esc(o.country)}</td><td data-label="${esc(t.thStatus)}"><span class="pill st-${esc(o.status)}">${esc(ST[o.status] || o.status)}</span>${o.withdrawal ? ` · <b>${esc(t.withdrawal)}</b>` : ''}</td><td data-label="${esc(t.thPrinter)}">${esc(printers(o))}</td><td class="num" data-label="${esc(t.thTotal)}">${o.gift ? `<em class="pill">${esc(t.gift)}</em>` : eur(o.total)}</td><td class="small" data-label="${esc(t.thItems)}">${o.items.map((i) => `${esc(i.name)} (${esc(i.detail)}) ×${i.qty}`).join('<br>')}</td></tr>`).join('') || `<tr><td colspan="7" class="muted">${esc(t.noOrders)}</td></tr>`}
 </tbody></table></div>`;
@@ -323,7 +271,7 @@ ${sec('ringkasan', t.overview, `<div class="kpis">
 <div><span>${esc(t.orders30)}</span><b>${orders.length}</b></div>
 <div class="hl"><span>${esc(t.priceTitle)}</span><b>× ${String(ps.mult).replace('.', lang === 'en' ? '.' : ',')}</b><small>Printful × ${String(ps.printful ?? ps.mult).replace('.', lang === 'en' ? '.' : ',')}</small></div>
 <div><span>${esc(t.works)}</span><b>${numOf(lang)(index?.works?.length || 0)}</b></div>
-<div class="${deployed ? 'good' : 'bad'}"><span>NFT · ${esc(t.contracts)}</span><b>${deployed}/10</b></div></div>
+</div>
 <div class="admin-card"><h2>${esc(t.quick)}</h2><div class="quick">
 <a href="/admin#menunggu">${icon('orders')}<span>${esc(t.qSend)}</span>${waiting.length ? `<em class="badge">${waiting.length}</em>` : ''}</a>
 <a href="/admin/produk">${icon('tag')}<span>${esc(t.qPrices)}</span></a>
@@ -350,7 +298,8 @@ ${examples.map(({ l, v, q, prod }) => `<tr><td>${esc(l.name[lang] || l.name.en)}
 </tbody></table></div><p class="small muted">${esc(t.exNote)}</p>` : `<p class="muted">${esc(t.missing)}</p>`}</div>`)}
 ${sec('katalog', t.gallery, `<div class="admin-card"><h2>${esc(t.gallery)}</h2><p class="big"><b>${numOf(lang)(index?.works?.length || 0)}</b> ${esc(t.works)}</p>
 <p>${esc(t.catalog)}: ${catalog ? `${esc(fill(t.lines, { n: Object.keys(catalog.lines).length, v: numOf(lang)(variants) }))} <span class="muted small">(${esc(fill(t.builtOn, { d: catalog.built.slice(0, 10) }))})</span>` : warnS(t.missing)}</p>
-<p>${esc(t.rates)}: ${rates ? esc(fill(t.ratesLine, { usd: rates.usd, date: rates.date, n: Object.keys(rates.vat || {}).length })) : warnS(t.missing)}</p></div>`)}
+<p>${esc(t.rates)}: ${rates ? esc(fill(t.ratesLine, { usd: rates.usd, date: rates.date, n: Object.keys(rates.vat || {}).length })) : warnS(t.missing)}</p></div>
+${printCard(t, lang, index)}`)}
 ${sec('pembayaran', t.payments, `<div class="admin-card"><h2>PayPal</h2>
 <dl class="kv"><dt>${esc(t.paypal)}</dt><dd>${paypalReady(env) ? okS(env.PAYPAL_MODE === 'sandbox' ? t.sandbox : t.live) : warnS(t.noCreds)}</dd>
 <dt>${esc(t.paypal)} · ${esc(t.webhook)}</dt><dd>${ppState}</dd></dl><p class="small muted">${esc(t.fModeNote)}</p></div>`)}
@@ -367,15 +316,6 @@ ${sec('pencetak', t.nPrinters, `<div class="admin-grid"><form class="admin-card"
 <p class="small muted">${esc(t.hookNote)} ${esc(t.autoReg)}${hookTry?.at ? ` ${esc(fill(t.lastTry2, { at: stamp(hookTry.at, lang) }))}.` : ''}${tryErr ? `<br><span class="warn">${esc(tryErr)}</span>` : ''}</p>
 <button class="btn gold" name="job" value="webhooks">${esc(t.hookNow)}</button></form></div>
 <div class="admin-card"><h2>${esc(t.nProducts)}</h2><p>${esc(t.productsNote)}</p><p><a class="btn gold" href="/admin/produk">${esc(t.qPrices)} →</a></p></div>`)}
-${sec('nft', 'NFT', `<div class="admin-grid"><div class="admin-card"><h2>NFT · ${esc(chain.name)}</h2>
-<dl class="kv"><dt>${esc(t.contracts)}</dt><dd><b>${deployed}/10</b>${nft.pending.length ? ` · ${esc(fill(t.underway, { n: nft.pending.length }))}` : ''}</dd>
-<dt>${esc(t.ownerWallet)}</dt><dd>${nft.owner ? `<code>${esc(nft.owner)}</code>` : warnS(t.enterBelow)}</dd>
-<dt>${esc(t.gasWallet)} <span class="muted small">(${esc(t.gasWhat)})</span></dt><dd>${nft.gasWallet ? `<code>${esc(nft.gasWallet)}</code>` : warnS(t.keysMissing)}</dd></dl>
-${gas}<p class="small muted">${esc(t.autoDeploy)}</p>${nft.gasWallet ? '' : `<p class="note">${esc(t.deployerHow)}</p>`}</div>
-<form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="nft-owner"><h2>${esc(t.ownerTitle)}</h2>
-<p class="small muted">${esc(t.ownerNote)}</p>${deployed ? '' : `<p class="small">${esc(t.ownerGas)}</p>`}
-<label class="field"><span>${esc(t.address)}</span><input name="address" value="${esc(ownerNow)}" pattern="0x[0-9a-fA-F]{40}" placeholder="0x…" autocomplete="off" spellcheck="false" required ${deployed ? 'readonly' : ''}></label>
-${deployed ? `<p class="small">${esc(t.alreadySet)}</p>` : `<p class="small muted">${esc(t.ownerChange)}</p><button class="btn gold">${esc(t.save)}</button>`}</form></div>${printCard(t, lang, index, sold)}`)}
 ${sec('pemakaian', t.freeTier, `<div class="admin-card"><h2>${esc(t.freeTier)}</h2>${usageHtml}</div>`)}
 ${sec('widerruf', t.withdrawals, `<div class="admin-card"><h2>${esc(t.withdrawals)}</h2>${withdrawals.map((w) => `<p><b>${esc(w.order)}</b> · ${esc(w.name)} · ${esc(w.email)} · ${esc(stamp(w.at, lang))} · ${w.scope === 'part' ? `${esc(t.part)}: ${esc(w.note)}` : esc(t.whole)}${w.matched ? '' : ` · ${warnS(t.orderNotFound)}`}
 <br><a href="mailto:${esc(w.email)}?subject=${encodeURIComponent(`Eingangsbestätigung Ihres Widerrufs – ${w.order}`)}&body=${encodeURIComponent(w.receipt || '')}">${esc(t.sendReceipt)}</a> · ${esc(t.refundNote)}</p>`).join('') || `<p class="muted">${esc(t.none)}</p>`}</div>`)}
@@ -389,7 +329,7 @@ ${field('responsible', t.fResponsible)}${field('returnAddress', t.fReturn)}</div
 <button class="btn gold">${esc(t.save)}</button></form>`)}
 ${sec('pemeliharaan', t.maint, `<form class="admin-card" method="post" action="/admin/run"><h2>${esc(t.maint)}</h2><p class="small muted">${esc(t.maintNote)}</p>
 <div class="btn-row"><button class="btn ghost" name="job" value="sync">${esc(t.jSync)}</button><button class="btn ghost" name="job" value="rates">${esc(t.jRates)}</button>
-<button class="btn ghost" name="job" value="webhooks">${esc(t.jHooks)}</button><button class="btn ghost" name="job" value="nft">${esc(t.jNft)}</button></div>
+<button class="btn ghost" name="job" value="webhooks">${esc(t.jHooks)}</button></div>
 <h3>${esc(t.errLog)}</h3>${logs.length ? `<ul class="small">${logs.map((k) => `<li><code>${esc(k)}</code></li>`).join('')}</ul>` : `<p class="muted">${esc(t.noErr)}</p>`}</form>`)}`;
   return shell(lang, t.overview, body);
 }
@@ -497,20 +437,6 @@ async function signedIn(request, env, path, method, url, lang, t) {
       await putJSON(env.DATA, 'config/impressum.json', { ...doc, updated: new Date().toISOString() });
       return back('impSaved', 'impressum');
     }
-    if (type === 'canvas') {
-      const work = String(form.get('work') || '');
-      const f = Object.fromEntries(['status', 'carrier', 'number', 'url'].map((k) => [k, String(form.get(k) || '')]));
-      if (!(await canvasSet(env, work, f))) return html(shell(lang, t.error, `<p class="warn">${esc(t.badRequest)}</p>`, '/admin/kanvas'), 400, H);
-      return new Response(null, { status: 303, headers: { ...H, location: `/admin/kanvas#${work}` } });
-    }
-    if (type === 'nft-owner') {
-      const a = String(form.get('address') || '').trim();
-      const st = await nftState(env);
-      if (Object.keys(st?.contracts || {}).length) return html(await dashboard(env, lang, t.ownerFixed, true), 409, H);
-      if (!isAddress(a)) return html(await dashboard(env, lang, t.badAddr, true), 400, H);
-      await putJSON(env.DATA, 'config/nft-owner.json', { address: checksum(a), updated: new Date().toISOString() });
-      return back('ownerSaved', 'nft');
-    }
     if (type === 'fulfil') {
       const mode = form.get('mode') === 'auto' ? 'auto' : 'manual';
       await putJSON(env.DATA, MODE_KEY, { mode, updated: new Date().toISOString() });
@@ -559,14 +485,11 @@ async function signedIn(request, env, path, method, url, lang, t) {
       if (job === 'sync') { await sync(env); all((x) => x.synced); }
       if (job === 'rates') { const r = await refreshRates(env); all((x) => (r ? fill(x.ratesOk, { usd: r.usd, date: r.date }) : x.ratesFail)); }
       if (job === 'webhooks') { const r = await webhooks(env, true); all((x, l) => r[l]); }
-      if (job === 'nft') { await planStep(env); const r = await deployState(env); all((x) => `${fill(x.nftRun, { state: r.state })} ${fill(x.nftLeft, { n: r.left })}`); }
     } catch (e) { all((x) => `${x.error}: ${e.message}`); }
     await putJSON(env.DATA, NOTICE, { ...out, at: new Date().toISOString() });
     return back('run');
   }
-  if (path === '/admin/status.json') return json(await nftStatus(env), 200, H);
   if (path === '/admin/reklamationen') return html(shell(lang, t.complaints, await complaintsAdmin(env, lang), path), 200, H);
-  if (path === '/admin/kanvas') return html(shell(lang, t.kTitle, await canvasPage(env, lang), path), 200, H);
   if (path === '/admin/printify' || path === '/admin/printful') {
     const [catalog, rates, [pyHooks, pfHook, pfStore]] = await Promise.all([loadCatalog(env), loadRates(env), providerData(env)]);
     const q = url.searchParams.get('m');

@@ -1,6 +1,5 @@
 // The ten halls of Rubiy: 10 galleries × 10 curated briefs = the first 100 works.
-// Shared by the Worker (site, NFT metadata) and the studio engine (studio/paint.mjs).
-// Every gallery becomes one ERC-1155 contract on Base; every work in it is one token id, a single NFT (1/1).
+// Shared by the Worker (site) and the studio engine (studio/paint.mjs).
 // Brief = [orientation, subject]: P portrait 3:4, L landscape 4:3, S square. Subjects are original scenes — no real
 // persons, no brands, no copies of existing paintings.
 
@@ -11,7 +10,7 @@ export const SIZES = { P: [768, 1024], L: [1024, 768], S: [1024, 1024] }; // fou
 
 export const GALLERIES = [
   {
-    slug: 'alte-meister', hall: 'I', color: '#9a6b34', symbol: 'RBY1',
+    slug: 'alte-meister', hall: 'I', color: '#9a6b34',
     name: { de: 'Alte Meister', en: 'Old Masters', fr: 'Maîtres anciens' },
     line: {
       de: 'Kerzenlicht, Firnis und die Stille der großen Ateliers – neue Werke im Geist der Renaissance und des Barock.',
@@ -33,7 +32,7 @@ export const GALLERIES = [
     ],
   },
   {
-    slug: 'impressionen', hall: 'II', color: '#5f86a8', symbol: 'RBY2',
+    slug: 'impressionen', hall: 'II', color: '#5f86a8',
     name: { de: 'Impressionen', en: 'Impressions', fr: 'Impressions' },
     line: {
       de: 'Licht, das flimmert, Farbe, die atmet – der flüchtige Augenblick unter freiem Himmel.',
@@ -55,7 +54,7 @@ export const GALLERIES = [
     ],
   },
   {
-    slug: 'moderne', hall: 'III', color: '#c2502e', symbol: 'RBY3',
+    slug: 'moderne', hall: 'III', color: '#c2502e',
     name: { de: 'Moderne', en: 'Modern', fr: 'Modernes' },
     line: {
       de: 'Kubismus, Expressionismus, Art déco und Bauhaus – die Revolution der Formen, neu gemalt.',
@@ -77,7 +76,7 @@ export const GALLERIES = [
     ],
   },
   {
-    slug: 'abstraktion', hall: 'IV', color: '#7a3b6e', symbol: 'RBY4',
+    slug: 'abstraktion', hall: 'IV', color: '#7a3b6e',
     name: { de: 'Abstraktion', en: 'Abstraction', fr: 'Abstraction' },
     line: {
       de: 'Farbe als Klang, Form als Gefühl – Werke, die man nicht liest, sondern hört.',
@@ -99,7 +98,7 @@ export const GALLERIES = [
     ],
   },
   {
-    slug: 'legenden', hall: 'V', color: '#b08d3c', symbol: 'RBY5',
+    slug: 'legenden', hall: 'V', color: '#b08d3c',
     name: { de: 'Legenden & Mythen', en: 'Legends & Myths', fr: 'Légendes & Mythes' },
     line: {
       de: 'Drachen, Meerköniginnen und versunkene Städte – Sagen, die man an die Wand hängen kann.',
@@ -121,7 +120,7 @@ export const GALLERIES = [
     ],
   },
   {
-    slug: 'heiterkeit', hall: 'VI', color: '#e0a33a', symbol: 'RBY6',
+    slug: 'heiterkeit', hall: 'VI', color: '#e0a33a',
     name: { de: 'Heiterkeit', en: 'Whimsy', fr: 'Gaieté' },
     line: {
       de: 'Ehrwürdige Porträts mit einem Augenzwinkern – Kunst, die einen Raum lächeln lässt.',
@@ -143,7 +142,7 @@ export const GALLERIES = [
     ],
   },
   {
-    slug: 'landschaften', hall: 'VII', color: '#4f7d5a', symbol: 'RBY7',
+    slug: 'landschaften', hall: 'VII', color: '#4f7d5a',
     name: { de: 'Landschaften', en: 'Landscapes', fr: 'Paysages' },
     line: {
       de: 'Berge, Küsten und Wälder im romantischen Licht – Fenster in die Weite.',
@@ -165,7 +164,7 @@ export const GALLERIES = [
     ],
   },
   {
-    slug: 'stillleben', hall: 'VIII', color: '#a24a4a', symbol: 'RBY8',
+    slug: 'stillleben', hall: 'VIII', color: '#a24a4a',
     name: { de: 'Stillleben & Botanik', en: 'Still Life & Botanicals', fr: 'Natures mortes & Botanique' },
     line: {
       de: 'Blüten, Früchte und kostbare Dinge – das Schöne im Stillstand.',
@@ -187,7 +186,7 @@ export const GALLERIES = [
     ],
   },
   {
-    slug: 'portraets', hall: 'IX', color: '#6d5a8c', symbol: 'RBY9',
+    slug: 'portraets', hall: 'IX', color: '#6d5a8c',
     name: { de: 'Porträts', en: 'Portraits', fr: 'Portraits' },
     line: {
       de: 'Gesichter, die es nie gab, und Geschichten, die bleiben – imaginäre Bildnisse.',
@@ -209,7 +208,7 @@ export const GALLERIES = [
     ],
   },
   {
-    slug: 'traumwelten', hall: 'X', color: '#3f6fb0', symbol: 'RBY10',
+    slug: 'traumwelten', hall: 'X', color: '#3f6fb0',
     name: { de: 'Traumwelten', en: 'Dreamworlds', fr: 'Mondes oniriques' },
     line: {
       de: 'Wale am Sternenhimmel, Treppen zum Mond – surreale Welten zwischen Schlaf und Wachen.',

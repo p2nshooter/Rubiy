@@ -1,5 +1,5 @@
 // The partner programme's settings (owner, 28 and 29 Dec 2026: „bikin whitelabel dengan keuntungan sampe 70% dari harga di
-// rubiy.de tidak termasuk NFT dengan biaya white label $3000 & $5000 , dan 15% untuk affiliate tidak termasuk NFT“). Everything the owner
+// rubiy.de dengan biaya white label $3000 & $5000 , dan 15% untuk affiliate“). Everything the owner
 // may want to change is here with its default; what is saved on /admin/mitra (R2 config/partner.json) wins over it.
 import { cached } from './store.js';
 
@@ -8,7 +8,7 @@ export const PARTNER_KEY = 'config/partner.json';
 export const DEFAULTS = {
   affiliate: {
     open: true, // new applications are accepted
-    rate: 0.15, // of the product price the buyer paid (shipping and NFTs never count)
+    rate: 0.15, // of the product price the buyer paid (shipping never counts)
   },
   shop: { // a partner's own brand shop (white label)
     open: true, // new applications are accepted

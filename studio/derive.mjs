@@ -1,8 +1,7 @@
-// Public and private images of a work, made from its print master (owner, 21 Dec 2026: "Kasih tanda air di tengah di
-// setiap karya dengan tulisan nama website biar ga di download pengunjung, tanda air hilang klo di beli dan dikirim untuk
-// di cetak ke printify dan saat buyer claim bonus NFT nya, buyer sendiri ga bisa download file master nya").
+// Public images of a work, made from its print master (owner, 21 Dec 2026: "Kasih tanda air di tengah di setiap karya
+// dengan tulisan nama website biar ga di download pengunjung, tanda air hilang klo di beli dan dikirim untuk di cetak ke
+// printify").
 //   rubiy-art  (public, cdn.rubiy.de): w/ 1600 px · t/ 640 px · og/ 1200×630, all with the centred RUBIY.DE watermark
-//   rubiy-data (private):              nft/<id>.webp 1600 px without watermark, served only for claimed NFTs
 // The print master itself (rubiy-data master/, master-sq/) never leaves the private bucket except to Printify, through a
 // signed, expiring link (src/orders.js).
 import sharp from 'sharp';
@@ -40,14 +39,14 @@ export async function watermark(buf) {
   return sharp(buf).composite([{ input: markSvg(width, height), top: 0, left: 0 }]);
 }
 
-// Every derived image of a work from its master: public (watermarked) and the clean NFT picture.
+// Every derived image of a work from its master, all public and watermarked.
 export async function derivedImages(master) {
-  const nft = await sharp(master).resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 84, effort: 5 }).toBuffer();
-  const web = await (await watermark(nft)).webp({ quality: 84, effort: 5 }).toBuffer();
+  const clean = await sharp(master).resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 84, effort: 5 }).toBuffer();
+  const web = await (await watermark(clean)).webp({ quality: 84, effort: 5 }).toBuffer();
   const small = await sharp(master).resize(640, 640, { fit: 'inside' }).toBuffer();
   const thumb = await (await watermark(small)).webp({ quality: 78, effort: 5 }).toBuffer();
   const bg = await sharp(master).resize(1200, 630, { fit: 'cover' }).blur(28).modulate({ brightness: 0.55 }).toBuffer();
   const fg = await (await watermark(await sharp(master).resize(1100, 590, { fit: 'inside' }).toBuffer())).png().toBuffer();
   const og = await sharp(bg).composite([{ input: fg, gravity: 'center' }]).jpeg({ quality: 84 }).toBuffer();
-  return { nft, web, thumb, og };
+  return { web, thumb, og };
 }

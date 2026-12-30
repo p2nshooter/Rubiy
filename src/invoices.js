@@ -4,13 +4,13 @@
 //   invoices/<yyyy-mm>/<number>.json   what a buyer paid to rubiy.de. Written once at payment and never changed: the running
 //                                      number, the seller's data of that day, the lines and the total. A refund adds its own
 //                                      numbered document (cancellation, or a correction when only a part was refunded).
-//   invoices/of/<ref>.json             which number belongs to an order (RB-…), a refund (RB-…~<refund>) or an NFT (nft-<work>);
+//   invoices/of/<ref>.json             which number belongs to an order (RB-…) or a refund (RB-…~<refund>);
 //                                      created once, so an order can never get two invoices
 //   supplier/<yyyy-mm>/<shop>-<order>  what Printify or Printful billed for the order, admin only: the figures from their API,
 //                                      and Printful's own invoice as PDF. Printify has no invoice in its API.
 //
 // An order paid before this existed, or whose invoice could not be written at payment, gets it at the first look or at the next
-// cron run. The free canvas of an NFT has no invoice for the buyer: nothing was charged.
+// cron run.
 import { createJSON, getJSON, putJSON } from './store.js';
 import { nextNumber } from './dokumen.js';
 import { pfApi } from './printful-shop.js';
@@ -91,13 +91,6 @@ export async function refundOf(env, o, refund) {
     tax: inv.tax.mode === 'vat' ? taxOf({ taxMode: 'vat' }, inv.tax.rate, amount) : inv.tax, capture: String(refund.id),
   }));
 }
-
-/** The invoice of an NFT sold on the chain: the buyer is known by the wallet, the price is the US dollar price of the sale. */
-export const nftInvoice = (env, sale, title = '') => (sale?.usd > 0 ? open(env, `nft-${sale.id}`, async () => {
-  const imp = (await getJSON(env.DATA, 'config/impressum.json')) || {};
-  return { kind: 'nft', work: sale.id, paidAt: sale.at, lang: 'en', currency: 'USD', seller: sellerOf(imp), buyer: [sale.to], lines: [{ name: title || sale.id, detail: '', qty: 1, item: sale.usd, ship: 0, amount: sale.usd }], goods: sale.usd, shipping: 0, total: sale.usd,
-    tax: imp.taxMode === 'small' ? { mode: 'small' } : { mode: '' }, wallet: sale.to, tx: sale.tx, paid: { currency: sale.currency, amount: sale.amount } };
-}) : null);
 
 /** The invoice of a brand shop's one-time fee (US dollars), and its cancellation when the fee was sent back. */
 export const feeInvoice = (env, p, back = null) => (p?.shop?.paid?.usd > 0 ? open(env, `WL-${p.id}${back ? '~back' : ''}`, async () => {

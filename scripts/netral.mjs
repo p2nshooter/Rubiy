@@ -1,5 +1,5 @@
 // Pictures for the partners' own shops (white label, src/brand.js): the same works with the watermark PREVIEW instead of the main
-// shop's name, at cdn.rubiy.de/n/w/ t/ og/. Made from the clean 1600 px picture (rubiy-data nft/<id>.webp). Repeatable: rubiy-data
+// shop's name, at cdn.rubiy.de/n/w/ t/ og/. Made from the private print master. Repeatable: rubiy-data
 // config/netral.json lists the works done, only the rest are made. brand/pictures.json then tells the shops up to which work the
 // pictures are complete (`until`, by the work's date) and which older ones are missing (`skip`), so no shop shows an empty frame.
 // Kept apart from studio/ on purpose (.github/workflows/netral.yml): this job never paints a work and uses no AI.
@@ -55,8 +55,9 @@ async function main() {
     await r2PutJSON('rubiy-data', 'brand/pictures.json', { v: VERSION, ...reach(works, state.done) });
   }));
   async function one(w) {
-    const clean = await r2Get('rubiy-data', `nft/${w.id}.webp`);
-    if (!clean) throw new Error('no clean picture');
+    const master = (await r2Get('rubiy-data', `master/${w.id}.jpg`)) || (await r2Get('rubiy-data', `raw/${w.id}.png`));
+    if (!master) throw new Error('no print master');
+    const clean = await sharp(master).resize(1600, 1600, { fit: 'inside', withoutEnlargement: true }).webp({ quality: 84, effort: 5 }).toBuffer();
     const d = await neutralImages(clean);
     await r2Put('rubiy-art', `n/w/${w.id}.webp`, d.web, 'image/webp', cache);
     await r2Put('rubiy-art', `n/t/${w.id}.webp`, d.thumb, 'image/webp', cache);

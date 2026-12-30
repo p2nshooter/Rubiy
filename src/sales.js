@@ -37,7 +37,7 @@ export async function ordersIn(env, from, days, max = 2000) {
 }
 
 // What the print shops bill for an order, in euros: Printify in US cents, Printful in its store currency; US dollars are
-// converted with the stored ECB rate. The free canvas of an NFT (o.gift) has no sale price, only this cost.
+// converted with the stored ECB rate. A free order (o.gift) has no sale price, only this cost.
 // A partner's share (src/partner.js) belongs to the partner, less what was refunded: it is taken off the result.
 export const partnerShare = (o) => (o.partner?.amount ? Math.floor(o.partner.amount * (1 - Math.min(1, (o.refunds || []).reduce((n, r) => n + r.amount, 0) / (o.total || 1))) * 100) / 100 : 0);
 export function money(o, usdPerEur) {
