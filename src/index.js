@@ -20,6 +20,7 @@ import { invoicePage, noInvoicePage, parcelsOf } from './invoice.js';
 import { documentsOf } from './invoices.js';
 import * as M from './member.js';
 import { chat } from './chat.js';
+import { ebayDeletion, EBAY_PATH } from './ebay.js';
 import { buildKB } from './kb.js';
 import * as PP from './partner-pages.js';
 import { partnerApi } from './partner.js';
@@ -170,6 +171,7 @@ async function routePage(request, env, url, lang, rest) {
 
 async function routeApi(request, env, url, path) {
   const method = request.method;
+  if (path === EBAY_PATH) return ebayDeletion(request, env); // eBay calls server to server: before the Origin check
   let m = path.match(/^\/api\/offers\/([a-z-]+-\d{2,4})$/);
   if (m && method === 'GET') {
     const work = await loadWork(env, m[1]);

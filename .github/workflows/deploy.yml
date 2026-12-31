@@ -145,6 +145,7 @@ jobs:
           ADMIN_EMAIL: ${{ secrets.RUBIY_ADMIN_EMAIL }}
           ADMIN_PASSWORD: ${{ secrets.RUBIY_ADMIN_PASSWORD }}
           AI_POOL: ${{ secrets.AI_POOL }}
+          EBAY_TOKEN: ${{ secrets.EBAY_VERIFICATION_TOKEN }}
         run: |
           clean() { printf %s "$1" | tr -d '[:space:]'; }
           EXIST=$(npx --yes wrangler@4 secret list --format json 2>/dev/null | jq -r '.[].name' || true)
@@ -158,6 +159,7 @@ jobs:
           add ADMIN_EMAIL "$(clean "$ADMIN_EMAIL")"
           add ADMIN_PASSWORD "$ADMIN_PASSWORD"
           add AI_POOL "$AI_POOL"
+          add EBAY_VERIFICATION_TOKEN "$(clean "$EBAY_TOKEN")"
           # Keys the Worker needs that nobody has to type: created once, then kept (order links stay valid).
           has SIGNING_KEY || add SIGNING_KEY "$(openssl rand -hex 32)"
           echo "$J" | jq -r 'keys | "setting: " + join(", ")'
