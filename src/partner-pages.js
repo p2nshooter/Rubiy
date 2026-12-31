@@ -20,7 +20,7 @@ import { bt } from './brand-text.js';
 
 const NOINDEX = '<meta name="robots" content="noindex">';
 const EXAMPLES = ['leinwand-galerie', 'poster-rahmen', 'poster', 'tshirt', 'tasse'];
-const mailOf = (env, imp) => imp?.email || env.CONTACT_EMAIL || 'support@rubiy.de';
+const mailOf = (env, imp) => env.PARTNER_EMAIL || imp?.email || env.CONTACT_EMAIL || 'support@rubiy.de';
 const mailLink = (m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`;
 const vars = (cfg, lang, rate = cfg.affiliate.rate) => ({ r: docPercent(rate, lang), d: cfg.refDays, h: cfg.holdDays });
 

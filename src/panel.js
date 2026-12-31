@@ -12,6 +12,7 @@ const P = {
   orders: 'M6 7h12l-1.2 12.2a1 1 0 0 1-1 .8H8.2a1 1 0 0 1-1-.8zM9 7a3 3 0 0 1 6 0',
   chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
   alert: 'M12 3l10 18H2zM12 10v5M12 18v.5',
+  mail: 'M3 6h18v12H3zM3 7l9 7 9-7',
   tag: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01',
   image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.5 9.5h.01',
   card: 'M2 6h20v12H2zM2 10h20M6 15h4',

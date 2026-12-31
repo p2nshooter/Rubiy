@@ -2,6 +2,7 @@
 // /admin, and one cron (every 15 minutes) for order repair, rates, webhooks and backups.
 // A partner's own shop (white label) at <address>.rubiy.de is the same shop under the partner's name: see `brandShop` below.
 // Storage: R2 only (DATA = rubiy-data, private; ART = rubiy-art behind cdn.rubiy.de; BACKUP = rubiy-backups).
+import { withMails } from './mails.js';
 import { html, json, esc } from './util.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { EU } from './pricing.js';
@@ -383,14 +384,14 @@ async function cron(event, env) {
 export default {
   async fetch(request, env) {
     try {
-      return await handle(request, env);
+      return await handle(request, await withMails(env));
     } catch (e) {
       console.log(`error ${new URL(request.url).pathname}: ${e.stack || e.message}`);
       return new Response('Rubiy ist gleich wieder da. / Rubiy will be back in a moment.', { status: 500, headers: { 'content-type': 'text/plain; charset=utf-8', 'retry-after': '30' } });
     }
   },
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(cron(event, env).catch((e) => console.log(`cron: ${e.message}`)));
+    ctx.waitUntil(withMails(env).then((e) => cron(event, e)).catch((e) => console.log(`cron: ${e.message}`)));
   },
 };
 

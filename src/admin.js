@@ -28,6 +28,8 @@ import { documentsOf, TAX_MODES } from './invoices.js';
 import { partnerAction, partnerPage, partnersPage, partnerStatement, partnerWord } from './partner-admin.js';
 import { waiting as partnersWaiting } from './partner.js';
 import { WM } from './pages.js';
+import { changeMails } from './mails.js';
+import { mailWord, mailsPage } from './admin-mails.js';
 import { booksPage, booksCsv, booksWord, bookDoc, gapsNote, printfulFile, printifyRecord } from './admin-books.js';
 
 const KEY_FILE = 'private/admin-key.txt';
@@ -80,7 +82,7 @@ function shell(lang, title, body, here = '/admin', bare = false) {
     { group: t.gShop },
     sec('harga', t.pricing, 'tag'), sec('katalog', t.gallery, 'image'), sec('pembayaran', t.payments, 'card'),
     { group: t.gSystem },
-    sec('pemakaian', t.freeTier, 'gauge'), sec('widerruf', t.withdrawals, 'undo'), sec('impressum', t.impTitle, 'doc'), sec('pemeliharaan', t.maint, 'wrench'),
+    sec('pemakaian', t.freeTier, 'gauge'), sec('widerruf', t.withdrawals, 'undo'), { href: '/admin/email', label: mailWord(lang), icon: 'mail', on: here.startsWith('/admin/email') }, sec('impressum', t.impTitle, 'doc'), sec('pemeliharaan', t.maint, 'wrench'),
     { href: '/', label: 'rubiy.de ↗', icon: 'store' },
     { href: '/admin/logout', label: t.logout, icon: 'out' },
   ];
@@ -488,6 +490,15 @@ async function signedIn(request, env, path, method, url, lang, t) {
     } catch (e) { all((x) => `${x.error}: ${e.message}`); }
     await putJSON(env.DATA, NOTICE, { ...out, at: new Date().toISOString() });
     return back('run');
+  }
+  if (path === '/admin/email') {
+    let error = '';
+    if (method === 'POST') {
+      const f = await request.formData(), get = (k) => String(f.get(k) || '');
+      error = await changeMails(env, get('action'), { id: get('id'), address: get('address'), use: get('use') || 'none' });
+      if (!error) return new Response(null, { status: 303, headers: { ...H, location: '/admin/email?m=ok' } });
+    }
+    return html(shell(lang, mailWord(lang), await mailsPage(env, lang, { saved: url.searchParams.get('m') === 'ok', error }), path), error ? 400 : 200, H);
   }
   if (path === '/admin/reklamationen') return html(shell(lang, t.complaints, await complaintsAdmin(env, lang), path), 200, H);
   if (path === '/admin/printify' || path === '/admin/printful') {

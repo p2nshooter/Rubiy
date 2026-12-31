@@ -57,6 +57,7 @@ test('certificate appears only once the owner entered it, with the Printify expl
   await new Promise((r) => setTimeout(r, 5));
 });
 
+let adminCookie = '';
 test('owner sign-in: password, then TOTP enrolment, then code; wrong password counted', async () => {
   let r = await form('/admin/login', { email: 'owner@example.com', password: 'wrong' });
   assert.equal(r.status, 401);
@@ -73,6 +74,7 @@ test('owner sign-in: password, then TOTP enrolment, then code; wrong password co
   r = await form('/admin/2fa', { t, code: await totp(secret, Math.floor(Date.now() / 30_000)) });
   assert.equal(r.status, 303);
   const cookie = r.headers.get('set-cookie').split(';')[0];
+  adminCookie = cookie;
   r = await req('/admin/verkaeufe', { headers: { cookie: `${cookie}; rb_admin_lang=de` } });
   assert.equal(r.status, 200);
   assert.match(await r.text(), /Umsatz \(brutto\)/);
@@ -257,4 +259,23 @@ test('work page: the script gets every product with its blueprint, and /p/<count
   const server = offers.find((o) => o.key === 'tasse').variants.find((v) => v.id === 62327).price;
   assert.equal(de['tasse:441']['62327'], server);
   assert.equal((await req('/p/US.json')).status, 404);
+});
+
+test('owner keeps the shop e-mail addresses under /admin/email', async () => {
+  const get = async () => (await req('/admin/email', { headers: { cookie: adminCookie } })).text();
+  const change = async (data) => (await form('/admin/email', data, adminCookie)).status;
+  let h = await get();
+  for (const a of ['admin@rubiy.de', 'seller@rubiy.de', 'partner@rubiy.de']) assert.ok(h.includes(`value="${a}"`), a);
+  assert.ok(!(await (await req('/admin/email')).text()).includes('seller@rubiy.de'), 'signed out sees no list');
+  assert.ok((await (await req('/partner/bedingungen')).text()).includes('partner@rubiy.de'));
+  assert.equal(await change({ action: 'add', address: 'Halo@Rubiy.de', use: 'partner' }), 303);
+  assert.equal(await change({ action: 'add', address: 'halo@rubiy.de', use: 'none' }), 400);
+  assert.equal(await change({ action: 'add', address: 'bukan-email', use: 'none' }), 400);
+  assert.ok((await (await req('/partner/bedingungen')).text()).includes('halo@rubiy.de'));
+  h = await get();
+  const id = h.split('<form').find((x) => x.includes('value="halo@rubiy.de"')).match(/name="id" value="([^"]+)"/)[1];
+  assert.equal(await change({ action: 'save', id, address: 'info@rubiy.de', use: 'none' }), 303);
+  assert.ok((await get()).includes('value="info@rubiy.de"'));
+  assert.equal(await change({ action: 'delete', id }), 303);
+  assert.ok(!(await get()).includes('info@rubiy.de'));
 });

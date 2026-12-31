@@ -30,7 +30,7 @@ export function saleLines(o) {
 }
 
 const SELLER = ['operator', 'person', 'street', 'zip', 'city', 'country', 'email', 'vatId', 'taxNo', 'register'];
-const sellerOf = (imp) => Object.fromEntries(SELLER.map((k) => [k, imp?.[k]]).filter(([, v]) => v));
+const sellerOf = (imp, env) => Object.fromEntries(SELLER.map((k) => [k, (k === 'email' && env.SELLER_EMAIL) || imp?.[k]]).filter(([, v]) => v));
 /** What § 14 of the German VAT Act asks of the seller; the admin page says what is still missing. */
 export const sellerGaps = (imp) => [['name', imp?.operator || imp?.person], ['street', imp?.street], ['city', imp?.zip && imp?.city], ['taxNo', imp?.taxNo || imp?.vatId], ['taxMode', imp?.taxMode]].filter(([, v]) => !v).map(([k]) => k);
 // VAT is stated only when the owner has said that the shop charges it (a stated VAT amount is owed, § 14c).
@@ -73,7 +73,7 @@ export async function invoiceOf(env, o) {
   return open(env, o.id, async () => {
     const imp = (await getJSON(env.DATA, 'config/impressum.json')) || {};
     const s = saleLines(o);
-    return { kind: 'invoice', order: o.id, paidAt: at, lang: o.lang || 'de', country: o.country, currency: 'EUR', seller: sellerOf(imp), buyer: buyerOf(o), ...s, tax: taxOf(imp, Number(o.vatRate), s.total), capture: o.paypal?.capture || '', ...(o.brand ? { shop: o.brand.name } : {}) };
+    return { kind: 'invoice', order: o.id, paidAt: at, lang: o.lang || 'de', country: o.country, currency: 'EUR', seller: sellerOf(imp, env), buyer: buyerOf(o), ...s, tax: taxOf(imp, Number(o.vatRate), s.total), capture: o.paypal?.capture || '', ...(o.brand ? { shop: o.brand.name } : {}) };
   });
 }
 
@@ -96,7 +96,7 @@ export async function refundOf(env, o, refund) {
 export const feeInvoice = (env, p, back = null) => (p?.shop?.paid?.usd > 0 ? open(env, `WL-${p.id}${back ? '~back' : ''}`, async () => {
   const imp = (await getJSON(env.DATA, 'config/impressum.json')) || {}, s = p.shop, usd = s.paid.usd, first = back && (await feeInvoice(env, p));
   if (first) { const { v, ref, no, at, ...same } = first; return { ...same, kind: 'cancel', of: { no, at }, paidAt: back.at, capture: back.id || '' }; }
-  return { kind: 'fee', order: `WL-${p.id}`, paidAt: s.paid.at, lang: p.lang || 'en', country: p.country, currency: 'USD', seller: sellerOf(imp), buyer: [p.company, p.name, s.street, [s.zip, s.city].filter(Boolean).join(' '), p.country, s.vat].filter(Boolean),
+  return { kind: 'fee', order: `WL-${p.id}`, paidAt: s.paid.at, lang: p.lang || 'en', country: p.country, currency: 'USD', seller: sellerOf(imp, env), buyer: [p.company, p.name, s.street, [s.zip, s.city].filter(Boolean).join(' '), p.country, s.vat].filter(Boolean),
     lines: [{ name: `White label · ${s.pkg === 'maison' ? 'Maison' : 'Studio'}`, detail: s.name, qty: 1, item: usd, ship: 0, amount: usd }], goods: usd, shipping: 0, total: usd,
     tax: taxOf({ taxMode: imp.taxMode === 'vat' && p.country !== 'DE' ? '' : imp.taxMode }, 0.19, usd), capture: s.paid.capture || '' };
 }) : null);

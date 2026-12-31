@@ -72,7 +72,7 @@ export async function chat(request, env) {
   const ip = request.headers.get('cf-connecting-ip') || 'x';
   if (limited(ip, 40)) return json({ error: 'SLOW' }, 429, { 'retry-after': '60' });
   const kb = await kbOf(env, lang);
-  if (!kb) return json({ a: SORRY[lang].replace('{mail}', 'support@rubiy.de'), src: 'none' });
+  if (!kb) return json({ a: SORRY[lang].replace('{mail}', env.CONTACT_EMAIL || 'support@rubiy.de'), src: 'none' });
   const v = kbs.get(slot(env, lang)).v;
 
   // 1. the same question asked before (normalised) → the stored answer
