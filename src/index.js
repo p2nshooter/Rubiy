@@ -1,3 +1,4 @@
+import { arah } from './arah.js';
 // rubiy.de – Worker entry: pages (German at the root, ten more languages under /<code>, see src/langs.js), shop API, PayPal and Printify webhooks, the owner's
 // /admin, and one cron (every 15 minutes) for order repair, rates, webhooks and backups.
 // A partner's own shop (white label) at <address>.rubiy.de is the same shop under the partner's name: see `brandShop` below.
@@ -289,6 +290,7 @@ async function handle(request, env) {
   if (slug === 'cdn') return fetch(request); // never ours: the pictures' own address (deploy.yml also keeps it off this Worker)
   if (slug && slug !== 'www') return brandShop(request, env, url, slug);
   if (path === '/ebay/declined') return ebayReturn(false);
+  if (!env.BRAND) { const a = await arah(request, path, split(path).rest); if (a) return a; }
   if (LEGACY[path]) return Response.redirect(`${url.origin}${LEGACY[path]}`, 301);
   if (GONE.test(path)) return privateRes(env, P.notFound(env, split(path).lang), 410);
   if (path.length > 1 && path.endsWith('/')) return Response.redirect(`${url.origin}${path.replace(/\/+$/, '')}${url.search}`, 301);
