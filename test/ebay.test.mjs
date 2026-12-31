@@ -16,3 +16,13 @@ test('eBay account deletion: challenge answered, notice acknowledged', async () 
   assert.equal((await worker.fetch(new Request(at), env)).status, 400);
   assert.equal((await worker.fetch(new Request(`${at}?challenge_code=x`), { SITE_URL: env.SITE_URL })).status, 503);
 });
+
+test('eBay RuName addresses: privacy, accepted, declined', async () => {
+  const get = (p) => worker.fetch(new Request(`https://rubiy.de${p}`), env);
+  assert.equal((await get('/privacy-policy')).headers.get('location'), 'https://rubiy.de/en/datenschutz');
+  for (const u of ['/api/ebay/callback?code=SECRETCODE&expires_in=299', '/ebay/declined']) {
+    const r = await get(u);
+    assert.equal(r.status, 200);
+    assert.ok(!(await r.text()).includes('SECRETCODE'));
+  }
+});
