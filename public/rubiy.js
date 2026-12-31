@@ -240,7 +240,14 @@ async function configurator() {
   const bootEl = $('#boot');
   if (!bootEl) return;
   const boot = JSON.parse(bootEl.textContent);
-  const { work, offers } = boot;
+  const { work } = boot;
+  // The product list comes as its own cached file; a busy first request is simply asked again.
+  let offers = boot.offers || [];
+  for (let i = 0; boot.offersUrl && !offers.length && i < 3; i += 1) {
+    const r = await fetch(boot.offersUrl).catch(() => null);
+    if (r?.ok) offers = await r.json().catch(() => []);
+    else await new Promise((done) => setTimeout(done, 700 * (i + 1)));
+  }
   const el = {
     country: $('[data-country]'), groups: $('[data-groups]'), products: $('[data-products]'), variant: $('[data-variant]'), qty: $('[data-qty]'),
     price: $('[data-price]'), split: $('[data-price-split]'), add: $('[data-add]'), eta: $('[data-eta]'), material: $('[data-material]'), empty: $('[data-empty]'),

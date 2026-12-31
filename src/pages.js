@@ -13,7 +13,7 @@ import { brandStyle, keep, letterIcon, logoUrl } from './brand.js';
 const cdnOf = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 const siteOf = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 export const pre = (lang) => (lang === 'de' ? '' : `/${lang}`);
-export const VERSION = '20261231a';
+export const VERSION = '20261231b';
 // Version of the watermark on the public pictures (studio/derive.mjs WATERMARK_VERSION): part of their address, because
 // browsers and the CDN keep them for a year.
 export const WM = 'wm=2';
@@ -219,7 +219,7 @@ export function workPage(env, lang, w, ctx) {
   const p = pre(lang);
   const paras = workStory(w, lang).split(/\n\n+/).map((x) => `<p>${esc(x)}</p>`).join('');
   const countries = EU.map((c) => `<option value="${c}" ${c === ctx.country ? 'selected' : ''}>${esc(COUNTRIES[c][lang])}</option>`).sort((a, b) => a.localeCompare(b, lang)).join('');
-  const boot = { work: { id: w.id, title: workTitle(w, lang), w: w.w, h: w.h, orient: w.orient, gallery: w.gallery }, country: ctx.country, offers: ctx.boot || ctx.offers, lang, printful: Boolean(ctx.printful) };
+  const boot = { work: { id: w.id, title: workTitle(w, lang), w: w.w, h: w.h, orient: w.orient, gallery: w.gallery }, country: ctx.country, offers: [], offersUrl: ctx.shape ? `/boot/${lang}/${ctx.shape}.json` : '', lang, printful: Boolean(ctx.printful) };
   const body = `<article class="work" style="--hall:${g.color}">
 <div class="work-art"><figure class="frame gilded zoomable">${img(env, w, 'w', '', true, lang)}</figure>
 <p class="work-tools"><span>${esc(t.format[w.orient])}</span><span>${esc(t.hall)} ${g.hall} · ${esc(g.name[lang])}</span></p></div>

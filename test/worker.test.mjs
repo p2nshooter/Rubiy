@@ -238,6 +238,8 @@ test('work page: the script gets every product with its blueprint, and /p/<count
   await env.DATA.put('works/moderne-90.json', JSON.stringify({ id: 'moderne-90', gallery: 'moderne', w: 1600, h: 1600, mw: 6400, mh: 6400, orient: 'S', title: { de: 'Probe', en: 'Test', fr: 'Essai' }, story: { de: 'Text.', en: 'Text.', fr: 'Texte.' } }));
   const html = await (await req('/werk/moderne-90')).text();
   const boot = JSON.parse(html.match(/<script type="application\/json" id="boot">(.*?)<\/script>/s)[1]);
+  assert.ok(html.length < 60_000, 'the work page stays light');
+  boot.offers = await (await req(boot.offersUrl)).json();
   const mug = boot.offers.find((o) => o.key === 'tasse');
   assert.ok(mug, 'the mug is offered');
   assert.equal(mug.bp, 441, 'the script keys prices by line and blueprint');

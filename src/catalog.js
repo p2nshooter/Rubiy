@@ -111,6 +111,11 @@ export function offers(env, work, catalog, rates, country, lang = 'de') {
 // The print file Printify receives is enlarged when it is fetched (src/print.js): the 100-dpi rule counts that size.
 const artOf = (work) => { const [mw, mh] = printSize(work.mw || work.w, work.mh || work.h); return { w: work.w, h: work.h, mw, mh, orient: work.orient }; };
 
+// The product list is the same for every work of one size, so it is one cached file per size (owner, 31 Dec 2026: static),
+// not 170 KB rebuilt inside every work page (that broke the CPU limit: error 1102).
+export const shapeKey = (work) => { const a = artOf(work); return `${a.w}x${a.h}-${a.mw}x${a.mh}-${a.orient || 'S'}`; };
+export const shapeWork = (key) => { const [, w, h, mw, mh, orient] = key.match(/^(\d+)x(\d+)-(\d+)x(\d+)-([A-Z])$/); return { w: +w, h: +h, mw: +mw, mh: +mh, orient }; };
+
 export function staticOffers(work, catalog, lang = 'de') {
   if (!catalog) return [];
   const art = artOf(work);

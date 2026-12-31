@@ -22,8 +22,6 @@ not_found_handling = "none"
 # Pages, API and admin run in the Worker; fonts, CSS and scripts come straight from the asset store.
 run_worker_first = ["/*", "!/fonts/*", "!/rubiy.css", "!/rubiy.js", "!/match.js", "!/boot.js", "!/konto.js", "!/partner.js", "!/partner.css", "!/admin.js", "!/panel.css", "!/dokumen.css", "!/cetak.js", "!/img/*", "!/favicon.ico"]
 
-[ai]
-binding = "AI"
 
 # Print files are enlarged only when fetched (src/print.js): Images free plan, 5,000 unique transformations a month,
 # never billed – past the limit the original is served.

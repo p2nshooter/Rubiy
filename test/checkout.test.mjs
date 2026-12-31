@@ -214,6 +214,7 @@ test('Printful: refused at checkout while the shop does not sell Printful, price
   const page = await (await req('/werk/moderne-90')).text();
   const boot = JSON.parse(page.match(/<script type="application\/json" id="boot">([\s\S]*?)<\/script>/)[1]);
   assert.equal(boot.printful, true);
+  boot.offers = await (await req(boot.offersUrl)).json(); // the product list is its own cached file
   const o = boot.offers.find((x) => x.key === 'pf19');
   assert.equal(o.provider, 'printful');
   assert.equal(o.kind, 'mug');

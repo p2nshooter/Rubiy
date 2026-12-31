@@ -5,7 +5,7 @@
 import { html, json, esc } from './util.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { EU } from './pricing.js';
-import { loadIndex, loadCatalog, loadRates, loadWork, offers, staticOffers, priceTable } from './catalog.js';
+import { loadIndex, loadCatalog, loadRates, loadWork, offers, staticOffers, priceTable, shapeKey, shapeWork } from './catalog.js';
 import { shopOn } from './printful-shop.js';
 import * as P from './pages.js';
 import * as C from './content.js';
@@ -112,7 +112,7 @@ async function routePage(request, env, url, lang, rest) {
     // The page script needs every product that suits the work (with its Printify blueprint) and takes the prices of the
     // visitor's country from /p/<country>.json – the same formula as checkout, so a country change needs no reload.
     const ctx = {
-      country, offers: priced, boot: rates ? staticOffers(work, catalog, lang) : [], printful: shopOn(env), paypal: paypalReady(env) && !env.BRAND?.demo, catalogReady: Boolean(catalog && rates),
+      country, offers: priced, shape: rates && catalog ? shapeKey(work) : '', printful: shopOn(env), paypal: paypalReady(env) && !env.BRAND?.demo, catalogReady: Boolean(catalog && rates),
       lowPrice: all.length ? Math.min(...all) : null, highPrice: all.length ? Math.max(...all) : null,
     };
     return pageRes(env, P.workPage(env, lang, work, ctx), 200, { vary: 'cf-ipcountry' });
@@ -267,6 +267,17 @@ async function brandShop(request, main, url, slug) {
 // Closed for good (owner, 30 Dec 2026): these addresses answer 410 Gone, so search engines drop them.
 const GONE = /^(?:\/(?:ar|en|es|fr|hi|id|ja|ko|pt|zh))?\/(?:nft|pruefen)(?:\/|$)|^\/api\/nft(?:\/|$)/;
 
+// Computed once, then served as a file from the edge cache.
+async function bootFile(env, request, lang, shape) {
+  const cache = globalThis.caches?.default;
+  const hit = await cache?.match(request).catch(() => null);
+  if (hit) return hit;
+  const list = staticOffers(shapeWork(shape), await loadCatalog(env), lang);
+  const res = json(list, 200, { 'cache-control': list.length ? 'public, max-age=600' : 'no-store', 'x-robots-tag': 'noindex' });
+  if (list.length) await cache?.put(request, res.clone()).catch(() => null);
+  return res;
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
   let path = url.pathname;
@@ -280,6 +291,8 @@ async function handle(request, env) {
   if (path === '/admin' || path.startsWith('/admin/')) return admin(request, env, path);
   let m;
   if (path === '/sitemap.xml') return sitemap(env);
+  m = path.match(/^\/boot\/([a-z]{2})\/(\d{2,5}x\d{2,5}-\d{2,5}x\d{2,5}-[A-Z])\.json$/);
+  if (m && LANGS.includes(m[1])) return bootFile(env, request, m[1], m[2]);
   m = path.match(/^\/(p|harga)\/([A-Z]{2})\.json$/);
   if (m) {
     // Prices of every product line for one delivery country: { "<line>:<blueprint>": { "<variant>": euro } } (/p/,
