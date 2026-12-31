@@ -20,7 +20,7 @@ import { invoicePage, noInvoicePage, parcelsOf } from './invoice.js';
 import { documentsOf } from './invoices.js';
 import * as M from './member.js';
 import { chat } from './chat.js';
-import { ebayDeletion, EBAY_PATH } from './ebay.js';
+import { ebayDeletion, ebayReturn, EBAY_PATH } from './ebay.js';
 import { buildKB } from './kb.js';
 import * as PP from './partner-pages.js';
 import { partnerApi } from './partner.js';
@@ -30,7 +30,7 @@ import { LANGS, META, langForCountry } from './langs.js';
 import { brandEnv, brandIndex, brandOf, dress, renamed, shopHost, slugOf } from './brand.js';
 import { closedPage, feePage, whiteLabel } from './brand-pages.js';
 
-const LEGACY = { '/legal/impressum.html': '/impressum', '/legal/agb.html': '/agb', '/legal/datenschutz.html': '/datenschutz', '/index.html': '/', '/legal': '/impressum' };
+const LEGACY = { '/privacy-policy': '/en/datenschutz', '/legal/impressum.html': '/impressum', '/legal/agb.html': '/agb', '/legal/datenschutz.html': '/datenschutz', '/index.html': '/', '/legal': '/impressum' };
 
 function csp(env) {
   const cdn = new URL(P.cdnOf(env)).origin;
@@ -172,6 +172,7 @@ async function routePage(request, env, url, lang, rest) {
 async function routeApi(request, env, url, path) {
   const method = request.method;
   if (path === EBAY_PATH) return ebayDeletion(request, env); // eBay calls server to server: before the Origin check
+  if (path === '/api/ebay/callback') return ebayReturn(true);
   let m = path.match(/^\/api\/offers\/([a-z-]+-\d{2,4})$/);
   if (m && method === 'GET') {
     const work = await loadWork(env, m[1]);
@@ -286,6 +287,7 @@ async function handle(request, env) {
   const slug = env.BRAND ? '' : slugOf(env, url.hostname);
   if (slug === 'cdn') return fetch(request); // never ours: the pictures' own address (deploy.yml also keeps it off this Worker)
   if (slug && slug !== 'www') return brandShop(request, env, url, slug);
+  if (path === '/ebay/declined') return ebayReturn(false);
   if (LEGACY[path]) return Response.redirect(`${url.origin}${LEGACY[path]}`, 301);
   if (GONE.test(path)) return privateRes(env, P.notFound(env, split(path).lang), 410);
   if (path.length > 1 && path.endsWith('/')) return Response.redirect(`${url.origin}${path.replace(/\/+$/, '')}${url.search}`, 301);
