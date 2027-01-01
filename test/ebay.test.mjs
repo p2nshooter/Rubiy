@@ -42,7 +42,8 @@ test('eBay OAuth: only a state from the admin is exchanged, once; the refresh to
   globalThis.fetch = async () => Response.json({ refresh_token: 'r1', refresh_token_expires_in: 100 });
   try { assert.equal((await ebayCallback(back, e)).status, 200); } finally { globalThis.fetch = real; }
   assert.equal(JSON.parse(mem.get('private/ebay-sandbox.json')).refresh_token, 'r1');
-  assert.equal((await ebayCallback(back, e)).status, 400);
+  assert.equal((await ebayCallback(back, e)).status, 200); // a reload: nothing is exchanged again
+  assert.equal((await ebayCallback(new URL('https://rubiy.de/api/ebay/callback?code=c1'), e)).status, 400);
 });
 
 test('eBay orders: read with a fresh token, escaped, nothing stored', async () => {
