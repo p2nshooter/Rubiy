@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { publish, withdraw, merge, adsTab, BATCH } from '../src/ebay-tayang.js';
 import { ebayPage, ebaySave, forbidden, PROMO } from '../src/ebay-shop.js';
-import { feeOf, guard, usPrice, usTitle, usText, firstSize, FREE_ADS } from '../src/ebay-us.js';
+import { feeOf, guard, usPrice, usTitle, usText, firstSize, overLimit, leftOf, FREE_ADS } from '../src/ebay-us.js';
 import { quote, settings, ruled, factorOf, longIn, usdOf, RULE } from '../src/pricing.js';
 import { hargaPage, hargaSave } from '../src/admin-harga.js';
 import { ADMIN_LANGS } from '../src/admin-text.js';
@@ -39,6 +39,16 @@ test('eBay does not answer the fee, or refuses: the ad stays offline and says wh
     assert.equal((await publish(w.e)).done, 0);
     assert.deepEqual(Object.keys(w.live().ads), []);
     assert.match(await adsTab(w.e, 'en', new URL('https://rubiy.de/admin/ebay?tab=iklan')), /eBay 25019/);
+  } finally { w.end(); }
+});
+
+test('above the monthly selling limit an ad waits, it is not called an error', async () => {
+  const no = { errors: [{ errorId: 25002, message: 'A user error has occurred. This listing would cause you to exceed the amount you can list. You can list up to USD 1,250.00 more in total sales this month.' }] };
+  assert.ok(overLimit(no)); assert.equal(leftOf(no), 1250); assert.ok(!overLimit({ errors: [{ errorId: 25002, message: 'Item specific Brand is missing' }] })); assert.equal(leftOf({}), null);
+  const w = world({ 'k:moderne-01:pf3': ad(1, 1555.99), 'k:moderne-02:pf3': ad(2, 5202.99, { fee: null, over: 1 }) }, null, (p) => (p.endsWith('get_listing_fees') ? [no, { status: 400 }] : [{ listingId: '5' }]));
+  try {
+    assert.equal((await publish(w.e)).done, 0); assert.ok(!w.calls.some(([, p]) => p.endsWith('/publish')));
+    const h = await adsTab(w.e, 'id', new URL('https://rubiy.de/admin/ebay?tab=iklan')); assert.match(h, /2 iklan menunggu batas jual/); assert.doesNotMatch(h, /Perlu diperbaiki/);
   } finally { w.end(); }
 });
 

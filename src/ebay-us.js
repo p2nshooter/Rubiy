@@ -88,6 +88,10 @@ export function feeOf(answer) {
   const parts = list.filter((f) => f.feeType !== 'ListingFee').reduce((n, f) => n + left(f), 0), sum = list.filter((f) => f.feeType === 'ListingFee').reduce((n, f) => n + left(f), 0);
   return Math.round(Math.max(parts, sum) * 100) / 100;
 }
+// eBay refuses to name a fee for an ad above the account's monthly selling limit, and says how much may still be listed.
+const limitText = (answer) => (answer?.errors || []).map((x) => `${x.message || ''} ${x.longMessage || ''}`).find((x) => /exceed the (?:amount|number|quantity)/i.test(x)) || '';
+export const overLimit = (answer) => Boolean(limitText(answer));
+export const leftOf = (answer) => { const m = /up to (?:USD|US ?\$|\$) ?([\d.,]+)/i.exec(limitText(answer)); return m ? Number(m[1].replace(/,/g, '').replace(/\.$/, '')) : null; };
 // Which of the finished ads may go online: only free ones, and only as many as the account's monthly limit still takes.
 export function guard(ads, limit, now = Date.now()) {
   // an ad that runs on is renewed by eBay every month and uses a free one again, so every live ad counts; so does one taken down this month
@@ -97,6 +101,7 @@ export function guard(ads, limit, now = Date.now()) {
   // websites and prints take turns, the cheaper first, so the monthly limit is shared between them
   const wait = list.filter((x) => x.offer && x.state !== 'tayang' && x.state !== 'gagal').sort((x, y) => x.price - y.price), sites = wait.filter((x) => x.site), prints = wait.filter((x) => !x.site);
   for (const a of Array.from({ length: Math.max(sites.length, prints.length) }, (_, i) => [sites[i], prints[i]]).flat().filter(Boolean)) {
+    if (a.over) { a.state = 'tahan'; a.why = 'batas'; continue; }
     if (a.fee === null || a.fee === undefined) { a.state = 'cek'; a.why = ''; continue; }
     if (a.fee > 0) { a.state = 'ditolak'; a.why = 'biaya'; continue; }
     if (free + 1 > FREE_ADS) { a.state = 'ditolak'; a.why = 'kuota'; continue; }

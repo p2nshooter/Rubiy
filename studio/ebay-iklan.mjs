@@ -13,7 +13,7 @@ import { loadChoice, forbidden } from '../src/ebay-shop.js';
 import { siteText, siteTitle, advice, SITE_PROMO, WAY, FLOOR } from '../src/websites.js';
 import { merge } from '../src/ebay-tayang.js';
 import { ruled } from '../src/pricing.js';
-import { US_KINDS, usSizes, firstSize, usTitle, usText, usPosition, frameMax, shipKey, material, feeOf } from '../src/ebay-us.js';
+import { US_KINDS, usSizes, firstSize, usTitle, usText, usPosition, frameMax, overLimit, leftOf, shipKey, material, feeOf } from '../src/ebay-us.js';
 
 const START = Date.now(), MINUTES = Number(process.env.MENIT || 45), MOST = Number(process.env.COBA || 1000), SAMPLE = 100;
 const late = () => Date.now() - START > MINUTES * 60_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -158,6 +158,14 @@ async function main() {
   const save = async () => { now = await online(); doc.at = new Date().toISOString(); await r2PutJSON(BUCKET, ADS, doc); };
   const fail = (id, why, x = {}) => { ads[id] = { ...ads[id], ...x, state: 'gagal', why: String(why).slice(0, 160) }; add(`failed: ${String(why).replace(/[^\w ,:-]/g, '').slice(0, 60)}`); };
   let made = 0;
+  delete doc.left;
+  // what eBay would charge for this draft; above the account's monthly limit it says instead how much may still be listed
+  const asks = async (offer) => {
+    const a = await ebay(token, '/sell/inventory/v1/offer/get_listing_fees', { method: 'POST', body: { offers: [{ offerId: offer }] } }), over = overLimit(a.d) ? 1 : undefined, fee = over ? null : feeOf(a.d);
+    if (over && leftOf(a.d) !== null) doc.left = leftOf(a.d);
+    if (!over && fee === null && !count.shown) { count.shown = 1; console.log(`fee answer: ${a.status} ${a.why || 'ok'} · ${(a.d?.errors || []).map((x) => String(x.message).replace(/<[^>]+>/g, ' ').replace(/\S+@\S+|https?:\S+|\d[\d.,]*/g, '#').slice(0, 300)).join(' // ')} · keys ${Object.keys(a.d || {}).join(',')}`); }
+    return { fee, over };
+  };
   const every = Object.keys(c.items), webs = every.filter((x) => x.startsWith('w:')), prints = every.filter((x) => !x.startsWith('w:'));
   for (const id of Array.from({ length: Math.max(webs.length, prints.length) }, (_, i) => [webs[i], prints[i]]).flat().filter(Boolean)) {
     if (late() || made >= MOST) break;
@@ -187,7 +195,11 @@ async function main() {
       if (!ad.img.length) { fail(id, 'no picture yet'); continue; }
       if (forbidden(plain)) { fail(id, 'forbidden words'); continue; }
       const hash = createHash('sha1').update(JSON.stringify([ad, pol, cg.id])).digest('hex');
-      if (old?.hash === hash && old.offer && old.state !== 'gagal' && typeof old.fee === 'number') { add('unchanged'); continue; }
+      if (old?.hash === hash && old.offer && old.state !== 'gagal') {
+        // nothing changed: only an ad without a known fee is asked about again (the limit may have risen, or a new month begun)
+        if (typeof old.fee === 'number' && !old.over) { add('unchanged'); continue; }
+        Object.assign(old, await asks(old.offer), { at: new Date().toISOString() }); add(old.over ? 'above the selling limit' : old.fee === null ? 'fee unknown' : old.fee > 0 ? 'costs money, refused' : 'free'); continue;
+      }
       made += 1;
       const i = await ebay(token, `/sell/inventory/v1/inventory_item/${encodeURIComponent(ad.sku)}`, { method: 'PUT', body: { condition: 'NEW', availability: { shipToLocationAvailability: { quantity: 1 } }, product: { title: ad.title, description: ad.body.replace(/<\/(h\d|li|p)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').slice(0, 3900), imageUrls: ad.img, aspects: ad.details } } });
       if (!i.ok) { fail(id, `eBay ${i.why}`, { title: ad.title, price: ad.price, img: ad.img }); continue; }
@@ -198,10 +210,9 @@ async function main() {
       if (!r.ok) { fail(id, `eBay ${r.why}`, { title: ad.title, price: ad.price, img: ad.img }); continue; }
       offer ||= r.d?.offerId;
       const live = Boolean(now.ads[id] && !now.ads[id].off && now.ads[id].offer === offer);
-      const ask = live ? null : await ebay(token, '/sell/inventory/v1/offer/get_listing_fees', { method: 'POST', body: { offers: [{ offerId: offer }] } }), fee = live ? 0 : feeOf(ask.d);
-      if (fee === null && !count.shown) { count.shown = 1; console.log(`fee answer: ${ask.status} ${ask.why || 'ok'} · ${(ask.d?.errors || []).map((x) => [x.message, x.longMessage, ...(x.parameters || []).map((y) => `${y.name}=${y.value}`)].join(' | ').replace(/<[^>]+>/g, ' ').replace(/\S+@\S+|https?:\S+|\d[\d.,]*/g, '#').slice(0, 500)).join(' // ')} · keys ${Object.keys(ask.d || {}).join(',')} · ${(ask.d?.feeSummaries || []).map((m) => `${Object.keys(m).join(',')} fees ${(m.fees || []).map((f) => f.feeType).join('|') || 'none'} warnings ${(m.warnings || []).map((w) => `${w.errorId} ${String(w.message || '').replace(/[^\w ,.'-]/g, '').slice(0, 160)}`).join(' / ') || 'none'}`).join(' ;; ')}`); }
-      ads[id] = { sku: ad.sku, ...(ad.site ? { site: 1 } : {}), kind: ad.kind, title: ad.title, price: ad.price, size: ad.size || '', img: ad.img, offer, fee, hash, state: 'cek', why: '', at: new Date().toISOString() };
-      add(fee === null ? 'fee unknown' : fee > 0 ? 'costs money, refused' : 'free');
+      const { fee, over } = live ? { fee: 0 } : await asks(offer);
+      ads[id] = { sku: ad.sku, ...(ad.site ? { site: 1 } : {}), kind: ad.kind, title: ad.title, price: ad.price, size: ad.size || '', img: ad.img, offer, fee, ...(over ? { over: 1 } : {}), hash, state: 'cek', why: '', at: new Date().toISOString() };
+      add(over ? 'above the selling limit' : fee === null ? 'fee unknown' : fee > 0 ? 'costs money, refused' : 'free');
       if (made % 10 === 0) await save();
     } catch (x) { fail(id, x.message.replace(/Bearer \S+/g, '')); }
   }
