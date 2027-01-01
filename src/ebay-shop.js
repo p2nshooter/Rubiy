@@ -13,6 +13,7 @@ import { pfProducts, pfName } from './printful-shop.js';
 import { KINDS, KIND_NAMES } from './printful.js';
 import { account, orders, ebayMode, nftReady, NFT_RULE } from './ebay.js';
 import { WM } from './pages.js';
+import { US_FEE, FREE_ADS, US_KINDS, usd, usSizes, firstSize, usTitle, usText } from './ebay-us.js';
 import { loadSites, siteTitle, siteText, siteLang, advice, SITE_PROMO, WAYS, WAY, FLOOR } from './websites.js';
 
 const KEY = 'config/ebay-jual.json';
@@ -95,10 +96,11 @@ const T = {
 };
 
 const num = (v, d, lo, hi) => { const n = Number(String(v ?? '').replace(',', '.')); return v !== '' && v != null && Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n * 100) / 100)) : d; };
+// Since 1 Jan 2027 the ads are for eBay.com in US dollars (owner: „Pake USD aja“); settings saved before that (v 1) were for eBay.de.
 export async function loadChoice(env) {
-  const d = (await getJSON(env.DATA, KEY).catch(() => null)) || {};
-  const market = MARKETS[d.market] ? d.market : 'EBAY_DE';
-  return { items: d.items || {}, edit: d.edit || {}, market, lang: PROMO[d.lang] ? d.lang : MARKETS[market][1], promo: { ...PROMO, ...(d.promo || {}) }, fee: { ...FEE, ...(d.fee || {}) } };
+  const d = (await getJSON(env.DATA, KEY).catch(() => null)) || {}, now = d.v >= 2;
+  const market = now && MARKETS[d.market] ? d.market : 'EBAY_US', usa = market === 'EBAY_US';
+  return { v: 2, items: d.items || {}, edit: d.edit || {}, market, cur: usa ? 'USD' : 'EUR', lang: now && PROMO[d.lang] ? d.lang : MARKETS[market][1], promo: { ...PROMO, ...(d.promo || {}) }, fee: { ...(usa ? US_FEE : FEE), ...(now ? d.fee || {} : {}) }, contoh: d.contoh || '' };
 }
 const store = (env, d) => putJSON(env.DATA, KEY, { ...d, updated: new Date().toISOString() });
 const ID = /^(?:k:([a-z-]+-\d{2,4}):([a-z-]{3,30}|pf\d{1,6})|(?:py|pf)-\d{1,12}-[\w-]{1,40}|w:([a-z0-9-]+(?:\.[a-z0-9-]+)+))$/;

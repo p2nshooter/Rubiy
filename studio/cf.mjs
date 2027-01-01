@@ -30,6 +30,7 @@ export async function r2Put(bucket, key, body, type = 'application/octet-stream'
   const r = await call(`/accounts/${ACC}/r2/buckets/${bucket}/objects/${encodeURI(key)}`, { method: 'PUT', body, headers: { 'content-type': type, ...extra } });
   if (!r?.ok) throw new Error(`r2 put ${bucket}/${key}: ${r?.status} ${(await r?.text?.().catch(() => ''))?.slice(0, 200)}`);
 }
+export const r2Delete = (bucket, key) => call(`/accounts/${ACC}/r2/buckets/${bucket}/objects/${encodeURI(key)}`, { method: 'DELETE' });
 export async function r2Get(bucket, key) {
   const r = await call(`/accounts/${ACC}/r2/buckets/${bucket}/objects/${encodeURI(key)}`);
   if (r?.status === 404) return null;
