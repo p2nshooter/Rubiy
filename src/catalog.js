@@ -78,12 +78,14 @@ export function bpFor(l, work) {
   return work.orient === 'L' && l.bpLandscape ? l.bpLandscape : l.bp;
 }
 
-export function offers(env, work, catalog, rates, country, lang = 'de') {
+// `only`: just this product line (or 'pf<id>'), for lists that show one product on many works.
+export function offers(env, work, catalog, rates, country, lang = 'de', only = '') {
   if (!catalog || !rates || !EU.includes(country)) return [];
   const s = settings(env, rates?.pricing);
   const art = artOf(work);
   const out = [];
   for (const l of LINES) {
+    if (only && l.key !== only) continue;
     const bp = bpFor(l, work);
     const c = catalog.lines[`${l.key}:${bp}`];
     if (!c) continue;
@@ -104,7 +106,9 @@ export function offers(env, work, catalog, rates, country, lang = 'de') {
       provider: 'printify', from: variants[0].price, variants,
     });
   }
-  return [...out, ...pfOffers(env, catalog, rates, country, work, art, variantLabel, lang)];
+  if (only && !isPf(only)) return out;
+  const pf = only ? { printful: { products: (catalog.printful?.products || []).filter((p) => `pf${p.id}` === only) } } : catalog;
+  return [...out, ...pfOffers(env, pf, rates, country, work, art, variantLabel, lang)];
 }
 
 // Static site: the products that suit a work, without prices (prices come per country from priceTable).
