@@ -60,3 +60,16 @@ test('Facebook counts as connected through Buffer', async () => {
   const buf = async (url, init) => Response.json(String(init?.body || '').includes('organizations') ? { data: { account: { organizations: [{ id: 'o' }] } } } : { data: { channels: [{ service: 'facebook', name: 'Rubiy Official' }] } });
   assert.deepEqual((await checkAll(env, buf)).find(([n]) => n === 'Facebook'), ['Facebook', true, 'Rubiy Official (Buffer)']);
 });
+
+test('Pinterest takes one product board per post, in turn', async () => {
+  const seen = [];
+  const buf = async (url, init) => {
+    const b = String(init?.body || '');
+    if (String(url).includes('uploads')) return Response.json({ id: 'u' });
+    if (b.includes('createPost')) { seen.push(JSON.parse(b).variables.input.metadata.pinterest.boardServiceId); return Response.json({ data: { createPost: { post: { id: 'p' } } } }); }
+    if (b.includes('channels')) return Response.json({ data: { channels: [{ id: 'c', service: 'pinterest', metadata: { boards: [{ serviceId: '1', name: 'RUBIY MUGS' }, { serviceId: '2', name: 'Rubiy Canvas Prints' }] } }] } });
+    return Response.json({ data: { account: { organizations: [{ id: 'o' }] } } });
+  };
+  for (const h of ['14', '15', '16']) assert.equal((await postNow(env, 'pinterest', { f: buf, now: at(h) })).ok, true);
+  assert.deepEqual(seen, ['2', '1', '2']);
+});

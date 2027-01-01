@@ -5,6 +5,7 @@ import { getJSON, putJSON } from './store.js';
 import { enc } from './util.js';
 import { loadIndex, loadWork } from './catalog.js';
 import { workTitle, workStory } from './worktext.js';
+import { KIND_NAMES } from './printful.js';
 
 const CONFIG = 'autopost/config.json', STATE = 'autopost/state.json', KEYS = 'autopost/keys.json';
 const G = 'https://graph.facebook.com/v26.0', TH = 'https://graph.threads.net', BUF = 'https://api.buffer.com';
@@ -98,24 +99,37 @@ export async function bufferChannels(f, who, key) {
   return { org, list: (d.channels || []).filter((c) => !c.isDisconnected && !c.isLocked) };
 }
 export const rubiyBoard = (c) => (c.metadata?.boards || []).find((b) => /rubiy/i.test(b.name));
+// Pinterest (owner, 2 Jan 2027): one board per product, in turn.
+export const BOARDS = Object.fromEntries(Object.entries({ canvas: 'CANVAS PRINTS', 'framed-canvas': 'FRAMED CANVAS', poster: 'POSTERS', 'framed-poster': 'FRAMED PRINTS', acrylic: 'ACRYLIC BLOCKS', tapestry: 'WALL TAPESTRIES', clock: 'WALL CLOCKS', pillow: 'CUSHION COVERS', blanket: 'BLANKETS', tshirt: 'T-SHIRTS', hoodie: 'HOODIES', sweatshirt: 'SWEATSHIRTS', tote: 'TOTE BAGS', 'phone-case': 'PHONE CASES', mug: 'MUGS', bottle: 'BOTTLES', website: 'WEBSITE' }).map(([k, v]) => [k, `RUBIY ${v}`]));
+const norm = (x) => String(x).toUpperCase().replace(/[^A-Z]/g, '');
+export const boardOf = (c, kind) => (c.metadata?.boards || []).find((b) => norm(b.name) === norm(BOARDS[kind]));
+function nextBoard(chan, turn) {
+  const all = Object.keys(BOARDS);
+  for (let i = 0; i < all.length; i += 1) {
+    const n = (turn + i) % all.length, board = boardOf(chan, all[n]);
+    if (board) return { board, kind: all[n], turn: (n + 1) % all.length };
+  }
+  return { board: rubiyBoard(chan) };
+}
 const blocked = (msg) => Object.assign(new Error(msg), { long: true });
 
 // The first stored Buffer account that holds this network.
-async function viaBuffer({ f, keys }, ch, p) {
+async function viaBuffer({ env, f, keys, lang, turn = 0 }, ch, p) {
   const who = CHANNELS[ch].name;
   for (const key of keys.buffer) {
     const { org, list } = await bufferChannels(f, who, key);
     const chan = list.find((c) => c.service === ch);
     if (!chan) continue;
-    const board = ch === 'pinterest' ? rubiyBoard(chan) : null;
-    if (ch === 'pinterest' && !board) throw blocked('Pinterest: create a board named "Rubiy" first');
+    const pick = ch === 'pinterest' ? nextBoard(chan, turn) : {}, board = pick.board;
+    if (pick.kind) p = await compose(env, ch, p.id, lang, pick.kind);
+    if (ch === 'pinterest' && !board) throw blocked('Pinterest: create the RUBIY boards first');
     const up = await api(f, who, 'https://uploads.buffer.com/uploads/url', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', prefer: 'wait=25' }, body: JSON.stringify({ url: p.image, metadata: { filename: `${p.id}.jpg`, organizationId: org } }) });
     if (!up.id || up.status === 'processing') throw new Error(`${who}: Buffer is still fetching the picture`);
     const metadata = { pinterest: board && { boardServiceId: board.serviceId, title: p.title.slice(0, 98), url: p.url }, facebook: { type: 'post' }, tiktok: { isAiGenerated: true } }[ch];
     const res = (await gql(f, who, key, 'mutation($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id externalLink } } ... on MutationError { message } } }',
       { input: { channelId: chan.id, schedulingType: 'automatic', mode: 'shareNow', text: p.text, assets: [{ image: { id: up.id, metadata: { altText: p.title } } }], metadata: { [ch]: metadata } } })).createPost || {};
     if (!res.post?.id) throw new Error(`${who}: ${String(res.message || 'refused').slice(0, 180)}`);
-    return { url: res.post.externalLink || '' };
+    return { url: res.post.externalLink || '', turn: pick.turn, board: board?.name };
   }
   throw blocked(`${who}: no ${who} account in the stored Buffer account`);
 }
@@ -135,12 +149,14 @@ const SEND = {
 // ── the post itself ──
 const CTA = { en: 'Art print', de: 'Als Kunstdruck', fr: 'En tirage d’art', id: 'Cetak seninya' };
 const TAGS = ['WallArt', 'ArtPrint', 'AIArt', 'HomeDecor', 'Rubiy'];
-export async function compose(env, ch, id, lang) {
+export async function compose(env, ch, id, lang, kind) {
   const work = await loadWork(env, id);
   if (!work) throw new Error(`work ${id} not found`);
   const site = String(env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
-  const url = `${site}${lang === 'de' ? '' : `/${lang}`}/werk/${id}`, title = workTitle(work, lang);
-  const tail = `${CTA[lang] || CTA.en}: ${url}\n\n${TAGS.slice(0, CHANNELS[ch].tags).map((t) => `#${t}`).join(' ')}`;
+  const home = `${site}${lang === 'de' ? '' : `/${lang}`}`, web = kind === 'website';
+  const word = KIND_NAMES[kind]?.[lang] || KIND_NAMES[kind]?.en;
+  const url = web ? home : `${home}/werk/${id}`, title = web ? 'Rubiy – online art gallery' : [workTitle(work, lang), word].filter(Boolean).join(' – ');
+  const tail = `${web ? 'Website' : word || CTA[lang] || CTA.en}: ${url}\n\n${TAGS.slice(0, CHANNELS[ch].tags).map((t) => `#${t}`).join(' ')}`;
   let head = `${title}\n\n${workStory(work, lang).split('\n')[0]}`;
   const room = CHANNELS[ch].max - tail.length - 2;
   if (head.length > room) head = `${head.slice(0, room - 1).trimEnd()}…`;
@@ -161,7 +177,7 @@ export async function postNow(env, ch, { f = fetch, sleep = wait, now = new Date
   await putJSON(env.DATA, STATE, st); // claimed first: an overlapping run does not post again
   let res, error = '';
   try {
-    res = await SEND[ch]({ env, f, sleep, keys, pending: s.pending?.container }, await compose(env, ch, id, cfg.lang));
+    res = await SEND[ch]({ env, f, sleep, keys, pending: s.pending?.container, lang: cfg.lang, turn: s.turn }, await compose(env, ch, id, cfg.lang));
   } catch (e) {
     error = e.message;
     s.wait = +now + (e.long ? 6 : 1) * HOUR;
@@ -172,10 +188,11 @@ export async function postNow(env, ch, { f = fetch, sleep = wait, now = new Date
     if (!error) {
       const day = berlin(now);
       delete s.pending; delete s.wait;
+      if (res.turn !== undefined) s.turn = res.turn;
       s.done = [...done, id].slice(-1000);
       s.n = s.day === day ? s.n + 1 : 1; s.day = day;
     }
-    st.log = [{ at: now.toISOString(), ch, id, ok: !error, url: res?.url || '', msg: error }, ...st.log].slice(0, 30);
+    st.log = [{ at: now.toISOString(), ch, id, ok: !error, url: res?.url || '', msg: error || res?.board || '' }, ...st.log].slice(0, 30);
   }
   s.error = error;
   await putJSON(env.DATA, STATE, st);
@@ -230,6 +247,10 @@ export async function saveTokens(env, { buffer, meta, threads }, f = fetch) {
   await putJSON(env.DATA, STATE, st);
   return bad.join(' · ');
 }
+const boardReport = (c) => {
+  const miss = Object.keys(BOARDS).filter((k) => !boardOf(c, k)), all = Object.keys(BOARDS).length;
+  return ` (boards ${all - miss.length}/${all}${miss.length ? `, ✗ ${miss.map((k) => BOARDS[k]).join(', ')}` : ' ✓'})`;
+};
 export async function checkAll(env, f = fetch) {
   const k = await creds(env), out = [];
   const t = async (name, fn) => { try { out.push([name, true, await fn()]); } catch (e) { out.push([name, false, e.message]); } };
@@ -246,7 +267,7 @@ export async function checkAll(env, f = fetch) {
   });
   await t('Buffer', async () => {
     need(k.buffer.length);
-    return (await inBuffer()).map((c) => `${c.service}: ${c.name}${c.service === 'pinterest' ? (rubiyBoard(c) ? ' (board Rubiy ✓)' : ' (board "Rubiy" ✗)') : ''}`).join(', ') || '–';
+    return (await inBuffer()).map((c) => `${c.service}: ${c.name}${c.service === 'pinterest' ? boardReport(c) : ''}`).join(', ') || '–';
   });
   return out;
 }
