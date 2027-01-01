@@ -24,6 +24,7 @@ import * as M from './member.js';
 import { chat } from './chat.js';
 import { ebayDeletion, ebayCallback, ebayDeclined, EBAY_PATH } from './ebay.js';
 import { buildKB } from './kb.js';
+import { autopostTick, socialImage } from './autopost.js';
 import * as PP from './partner-pages.js';
 import { partnerApi } from './partner.js';
 import { shopApi } from './brand-partner.js';
@@ -290,6 +291,8 @@ async function handle(request, env) {
   if (slug === 'cdn') return fetch(request); // never ours: the pictures' own address (deploy.yml also keeps it off this Worker)
   if (slug && slug !== 'www') return brandShop(request, env, url, slug);
   if (path === '/ebay/declined') return ebayDeclined();
+  const pic = !env.BRAND && path.match(/^\/social\/([a-z-]+-\d{2,4})\.jpg$/); // pictures the social networks fetch (src/autopost.js)
+  if (pic) return socialImage(env, pic[1]);
   if (!env.BRAND) { const a = await arah(request, path, split(path).rest); if (a) return a; }
   if (LEGACY[path]) return Response.redirect(`${url.origin}${LEGACY[path]}`, 301);
   if (GONE.test(path)) return privateRes(env, P.notFound(env, split(path).lang), 410);
@@ -393,6 +396,7 @@ export default {
     }
   },
   async scheduled(event, env, ctx) {
+    ctx.waitUntil(autopostTick(env).catch((e) => console.log(`autopost: ${e.message}`)));
     ctx.waitUntil(withMails(env).then((e) => cron(event, e)).catch((e) => console.log(`cron: ${e.message}`)));
   },
 };

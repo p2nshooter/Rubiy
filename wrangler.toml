@@ -47,6 +47,9 @@ CONTACT_EMAIL = "support@rubiy.de"
 PAYPAL_MODE = "live"
 REGISTER_WEBHOOKS = "1"
 CHAT_NEURON_LIMIT = "9000"
+# Autopost (src/autopost.js): @rubiyofficial on Instagram and the Facebook Page "Rubiy Official" (public ids).
+IG_USER_ID = "17841432611130630"
+FB_PAGE_ID = "1510710868798378"
 
 [triggers]
 crons = ["*/15 * * * *"]
