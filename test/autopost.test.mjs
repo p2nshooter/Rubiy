@@ -1,7 +1,7 @@
 // Autopost: off by default, one post per tick within the daily limit, keys stored encrypted, admin page renders.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { autopostTick, postNow, saveConfig, loadConfig, loadState, saveKeys, creds, compose } from '../src/autopost.js';
+import { autopostTick, postNow, saveConfig, loadConfig, loadState, saveKeys, creds, compose, checkAll } from '../src/autopost.js';
 import { autopostPage, autopostSave } from '../src/admin-autopost.js';
 
 class R2 {
@@ -54,4 +54,9 @@ test('an error is logged and pauses only that channel', async () => {
   assert.match(await autopostSave(env, form), /^\/admin\/autopost\?m=/);
   const c = await loadConfig(env);
   assert.deepEqual([c.on, c.lang, c.ch.threads.perDay], [false, 'de', 6]);
+});
+
+test('Facebook counts as connected through Buffer', async () => {
+  const buf = async (url, init) => Response.json(String(init?.body || '').includes('organizations') ? { data: { account: { organizations: [{ id: 'o' }] } } } : { data: { channels: [{ service: 'facebook', name: 'Rubiy Official' }] } });
+  assert.deepEqual((await checkAll(env, buf)).find(([n]) => n === 'Facebook'), ['Facebook', true, 'Rubiy Official (Buffer)']);
 });
