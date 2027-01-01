@@ -4,6 +4,8 @@
 import { esc } from './util.js';
 import { getJSON } from './store.js';
 
+// A website may be sold once its own test has found no fault (studio/uji-situs.mjs).
+export const sellable = (s) => Boolean(s && !s.off && s.test?.ok);
 export const loadSites = (env) => getJSON(env.DATA, 'catalog/websites.json').catch(() => null);
 
 // Whom each subject suits: [English, German for the sites written in German].
@@ -29,7 +31,7 @@ export const BUYERS = {
   'profity.in': ['finance publishers, advisers and education projects in India'],
   'xscan.es': ['schools, publishers, writing competitions and agencies'],
   'jenius.es': ['libraries, schools, publishers and education projects'],
-  'axto.dev': ['agencies, law firms, consultants and software companies'],
+  'luaja.com': ['language schools, tutors, course providers and education publishers'],
   'nfts.my.id': ['art schools, illustrators, photo clubs and creative publishers'],
   'rebuy.my.id': ['second-hand shops, repair services and consumer publishers'],
   'repay.my.id': ['family finance advisers, co-operatives and education projects'],

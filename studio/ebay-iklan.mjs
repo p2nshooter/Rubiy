@@ -1,6 +1,8 @@
 // Prepares the owner's chosen goods for eBay.com as unpublished ads: pictures, words with the material, price in US dollars, and
 // the fee eBay would take. Nothing goes online here: the owner does that in /admin/ebay, and only ads with a fee of $0 can go.
 // Websites (w:<domain>) and Rubiy works on Printful products (k:<work>:pf<id>). Clothing and phone cases are left out.
+// eBay takes only goods that lie in the seller's own country unless it has approved a warehouse abroad: a website is handed over
+// from the owner's home country and can go at once; prints made in the United States wait for that approval, which is checked every hour.
 // The log shows counts, category names and eBay's error numbers only: no prices, limits, names or keys.
 import { createHash, randomBytes } from 'node:crypto';
 import { ready, r2Get, r2GetJSON, r2Put, r2PutJSON, r2Delete } from './cf.mjs';
@@ -10,10 +12,10 @@ import { loadCatalog, loadRates, loadWork, offers } from '../src/catalog.js';
 import { pfProducts, pfSettings } from '../src/printful-shop.js';
 import { workTitle, workStory } from '../src/worktext.js';
 import { loadChoice, forbidden } from '../src/ebay-shop.js';
-import { siteText, siteTitle, advice, SITE_PROMO, WAY, FLOOR } from '../src/websites.js';
+import { siteText, siteTitle, advice, sellable, SITE_PROMO, WAY, FLOOR } from '../src/websites.js';
 import { merge } from '../src/ebay-tayang.js';
 import { ruled } from '../src/pricing.js';
-import { US_KINDS, usSizes, firstSize, usTitle, usText, usPosition, frameMax, overLimit, leftOf, shipKey, material, feeOf } from '../src/ebay-us.js';
+import { US_KINDS, usSizes, firstSize, usTitle, usText, usPosition, frameMax, overLimit, awayOf, leftOf, shipKey, material, feeOf } from '../src/ebay-us.js';
 
 const START = Date.now(), MINUTES = Number(process.env.MENIT || 45), MOST = Number(process.env.COBA || 1000), SAMPLE = 100;
 const late = () => Date.now() - START > MINUTES * 60_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -44,10 +46,40 @@ async function usData(catalog) {
 }
 
 // 2. What eBay needs once per account: where the parcels start, how they are sent, no returns except damaged or wrong items.
+// The country and town the owner registered at eBay: where a website is handed over from. Never written to the log.
+async function homeOf(token) {
+  const r = await fetch('https://api.ebay.com/ws/api.dll', { method: 'POST', headers: { 'content-type': 'text/xml', 'x-ebay-api-iaf-token': token, 'x-ebay-api-call-name': 'GetUser', 'x-ebay-api-siteid': '0', 'x-ebay-api-compatibility-level': '1355' }, body: '<?xml version="1.0" encoding="utf-8"?><GetUserRequest xmlns="urn:ebay:apis:eBLBaseComponents"><DetailLevel>ReturnAll</DetailLevel></GetUserRequest>', signal: AbortSignal.timeout(60_000) }).catch(() => null);
+  const x = (await r?.text().catch(() => '') || '').match(/<RegistrationAddress>([\s\S]*?)<\/RegistrationAddress>/)?.[1] || '', get = (k) => (x.match(new RegExp(`<${k}>([^<]*)</${k}>`))?.[1] || '').replace(/&amp;/g, '&').trim();
+  const a = { city: get('CityName'), stateOrProvince: get('StateOrProvince'), postalCode: get('PostalCode'), country: get('Country') };
+  return a.country && a.country !== 'US' ? Object.fromEntries(Object.entries(a).filter(([, v]) => v)) : null;
+}
 async function rules(token) {
   const KEY = 'printful-us', made = [], site = 'marketplace_id=EBAY_US', all = { categoryTypes: [{ name: 'ALL_EXCLUDING_MOTORS_VEHICLES' }], marketplaceId: 'EBAY_US' };
   const l = await ebay(token, `/sell/inventory/v1/location/${KEY}`);
   if (!l.ok) { const r = await ebay(token, `/sell/inventory/v1/location/${KEY}`, { method: 'POST', body: { location: { address: { city: 'Charlotte', stateOrProvince: 'NC', postalCode: '28273', country: 'US' } }, name: 'Print centre', merchantLocationStatus: 'ENABLED', locationTypes: ['WAREHOUSE'] } }); made.push(`location ${r.ok ? 'made' : r.why}`); }
+  const HOME = 'rubiy-home', h = await ebay(token, `/sell/inventory/v1/location/${HOME}`);
+  let home = h.ok ? HOME : null;
+  if (!home) {
+    const address = await homeOf(token);
+    const q = address && await ebay(token, `/sell/inventory/v1/location/${HOME}`, { method: 'POST', body: { location: { address }, name: 'Rubiy studio', merchantLocationStatus: 'ENABLED', locationTypes: ['WAREHOUSE'] } });
+    if (q?.ok) home = HOME;
+    made.push(`home location ${!address ? 'not known to eBay' : q.ok ? 'made' : q.why}`);
+  }
+  // A website is handed over online. From outside the United States eBay wants one of its "from outside US" services; it is free.
+  const handOver = async (name) => {
+    const have = (await ebay(token, `/sell/account/v1/fulfillment_policy?${site}`)).d?.fulfillmentPolicies?.find((x) => x.name === name);
+    if (have) return have.fulfillmentPolicyId;
+    const free = (code, optionType) => ({ optionType, costType: 'FLAT_RATE', shippingServices: [{ sortOrder: 1, shippingServiceCode: code, freeShipping: optionType === 'DOMESTIC', shippingCost: { value: '0.00', currency: 'USD' }, ...(optionType === 'DOMESTIC' ? {} : { shipToLocations: { regionIncluded: [{ regionName: 'Worldwide' }] } }) }] });
+    const base = { ...all, name, handlingTime: { unit: 'DAY', value: 10 } };
+    let last = '';
+    for (const options of [[free('StandardShippingFromOutsideUS', 'DOMESTIC'), free('StandardInternational', 'INTERNATIONAL')], [free('StandardShippingFromOutsideUS', 'DOMESTIC')], [free('EconomyShippingFromOutsideUS', 'DOMESTIC')]]) {
+      const r = await ebay(token, '/sell/account/v1/fulfillment_policy', { method: 'POST', body: { ...base, shippingOptions: options } });
+      if (r.ok) { made.push(`hand-over rule made (${options.length > 1 ? 'worldwide' : 'United States'})`); return r.d?.fulfillmentPolicyId || null; }
+      last = r.why;
+    }
+    made.push(`hand-over rule ${last}`);
+    return null;
+  };
   const ship = async (name, days) => {
     const have = (await ebay(token, `/sell/account/v1/fulfillment_policy?${site}`)).d?.fulfillmentPolicies?.find((x) => x.name === name);
     if (have) return have.fulfillmentPolicyId;
@@ -55,13 +87,13 @@ async function rules(token) {
     made.push(`shipping rule ${r.ok ? 'made' : r.why}`);
     return r.d?.fulfillmentPolicyId || null;
   };
-  const prints = await ship('Rubiy made to order, free US shipping', 5), sites = (await ship('Rubiy website transfer', 10)) || prints;
+  const prints = await ship('Rubiy made to order, free US shipping', 5), sites = home ? await handOver('Rubiy website, handed over online') : null;
   const pay = (await ebay(token, `/sell/account/v1/payment_policy?${site}`)).d?.paymentPolicies || [];
   const name = 'Rubiy made to order, no returns', backs = (await ebay(token, `/sell/account/v1/return_policy?${site}`)).d?.returnPolicies || [];
   let back = backs.find((x) => x.name === name)?.returnPolicyId;
   if (!back) { const r = await ebay(token, '/sell/account/v1/return_policy', { method: 'POST', body: { ...all, name, returnsAccepted: false } }); made.push(`return rule ${r.ok ? 'made' : r.why}`); back = r.d?.returnPolicyId || null; }
   console.log(`account rules: ${made.join(' · ') || 'all there'}`);
-  return { key: KEY, prints, sites, pay: (pay.find((x) => x.immediatePay) || pay[0])?.paymentPolicyId || null, back };
+  return { key: KEY, home, prints, sites, pay: (pay.find((x) => x.immediatePay) || pay[0])?.paymentPolicyId || null, back };
 }
 
 // 3. Category and the details eBay requires there, per kind of product.
@@ -131,7 +163,7 @@ async function pictures(work, p, v) {
 
 // The first hundred (owner, 1 Jan 2027): every website, the rest works on Printful products, from all halls and all kinds.
 function sample(choice, sites, index, catalog) {
-  const at = new Date().toISOString(), ids = (sites?.sites || []).filter((s) => !s.off).map((s) => `w:${s.domain}`);
+  const at = new Date().toISOString(), ids = (sites?.sites || []).filter(sellable).map((s) => `w:${s.domain}`);
   const kinds = US_KINDS.map((k) => pfProducts(catalog).filter((p) => p.kind === k)[0]).filter(Boolean), halls = {};
   for (const w of [...(index?.works || [])].reverse()) (halls[w.gallery] ||= []).push(w);
   const rows = Object.values(halls), works = [];
@@ -152,6 +184,13 @@ async function main() {
   const us = await usData(catalog), pol = await rules(token), cat = await categories(token);
   const raw = (await r2GetJSON(BUCKET, 'config/ebay-jual.json').catch(() => null)) || {};
   if (!raw.contoh) { raw.items ||= {}; sample(raw, sites, index, catalog); raw.v = 2; await r2PutJSON(BUCKET, 'config/ebay-jual.json', { ...raw, updated: new Date().toISOString() }); console.log('the first hundred: chosen'); }
+  // a website that is new in the list is chosen once by itself; what the owner takes out again stays out
+  const known = new Set(raw.situs || Object.keys(raw.items || {}).filter((x) => x.startsWith('w:')).map((x) => x.slice(2))), fresh = (sites?.sites || []).filter((x) => sellable(x) && !known.has(x.domain)).map((x) => x.domain);
+  if (!raw.situs || fresh.length) {
+    for (const x of fresh) raw.items[`w:${x}`] ||= { at: new Date().toISOString() };
+    await r2PutJSON(BUCKET, 'config/ebay-jual.json', { ...raw, situs: [...known, ...fresh], updated: new Date().toISOString() });
+    if (fresh.length) console.log(`new websites chosen: ${fresh.length}`);
+  }
   const c = await loadChoice(env), doc = (await r2GetJSON(BUCKET, ADS).catch(() => null)) || { ads: {} }, ads = doc.ads;
   const online = async () => (await r2GetJSON(BUCKET, 'config/ebay-tayang.json').catch(() => null)) || { ads: {} };
   let now = await online();
@@ -161,12 +200,22 @@ async function main() {
   delete doc.left;
   // what eBay would charge for this draft; above the account's monthly limit it says instead how much may still be listed
   const shown = new Set(), asks = async (offer, kind) => {
-    const a = await ebay(token, '/sell/inventory/v1/offer/get_listing_fees', { method: 'POST', body: { offers: [{ offerId: offer }] } }), over = overLimit(a.d) ? 1 : undefined, fee = over ? null : feeOf(a.d);
+    const a = await ebay(token, '/sell/inventory/v1/offer/get_listing_fees', { method: 'POST', body: { offers: [{ offerId: offer }] } }), over = overLimit(a.d) ? 1 : undefined, away = awayOf(a.d) ? 1 : undefined, fee = over || away ? null : feeOf(a.d);
     if (over && leftOf(a.d) !== null) doc.left = leftOf(a.d);
-    if (!over && fee === null && !shown.has(`${kind} ${a.why}`)) { shown.add(`${kind} ${a.why}`); console.log(`fee answer for ${kind}: ${a.status} ${a.why || 'ok'} · ${(a.d?.errors || []).map((x) => String(x.message).replace(/<[^>]+>/g, ' ').replace(/\S+@\S+|https?:\S+|\d[\d.,]*/g, '#').slice(0, 300)).join(' // ')}${a.ok ? ` · keys ${Object.keys(a.d || {}).join(',')}` : ` · ${(a.d?.errors || []).flatMap((x) => (x.parameters || []).map((y) => String(y.value).replace(/<[^>]+>/g, ' ').replace(/\S+@\S+|https?:\S+|\d[\d.,]*/g, '#').slice(0, 400))).join(' | ')}`}`); }
-    return { fee, over };
+    if (!over && !away && fee === null && !shown.has(`${kind} ${a.why}`)) { shown.add(`${kind} ${a.why}`); console.log(`fee answer for ${kind}: ${a.status} ${a.why || 'ok'} · ${(a.d?.errors || []).map((x) => String(x.message).replace(/<[^>]+>/g, ' ').replace(/\S+@\S+|https?:\S+|\d[\d.,]*/g, '#').slice(0, 300)).join(' // ')}${a.ok ? ` · keys ${Object.keys(a.d || {}).join(',')}` : ` · ${(a.d?.errors || []).flatMap((x) => (x.parameters || []).map((y) => String(y.value).replace(/<[^>]+>/g, ' ').replace(/\S+@\S+|https?:\S+|\d[\d.,]*/g, '#').slice(0, 400))).join(' | ')}`}`); }
+    return { fee, over, away };
   };
-  const every = Object.keys(c.items), webs = every.filter((x) => x.startsWith('w:')), prints = every.filter((x) => !x.startsWith('w:'));
+  // the cheapest prepared prints are asked about first (above the selling limit eBay does not get as far as the country): as long as
+  // eBay has not approved the American print centre, no time goes into the others
+  let shut = Boolean(doc.away);
+  for (const x of Object.keys(ads).filter((y) => !y.startsWith('w:') && ads[y].offer && !(now.ads[y] && !now.ads[y].off)).sort((a, b) => ads[a].price - ads[b].price).slice(0, 3)) {
+    const a = await asks(ads[x].offer, ads[x].kind);
+    if (a.away || typeof a.fee === 'number') { shut = Boolean(a.away); break; }
+  }
+  for (const [id, a] of Object.entries(ads)) if (!id.startsWith('w:')) { if (shut) a.away = 1; else if (a.away) delete a.away; }
+  doc.away = shut ? 1 : 0;
+  console.log(`prints from the United States: ${shut ? 'wait for the approval of eBay' : 'may be listed'}`);
+  const every = Object.keys(c.items), webs = every.filter((x) => x.startsWith('w:')), prints = shut ? [] : every.filter((x) => !x.startsWith('w:'));
   for (const id of Array.from({ length: Math.max(webs.length, prints.length) }, (_, i) => [webs[i], prints[i]]).flat().filter(Boolean)) {
     if (late() || made >= MOST) break;
     const e = c.edit[id] || {}, old = ads[id], k = /^k:([a-z-]+-\d{2,4}):pf(\d+)$/.exec(id), d = /^w:(.+)$/.exec(id)?.[1];
@@ -174,8 +223,10 @@ async function main() {
     try {
       let ad;
       if (d) {
-        const s = sites?.sites?.find((x) => x.domain === d && !x.off);
-        if (!s) { fail(id, 'website not found'); continue; }
+        const s = sites?.sites?.find((x) => x.domain === d);
+        if (!s) { delete c.items[id]; continue; } // no longer for sale: its draft is taken away below
+        if (!sellable(s)) { fail(id, s.off ? 'website not online' : s.test ? `test: ${s.test.bad?.[0]?.what || 'faults'}` : 'waits for its test'); continue; }
+        if (!pol.home || !pol.sites) { fail(id, 'no home location at eBay'); continue; }
         ad = { site: 1, kind: 'site', auction: (e.c || WAY) === 'lelang' ? 1 : 0, sku: `RB-WEB-${d.replace(/[^a-z0-9]/gi, '-')}`.slice(0, 50), title: e.t || siteTitle(s, 'en'), body: siteText(s, 'en', { promo: SITE_PROMO.en, extra: e.d }), price: e.h || advice(s), img: [s.img].filter(Boolean), offerTerms: (e.c || WAY) === 'tawar' ? { bestOfferEnabled: true, autoDeclinePrice: { value: ((e.h || advice(s)) * (e.m ?? FLOOR) / 100).toFixed(2), currency: 'USD' } } : null };
         ad.details = Object.fromEntries((cat.site?.aspects || []).filter((a) => a.must).map((a) => [a.name, [a.values.find((v) => /website|other|established/i.test(v)) || a.values[0] || 'Website']]));
       } else {
@@ -198,21 +249,21 @@ async function main() {
       if (old?.hash === hash && old.offer && old.state !== 'gagal') {
         // nothing changed: only an ad without a known fee is asked about again (the limit may have risen, or a new month begun)
         if (typeof old.fee === 'number' && !old.over) { add('unchanged'); continue; }
-        Object.assign(old, await asks(old.offer, old.kind), { at: new Date().toISOString() }); add(old.over ? 'above the selling limit' : old.fee === null ? 'fee unknown' : old.fee > 0 ? 'costs money, refused' : 'free'); continue;
+        Object.assign(old, await asks(old.offer, old.kind), { at: new Date().toISOString() }); add(old.away ? 'not from this country' : old.over ? 'above the selling limit' : old.fee === null ? 'fee unknown' : old.fee > 0 ? 'costs money, refused' : 'free'); continue;
       }
       made += 1;
       const i = await ebay(token, `/sell/inventory/v1/inventory_item/${encodeURIComponent(ad.sku)}`, { method: 'PUT', body: { condition: 'NEW', availability: { shipToLocationAvailability: { quantity: 1 } }, product: { title: ad.title, description: ad.body.replace(/<\/(h\d|li|p)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').slice(0, 3900), imageUrls: ad.img, aspects: ad.details } } });
       if (!i.ok) { fail(id, `eBay ${i.why}`, { title: ad.title, price: ad.price, img: ad.img }); continue; }
-      const body = { sku: ad.sku, marketplaceId: 'EBAY_US', ...(ad.auction ? { format: 'AUCTION', listingDuration: 'DAYS_10', pricingSummary: { auctionStartPrice: { value: ad.price.toFixed(2), currency: 'USD' } } } : { format: 'FIXED_PRICE', availableQuantity: 1, listingDuration: 'GTC', pricingSummary: { price: { value: ad.price.toFixed(2), currency: 'USD' } } }), categoryId: cg.id, listingDescription: ad.body, merchantLocationKey: pol.key, listingPolicies: { fulfillmentPolicyId: d ? pol.sites : pol.prints, paymentPolicyId: pol.pay, returnPolicyId: pol.back, ...(ad.offerTerms ? { bestOfferTerms: ad.offerTerms } : {}) } };
+      const body = { sku: ad.sku, marketplaceId: 'EBAY_US', ...(ad.auction ? { format: 'AUCTION', listingDuration: 'DAYS_10', pricingSummary: { auctionStartPrice: { value: ad.price.toFixed(2), currency: 'USD' } } } : { format: 'FIXED_PRICE', availableQuantity: 1, listingDuration: 'GTC', pricingSummary: { price: { value: ad.price.toFixed(2), currency: 'USD' } } }), categoryId: cg.id, listingDescription: ad.body, merchantLocationKey: d ? pol.home : pol.key, listingPolicies: { fulfillmentPolicyId: d ? pol.sites : pol.prints, paymentPolicyId: pol.pay, returnPolicyId: pol.back, ...(ad.offerTerms ? { bestOfferTerms: ad.offerTerms } : {}) } };
       let offer = old?.sku === ad.sku ? old.offer : null;
       if (!offer) offer = (await ebay(token, `/sell/inventory/v1/offer?sku=${encodeURIComponent(ad.sku)}&marketplace_id=EBAY_US`)).d?.offers?.[0]?.offerId || null;
       const r = offer ? await ebay(token, `/sell/inventory/v1/offer/${offer}`, { method: 'PUT', body }) : await ebay(token, '/sell/inventory/v1/offer', { method: 'POST', body });
       if (!r.ok) { fail(id, `eBay ${r.why}`, { title: ad.title, price: ad.price, img: ad.img }); continue; }
       offer ||= r.d?.offerId;
       const live = Boolean(now.ads[id] && !now.ads[id].off && now.ads[id].offer === offer);
-      const { fee, over } = live ? { fee: 0 } : await asks(offer, ad.kind);
-      ads[id] = { sku: ad.sku, ...(ad.site ? { site: 1 } : {}), kind: ad.kind, title: ad.title, price: ad.price, size: ad.size || '', img: ad.img, offer, fee, ...(over ? { over: 1 } : {}), hash, state: 'cek', why: '', at: new Date().toISOString() };
-      add(over ? 'above the selling limit' : fee === null ? 'fee unknown' : fee > 0 ? 'costs money, refused' : 'free');
+      const { fee, over, away } = live ? { fee: 0 } : await asks(offer, ad.kind);
+      ads[id] = { sku: ad.sku, ...(ad.site ? { site: 1 } : {}), kind: ad.kind, title: ad.title, price: ad.price, size: ad.size || '', img: ad.img, offer, fee, ...(over ? { over: 1 } : {}), ...(away ? { away: 1 } : {}), hash, state: 'cek', why: '', at: new Date().toISOString() };
+      add(away ? 'not from this country' : over ? 'above the selling limit' : fee === null ? 'fee unknown' : fee > 0 ? 'costs money, refused' : 'free');
       if (made % 10 === 0) await save();
     } catch (x) { fail(id, x.message.replace(/Bearer \S+/g, '')); }
   }

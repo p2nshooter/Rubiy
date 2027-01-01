@@ -90,6 +90,8 @@ export function feeOf(answer) {
 }
 // eBay refuses to name a fee for an ad above the account's monthly selling limit, and says how much may still be listed.
 const limitText = (answer) => (answer?.errors || []).map((x) => `${x.message || ''} ${x.longMessage || ''}`).find((x) => /exceed the (?:amount|number|quantity)/i.test(x)) || '';
+// eBay's answer when the goods lie outside the seller's own country and no warehouse there has been approved (error 25019).
+export const awayOf = (answer) => (answer?.errors || []).some((e) => e.errorId === 25019 && /outside of|item location/i.test(JSON.stringify(e)));
 export const overLimit = (answer) => Boolean(limitText(answer));
 export const leftOf = (answer) => { const m = /up to (?:USD|US ?\$|\$) ?([\d.,]+)/i.exec(limitText(answer)); return m ? Number(m[1].replace(/,/g, '').replace(/\.$/, '')) : null; };
 // Which of the finished ads may go online: only free ones, and only as many as the account's monthly limit still takes.
@@ -101,6 +103,7 @@ export function guard(ads, limit, now = Date.now()) {
   // websites and prints take turns, the cheaper first, so the monthly limit is shared between them
   const wait = list.filter((x) => x.offer && x.state !== 'tayang' && x.state !== 'gagal').sort((x, y) => x.price - y.price), sites = wait.filter((x) => x.site), prints = wait.filter((x) => !x.site);
   for (const a of Array.from({ length: Math.max(sites.length, prints.length) }, (_, i) => [sites[i], prints[i]]).flat().filter(Boolean)) {
+    if (a.away) { a.state = 'tahan'; a.why = 'izin'; continue; }
     if (a.over) { a.state = 'tahan'; a.why = 'batas'; continue; }
     if (a.fee === null || a.fee === undefined) { a.state = 'cek'; a.why = ''; continue; }
     if (a.fee > 0) { a.state = 'ditolak'; a.why = 'biaya'; continue; }
