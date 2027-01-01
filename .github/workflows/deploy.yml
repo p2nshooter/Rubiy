@@ -146,6 +146,12 @@ jobs:
           ADMIN_PASSWORD: ${{ secrets.RUBIY_ADMIN_PASSWORD }}
           AI_POOL: ${{ secrets.AI_POOL }}
           EBAY_TOKEN: ${{ secrets.EBAY_VERIFICATION_TOKEN }}
+          EBAY_CLIENT_ID_PRODUCTION: ${{ secrets.EBAY_CLIENT_ID_PRODUCTION }}
+          EBAY_CLIENT_SECRET_PRODUCTION: ${{ secrets.EBAY_CLIENT_SECRET_PRODUCTION }}
+          EBAY_RUNAME: ${{ secrets.EBAY_RUNAME }}
+          EBAY_CLIENT_ID_SANDBOX: ${{ secrets.EBAY_CLIENT_ID_SANDBOX }}
+          EBAY_CLIENT_SECRET_SANDBOX: ${{ secrets.EBAY_CLIENT_SECRET_SANDBOX }}
+          EBAY_RUNAME_SANDBOX: ${{ secrets.EBAY_RUNAME_SANDBOX }}
         run: |
           clean() { printf %s "$1" | tr -d '[:space:]'; }
           EXIST=$(npx --yes wrangler@4 secret list --format json 2>/dev/null | jq -r '.[].name' || true)
@@ -160,6 +166,7 @@ jobs:
           add ADMIN_PASSWORD "$ADMIN_PASSWORD"
           add AI_POOL "$AI_POOL"
           add EBAY_VERIFICATION_TOKEN "$(clean "$EBAY_TOKEN")"
+          for K in EBAY_CLIENT_ID_PRODUCTION EBAY_CLIENT_SECRET_PRODUCTION EBAY_RUNAME EBAY_CLIENT_ID_SANDBOX EBAY_CLIENT_SECRET_SANDBOX EBAY_RUNAME_SANDBOX; do add "$K" "$(clean "${!K}")"; done
           # Keys the Worker needs that nobody has to type: created once, then kept (order links stay valid).
           has SIGNING_KEY || add SIGNING_KEY "$(openssl rand -hex 32)"
           echo "$J" | jq -r 'keys | "setting: " + join(", ")'
