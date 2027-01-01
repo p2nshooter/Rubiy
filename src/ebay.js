@@ -3,7 +3,7 @@
 // POST = an eBay user closed their account. Rubiy stores no buyer data (only the owner's own token, below), so there is nothing to delete: the notice is
 // acknowledged and only its id is logged (no name, no user id). Before any buyer data is ever stored: check the
 // x-ebay-signature header here and delete that user's data.
-import { json, hex, enc, same, esc } from './util.js';
+import { json, hex, enc, esc } from './util.js';
 import { getJSON, putJSON } from './store.js';
 
 export const EBAY_PATH = '/api/ebay/account-deletion';
@@ -26,14 +26,14 @@ export async function ebayDeletion(request, env) {
 }
 
 // OAuth: the owner starts at /admin/ebay, eBay sends the browser back to the RuName's "accepted" address
-// (/api/ebay/callback). Only a state issued to the signed-in owner is accepted (once, 10 minutes). Stored: the owner's
+// (/api/ebay/callback). Only a state issued to the signed-in owner is accepted (30 minutes). Stored: the owner's
 // refresh token in the private bucket. Codes and tokens are never logged or shown.
 const SITES = {
   production: { auth: 'https://auth.ebay.com', api: 'https://api.ebay.com', runame: 'EBAY_RUNAME' },
   sandbox: { auth: 'https://auth.sandbox.ebay.com', api: 'https://api.sandbox.ebay.com', runame: 'EBAY_RUNAME_SANDBOX' },
 };
 const SCOPES = ['', '/sell.inventory', '/sell.account', '/sell.fulfillment'].map((s) => `https://api.ebay.com/oauth/api_scope${s}`).join(' ');
-const STATE = 'private/ebay-state.json';
+const stateFile = (s) => `private/ebay-state/${s}.json`;
 const tokenFile = (mode) => `private/ebay-${mode}.json`;
 
 function keys(env, mode) {
@@ -91,16 +91,26 @@ export async function ebayAdmin(url, env) {
   const k = keys(env, mode);
   if (!k) return page('eBay not configured', `Client ID, client secret or RuName for ${mode} is missing.`, 503);
   const state = hex(crypto.getRandomValues(new Uint8Array(24)));
-  await putJSON(env.DATA, STATE, { state, mode, exp: Date.now() + 600_000 });
+  await putJSON(env.DATA, stateFile(state), { mode, exp: Date.now() + 1_800_000 });
   const q = new URLSearchParams({ client_id: k.id, redirect_uri: k.runame, response_type: 'code', scope: SCOPES, state });
   return new Response(null, { status: 302, headers: { location: `${SITES[mode].auth}/oauth2/authorize?${String(q).replace(/\+/g, '%20')}`, 'cache-control': 'no-store' } });
 }
 
 export async function ebayCallback(url, env) {
-  const code = url.searchParams.get('code'), state = url.searchParams.get('state');
-  const p = code && state ? await getJSON(env.DATA, STATE) : null;
-  if (!p || p.exp < Date.now() || !same(state, p.state)) return page('eBay not connected', 'This sign-in was not started from the Rubiy admin, or it is older than 10 minutes. Start again at /admin/ebay.', 400);
-  await env.DATA.delete(STATE);
+  const code = url.searchParams.get('code'), state = url.searchParams.get('state') || '';
+  const p = /^[0-9a-f]{48}$/.test(state) ? await getJSON(env.DATA, stateFile(state)) : null;
+  const admin = '<a href="/admin/ebay">Open the eBay page in the admin</a>';
+  // A reload or a second request: the code works only once, so it is not sent to eBay again.
+  if (p?.done) return page('eBay sign-in already received', 'See the status on the eBay page in the admin.', 200, admin);
+  const why = !code ? 'eBay sent no sign-in code.'
+    : !state ? 'eBay sent no state: this sign-in did not start at the connect button in the Rubiy admin.'
+      : !p ? 'This sign-in does not belong to a connect button pressed in the Rubiy admin.'
+        : p.exp < Date.now() ? 'The sign-in took longer than 30 minutes.' : '';
+  if (why) {
+    console.log(`ebay callback refused: ${why}`);
+    return page('eBay not connected', why, 400, admin);
+  }
+  await putJSON(env.DATA, stateFile(state), { ...p, done: true });
   const k = keys(env, p.mode);
   const r = await fetch(`${SITES[p.mode].api}/identity/v1/oauth2/token`, {
     method: 'POST',
@@ -110,9 +120,10 @@ export async function ebayCallback(url, env) {
   const d = await r.json().catch(() => ({}));
   if (!r.ok || !d.refresh_token) {
     const why = String(d.error || r.status).replace(/[^\w ]/g, '');
+    await env.DATA.delete(stateFile(state));
     console.log(`ebay connect ${p.mode} failed: ${r.status} ${why}`);
     return page('eBay not connected', `eBay refused the sign-in (${why}).`, 502);
   }
   await putJSON(env.DATA, tokenFile(p.mode), { refresh_token: d.refresh_token, expires: Date.now() + d.refresh_token_expires_in * 1000, connected: new Date().toISOString() });
-  return page('eBay connected', `Your eBay ${p.mode} account is now connected to Rubiy.`);
+  return page('eBay connected', `Your eBay ${p.mode} account is now connected to Rubiy.`, 200, admin);
 }
