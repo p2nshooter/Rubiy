@@ -1,3 +1,4 @@
+import { ebayAdmin } from './ebay.js';
 // /admin – the owner's control room: real figures (orders, works, catalog, rates, free-tier usage with 70/90/100 %
 // warnings), webhook state, withdrawals, and the one thing only the owner can provide (the Impressum
 // details). No GitHub step: the access key is created by the Worker itself and stored in the private
@@ -77,6 +78,7 @@ function shell(lang, title, body, here = '/admin', bare = false) {
     sec('menunggu', t.nAwait, 'orders'),
     { href: '/admin/printify', label: 'Printify', icon: 'store', on: here.startsWith('/admin/printify') },
     { href: '/admin/printful', label: 'Printful', icon: 'store', on: here.startsWith('/admin/printful') },
+    { href: '/admin/ebay', label: 'eBay', icon: 'store', on: false },
     { href: '/admin/produk', label: t.nCompare, icon: 'chart', on: here.startsWith('/admin/produk') },
     sec('pencetak', t.nPrinters, 'card'),
     { group: t.gShop },
@@ -408,6 +410,7 @@ export async function admin(request, env, path) {
     return html(loginPage(env, lang), 200, H);
   }
   if (path === '/admin/logout') return new Response(null, { status: 303, headers: { ...H, location: '/admin', 'set-cookie': `${COOKIE}=; Path=/admin; Max-Age=0; HttpOnly; Secure; SameSite=Strict` } });
+  if (path === '/admin/ebay') return ebayAdmin(url, env);
   const res = await signedIn(request, env, path, method, url, lang, t);
   // Every admin page: the order path (manual/automatic) in the top bar, and new paid orders waiting for the owner
   // (manual path) as a notice and a menu badge, not only under Orders.
