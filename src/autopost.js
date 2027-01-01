@@ -236,11 +236,17 @@ export async function checkAll(env, f = fetch) {
   const need = (x, msg = 'no key stored') => { if (!x) throw new Error(msg); };
   await t('Threads', async () => { need(k.threads); return `@${(await api(f, 'Threads', q(`${TH}/v1.0/me`, 'username', k.threads))).username}`; });
   await t('Instagram', async () => { need(k.ig); return `@${(await api(f, 'Instagram', q(`${G}/${env.IG_USER_ID}`, 'username', k.ig))).username}`; });
-  await t('Facebook', async () => { need(k.fb, 'no Page token (or connect the Page in Buffer)'); return (await api(f, 'Facebook', q(`${G}/${env.FB_PAGE_ID}`, 'name', k.fb))).name; });
+  let found;
+  const inBuffer = () => (found ||= Promise.all(k.buffer.map((key) => bufferChannels(f, 'Buffer', key))).then((all) => all.flatMap((a) => a.list)));
+  await t('Facebook', async () => {
+    if (k.fb) return (await api(f, 'Facebook', q(`${G}/${env.FB_PAGE_ID}`, 'name', k.fb))).name;
+    const page = (await inBuffer()).find((c) => c.service === 'facebook');
+    need(page, 'no Page token (or connect the Page in Buffer)');
+    return `${page.name} (Buffer)`;
+  });
   await t('Buffer', async () => {
     need(k.buffer.length);
-    const all = await Promise.all(k.buffer.map((key) => bufferChannels(f, 'Buffer', key)));
-    return all.flatMap((a) => a.list).map((c) => `${c.service}: ${c.name}${c.service === 'pinterest' ? (rubiyBoard(c) ? ' (board Rubiy ✓)' : ' (board "Rubiy" ✗)') : ''}`).join(', ') || '–';
+    return (await inBuffer()).map((c) => `${c.service}: ${c.name}${c.service === 'pinterest' ? (rubiyBoard(c) ? ' (board Rubiy ✓)' : ' (board "Rubiy" ✗)') : ''}`).join(', ') || '–';
   });
   return out;
 }
