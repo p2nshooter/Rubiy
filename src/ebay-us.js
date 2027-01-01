@@ -4,6 +4,7 @@
 import { esc } from './util.js';
 import { pfProducts, pfPosition, pfLine } from './printful-shop.js';
 import { factorOf, longIn, upTo99 } from './pricing.js';
+import { T } from './i18n.js';
 
 // ebay.com, 1 Jan 2027: 13.6 % of the sale + $0.40 per order, + 1.65 % international fee; the first 250 ads a month are free.
 export const US_FEE = { pct: 15.25, fix: 0.4 };
@@ -53,12 +54,27 @@ export function usTitle(title, kind, v) {
 
 // The maker's own lines about material, weight and finish, without the maker's name or its advice to shops.
 export const material = (p) => (p.text || []).map((x) => String(x).replace(/\s+/g, ' ').trim()).filter((x, i, a) => x.length > 3 && x.length < 400 && a.indexOf(x) === i && !/printful|minimum|wholesale|disclaimer|your (?:store|brand|customers)|important:|http|www\./i.test(x));
-export function usText({ title, story, p, v, promo, extra }) {
+const WHY = T.en.ui.pf.art.map((x) => x.replace(/colour/g, 'color')); // why a canvas is priced as a work of art: src/i18n.js, also on rubiy.de
+// The largest canvas with a wood frame, as { text: '24 x 36 inches (61 x 91 cm)', long }.
+export function frameMax(catalog) {
+  const z = pfProducts(catalog).filter((p) => p.kind === 'framed-canvas').flatMap((p) => p.variants.map((v) => v.size)).filter(Boolean).reduce((a, s) => (longest(s) > longest(a) ? s : a), '');
+  return z ? { long: longest(z), text: `${sides(z).join(' x ')} inches (${sides(z).map((x) => Math.round(x * 2.54)).join(' x ')} cm)` } : null;
+}
+// What a buyer of a canvas must know about the frame (owner: „Kasih penjelasanya misal frame nya ga ada yg di atas 1 meter, maximal brp“).
+function frameNote(p, v, max) {
+  const all = material(p).join(' ');
+  if (p.kind === 'framed-canvas') return [max && longest(v.size) >= max.long ? `Comes with its wood frame. ${max.text} is the largest size we make with a frame.` : 'Comes with its wood frame.'];
+  if (p.kind !== 'canvas') return [];
+  const bars = /stretcher|stretched/i.test(all) ? 'The canvas is stretched over wood bars' : '', hook = /mounting bracket|hanging hardware/i.test(all) ? 'mounting brackets are included' : '';
+  return [`Sold without an outer frame.${bars ? ` ${bars}${hook ? ` and ${hook}` : ''}.` : ''}`, max && longest(v.size) > max.long ? `Why no frame: our wood frames go up to ${max.text}. Every canvas above that size is sold without one.` : ''].filter(Boolean);
+}
+export function usText({ title, story, p, v, promo, extra, max = null }) {
   const li = (x) => `<li>${esc(x)}</li>`, mat = material(p), cm = (inch(v.size).match(/\d+(?:\.\d+)?/g) || []).map((x) => Math.round(x * 2.54));
   const size = /oz/i.test(v.size) ? `${inch(v.size)} (${Math.round(parseFloat(v.size) * 29.57)} ml)` : cm.length > 1 ? `${inch(v.size)} inches (${cm.join(' x ')} cm)` : v.size;
   return `<h3>${esc(title)}</h3>${story ? `<p>${esc(story)}</p>` : ''}${extra ? `<p>${esc(extra)}</p>` : ''}
 <h4>Material and finish</h4><ul>${mat.map(li).join('')}</ul>
-<h4>This item</h4><ul>${[size && `Size: ${size}`, v.color && `Color: ${v.color}`, `Product: ${String(p.title || '').replace(/\s*\|.*$/, '')}`].filter(Boolean).map(li).join('')}</ul>
+<h4>This item</h4><ul>${[size && `Size: ${size}`, v.color && `Color: ${v.color}`, `Product: ${String(p.title || '').replace(/\s*\|.*$/, '')}`, ...frameNote(p, v, max)].filter(Boolean).map(li).join('')}</ul>${/canvas/.test(p.kind) ? `
+<h4>${esc(WHY[0])}</h4><ul>${WHY.slice(1).map(li).join('')}</ul>` : ''}
 <h4>Good to know</h4><ul>${['Digital original of the Rubiy studio, made with generative imaging software. You receive a print, not a hand-painted picture.', 'Printed for you after you order and sent from the United States with tracking. Shipping inside the United States is included.', 'Colors can look slightly different on a screen. If your item arrives damaged or wrong, send a message with a photo and it will be replaced.'].map(li).join('')}</ul>
 <p><b>Rubiy</b></p><p>${esc(promo)}</p>`;
 }

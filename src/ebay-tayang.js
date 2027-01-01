@@ -4,18 +4,22 @@
 // config/ebay-iklan.json = written by the job only · config/ebay-tayang.json = written here only, so the two never overwrite each other.
 import { getJSON, putJSON } from './store.js';
 import { esc } from './util.js';
-import { send } from './ebay.js';
-import { FREE_ADS, usd, feeOf, guard } from './ebay-us.js';
+import { send, call } from './ebay.js';
+import { FREE_ADS, usd, feeOf, guard, usPrice, shipKey } from './ebay-us.js';
+import { pfProducts, pfLine, pfSettings } from './printful-shop.js';
+import { factorOf, longIn } from './pricing.js';
 
-const ADS = 'config/ebay-iklan.json', LIVE = 'config/ebay-tayang.json', ACC = 'catalog/ebay-akun.json';
+const ADS = 'config/ebay-iklan.json', LIVE = 'config/ebay-tayang.json', ACC = 'catalog/ebay-akun.json', PRICE = 'config/ebay-harga.json';
 export const BATCH = 6; // ads per request: each one is two calls to eBay
 const STATES = ['siap', 'tayang', 'ditolak', 'tahan', 'cek', 'gagal'];
 
 // What the job prepared together with what the owner already put online.
-export function merge(doc, live, limit, now = Date.now()) {
+export function merge(doc, live, limit, now = Date.now(), price = null) {
   const ads = Object.fromEntries(Object.entries(doc?.ads || {}).map(([id, a]) => [id, { ...a }]));
+  // a price changed on /admin/harga after the job wrote this draft: shown at once, and set at eBay before the draft goes online
+  for (const [id, p] of Object.entries(price?.p || {})) if (ads[id] && Date.parse(price.at) > Date.parse(ads[id].at || 0) && ads[id].price !== p) Object.assign(ads[id], { price: p, stale: 1 });
   for (const [id, l] of Object.entries(live?.ads || {})) {
-    if (!l.off) ads[id] = { ...l, ...ads[id], offer: l.offer, price: l.price, listing: l.listing, online: l.online, state: 'tayang', why: '' };
+    if (!l.off) ads[id] = { ...l, ...ads[id], offer: l.offer, price: Date.parse(ads[id]?.at || 0) > Date.parse(l.priced || l.online || 0) && !ads[id].stale ? ads[id].price : l.price, listing: l.listing, online: l.online, state: 'tayang', why: '' };
     else if (ads[id]) ads[id].online = l.online;
   }
   for (const a of Object.values(ads)) if (a.state === 'tayang' && !a.listing) a.state = 'cek';
@@ -23,10 +27,39 @@ export function merge(doc, live, limit, now = Date.now()) {
   return guard(ads, limit, now);
 }
 export async function loadAds(env) {
-  const [doc, live, acc] = await Promise.all([ADS, LIVE, ACC].map((k) => getJSON(env.DATA, k).catch(() => null)));
-  return { ads: merge(doc, live, acc?.limit), live: { ads: {}, no: {}, ...(live || {}) }, limit: acc?.limit || null, at: doc?.at || '' };
+  const [doc, live, acc, price] = await Promise.all([ADS, LIVE, ACC, PRICE].map((k) => getJSON(env.DATA, k).catch(() => null)));
+  return { ads: merge(doc, live, acc?.limit, Date.now(), price), live: { ads: {}, no: {}, ...(live || {}) }, limit: acc?.limit || null, at: doc?.at || '' };
 }
 const keep = (env, live) => putJSON(env.DATA, LIVE, { ...live, at: new Date().toISOString() });
+
+// The price of a draft at eBay: read the offer, put the new price in, send it back whole (eBay keeps only what is sent).
+async function setPrice(env, a) {
+  const at = `/sell/inventory/v1/offer/${encodeURIComponent(a.offer)}`, o = await call(env, 'production', at, 'GET').catch(() => null);
+  if (!o?.ok || !o.d?.pricingSummary?.price) return false;
+  const { offerId, status, listing, ...body } = o.d; // eslint-disable-line no-unused-vars
+  body.pricingSummary = { ...body.pricingSummary, price: { value: a.price.toFixed(2), currency: 'USD' } };
+  return Boolean((await call(env, 'production', at, 'PUT', body).catch(() => null))?.ok);
+}
+
+// One press on /admin/harga: every print ad gets the new price. Live ads are changed at eBay at once (25 per call), drafts keep it
+// in config/ebay-harga.json until the job or the button "put online" writes it there. Websites have prices of their own.
+export async function reprice(env, { catalog, pricing, us, choice }) {
+  const { ads, live } = await loadAds(env), s = pfSettings(env, { pricing }), at = new Date().toISOString(), p = {}, out = { all: 0, live: 0, bad: 0 };
+  for (const [id, a] of Object.entries(ads)) {
+    const pid = /^k:[a-z-]+-\d{2,4}:pf(\d+)$/.exec(id)?.[1], x = pid && pfProducts(catalog).find((y) => y.id === Number(pid)), v = x?.variants.find((y) => y.id === Number(String(a.sku).split('-').pop())), ship = v && us?.ship?.[shipKey(x.id, v.size)];
+    if (!(ship >= 0)) continue;
+    p[id] = usPrice(v.price, ship, factorOf(s, { ...pfLine(x), long: longIn(v.size) }), choice?.fee, choice?.edit?.[id]?.p || 0); out.all += 1;
+  }
+  const on = Object.keys(p).filter((id) => live.ads[id] && !live.ads[id].off && ads[id].price !== p[id]);
+  await putJSON(env.DATA, PRICE, { at, p });
+  for (let i = 0; i < on.length && i < 750; i += 25) {
+    const part = on.slice(i, i + 25), r = await call(env, 'production', '/sell/inventory/v1/bulk_update_price_quantity', 'POST', { requests: part.map((id) => ({ sku: live.ads[id].sku, offers: [{ offerId: live.ads[id].offer, price: { value: p[id].toFixed(2), currency: 'USD' } }] })) }).catch(() => null);
+    const good = new Set((r?.d?.responses || []).filter((x) => x.statusCode < 300).map((x) => String(x.offerId)));
+    for (const id of part) if (good.has(String(live.ads[id].offer))) { Object.assign(live.ads[id], { price: p[id], priced: at }); out.live += 1; } else out.bad += 1;
+  }
+  if (on.length) await keep(env, live);
+  return out;
+}
 
 // Puts ads online, at most BATCH per call. ids empty = the next free ones. Returns how many went online and how many are left.
 export async function publish(env, ids = []) {
@@ -35,6 +68,7 @@ export async function publish(env, ids = []) {
   let done = 0;
   for (const id of todo) {
     const a = ads[id], at = new Date().toISOString();
+    if (a.stale && !(await setPrice(env, a))) { live.no[id] = { at, why: 'eBay price' }; await keep(env, live); continue; }
     const f = await send(env, 'production', '/sell/inventory/v1/offer/get_listing_fees', { offers: [{ offerId: a.offer }] }).catch((e) => ({ ok: false, why: e.message })), fee = f.ok ? feeOf(f.d) : null;
     if (fee !== 0) live.no[id] = fee === null ? { at, why: `fee ${f.why || '?'}` } : { at, fee };
     else {

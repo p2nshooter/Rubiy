@@ -71,11 +71,12 @@ async function api(env, mode, path, headers = {}) {
   return r.json();
 }
 // A call that changes something at eBay. Used only by src/ebay-tayang.js, after the owner pressed a button there.
-export async function send(env, mode, path, body) {
-  const r = await fetch(`${SITES[mode].api}${path}`, { method: 'POST', headers: { authorization: `Bearer ${await token(env, mode)}`, 'accept-language': 'en-US', 'content-language': 'en-US', 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+export async function call(env, mode, path, method, body) {
+  const r = await fetch(`${SITES[mode].api}${path}`, { method, headers: { authorization: `Bearer ${await token(env, mode)}`, 'accept-language': 'en-US', 'content-language': 'en-US', ...(method === 'GET' ? {} : { 'content-type': 'application/json' }) }, ...(method === 'GET' ? {} : { body: JSON.stringify(body || {}) }) });
   const d = await r.json().catch(() => ({}));
   return { ok: r.ok, d, why: r.ok ? '' : (d.errors || []).map((x) => x.errorId).join(', ') || `HTTP ${r.status}` };
 }
+export const send = (env, mode, path, body) => call(env, mode, path, 'POST', body);
 
 // Read-only: the newest orders, shown to the owner and not stored; no buyer data is shown.
 export const orders = async (env, mode) => (await api(env, mode, '/sell/fulfillment/v1/order?limit=20')).orders || [];

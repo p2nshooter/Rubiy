@@ -4,6 +4,7 @@ import { publish, withdraw, merge, adsTab, BATCH } from '../src/ebay-tayang.js';
 import { ebayPage, ebaySave, forbidden, PROMO } from '../src/ebay-shop.js';
 import { feeOf, guard, usPrice, usTitle, usText, firstSize, FREE_ADS } from '../src/ebay-us.js';
 import { quote, settings, ruled, factorOf, longIn, usdOf, RULE } from '../src/pricing.js';
+import { hargaPage, hargaSave } from '../src/admin-harga.js';
 import { ADMIN_LANGS } from '../src/admin-text.js';
 
 const store = (docs) => {
@@ -61,23 +62,62 @@ test('the monthly limit of the account and the 250 free ads hold; websites and p
   assert.equal(feeOf(fees(0)), 0); assert.equal(feeOf({}), null); assert.equal(feeOf({ feeSummaries: [{ fees: [{ feeType: 'InsertionFee', amount: { value: '0.35' }, promotionalDiscount: { value: '0.35' } }] }] }), 0);
 });
 
-test('one price for rubiy.de and eBay.com: 10x, large canvases 50x and 100x, never below the cost', () => {
+test('one price for rubiy.de and eBay.com: 10x, every canvas 50x to 100x, never below the cost', () => {
   const s = settings({}, RULE), rates = { usd: 1.1, vat: { DE: 0.19 } }, q = (cost, x = {}) => quote({ cost, ship: 600, country: 'DE', origin: 'DE', group: 'wall', ...x }, rates, s);
-  assert.deepEqual([usdOf(607, 10), usdOf(6936, 50), usdOf(13770, 100)], [60.99, 3468.99, 13770.99]);
-  assert.deepEqual([usPrice(607, 499, 10), usPrice(6936, 1500, factorOf(s, { canvas: true, long: longIn('24″×48″') }))], [60.99, 3468.99]);
+  assert.deepEqual([usdOf(607, 10), usdOf(3111, 50), usdOf(6936, 75), usdOf(13770, 100)], [60.99, 1555.99, 5202.99, 13770.99]);
+  assert.deepEqual([usPrice(607, 499, 10), usPrice(6936, 1500, factorOf(s, { canvas: true, long: longIn('24″×48″') }))], [60.99, 5202.99]);
   assert.ok(Math.abs(q(607).total * 1.1 - 60.99) < 1.2, String(q(607).total)); assert.equal(Math.round((q(607).item + q(607).shipping) * 100) / 100, q(607).total);
-  assert.ok(Math.abs(q(6936, { canvas: true, long: 48 }).total * 1.1 - 3468.99) < 1.2);
+  assert.ok(Math.abs(q(6936, { canvas: true, long: 48 }).total * 1.1 - 5202.99) < 1.2);
   const f = (size, x) => factorOf(s, { ...x, long: longIn(size) });
-  assert.deepEqual([f('40″×60″', { canvas: true }), f('30″×40″', { canvas: true }), f('24″×36″', { canvas: true, framed: true }), f('24″×36″', { canvas: true }), f('20″×30″', { canvas: true, framed: true }), f('24″×60″', {}), f('70×100 cm', { canvas: true })], [100, 50, 50, 10, 10, 10, 50]);
+  assert.deepEqual([f('40″×60″', { canvas: true }), f('30″×40″', { canvas: true }), f('24″×36″', { canvas: true, framed: true }), f('24″×36″', { canvas: true }), f('20″×30″', { canvas: true, framed: true }), f('24″×60″', {}), f('70×100 cm', { canvas: true })], [100, 75, 50, 50, 50, 10, 75]);
   assert.ok(quote({ cost: 1000, ship: 9000, country: 'DE', origin: 'DE', group: 'x' }, rates, settings({}, { ...RULE, mult: 1.5 })).margin >= 0, 'never below the cost');
   assert.deepEqual(ruled({ mult: 4 }).before, { mult: 4 }); assert.equal(ruled({ v: 2, mult: 7 }).mult, 7);
   assert.equal(factorOf(settings({}, { mult: 4 }), { canvas: true, long: 60 }), 4, 'older settings stay as they are');
+});
+
+// two Printful products as the catalog job writes them
+const size = (id, text, price) => ({ id, size: text, color: '', price }), shape = { templates: { 1: { cdn: 'pf/t/1.png', w: 300, h: 400, area: [0, 0, 300, 400], front: false, orient: 'any' } } };
+const product = (id, kind, title, type, variants) => ({ id, kind, title, type, text: [], variants, template: { ...shape, variants: Object.fromEntries(variants.map((v) => [v.id, ['default', 1, null]])) }, ship: { DE: [900, [3, 6]] } });
+const GOODS = { lines: {}, printful: { products: [product(3, 'canvas', 'Canvas (in)', 'CANVAS', [size(7, '16″×24″', 3111), size(9, '24″×48″', 6936), size(11, '40″×60″', 13770)]), product(19, 'mug', 'White Glossy Mug', 'MUG', [size(1320, '11 oz', 607)])] } };
+const US = { ship: { '3|16″×24″': 1200, '3|24″×48″': 1900, '3|40″×60″': 4900, '19|11 oz': 650 }, out: [] };
+
+test('the price centre: one button changes rubiy.de, the live ads at eBay and the drafts; a wrong number saves nothing', async () => {
+  const sent = [], w = world({ 'k:moderne-01:pf3': ad(1, 1555.99, { sku: 'RB-moderne-01-3-7' }), 'k:moderne-02:pf3': ad(2, 5202.99, { sku: 'RB-moderne-02-3-9' }), 'k:moderne-03:pf19': ad(3, 60.99, { sku: 'RB-moderne-03-19-1320' }), 'w:a.example': ad(4, 400, { site: 1, sku: 'RB-WEB-a-example' }) }, null, (p, b) => {
+    sent.push([p, b]);
+    if (p.endsWith('bulk_update_price_quantity')) return [{ responses: b.requests.map((r) => ({ offerId: r.offers[0].offerId, statusCode: 200 })) }];
+    if (p.endsWith('get_listing_fees')) return [fees(0)];
+    if (p.endsWith('/publish')) return [{ listingId: '77' }];
+    return [{ offerId: 'o3', status: 'UNPUBLISHED', sku: 'RB-moderne-03-19-1320', marketplaceId: 'EBAY_US', categoryId: '20695', pricingSummary: { price: { value: '60.99', currency: 'USD' } } }];
+  });
+  const put = (k, v) => w.e.DATA.put(k, JSON.stringify(v)), read = async (k) => (await w.e.DATA.get(k))?.json(), form = (o) => { const f = new FormData(); for (const [k, v] of Object.entries(o)) f.append(k, v); return f; };
+  try {
+    await put('catalog/current.json', { lines: {} }); await put('catalog/printful.json', GOODS.printful); await put('catalog/printful-us.json', US); await put('rates/current.json', { usd: 1.1, date: '2027-01-01', vat: { DE: 0.19 } });
+    await put('config/ebay-tayang.json', { ads: { 'k:moderne-01:pf3': { offer: 'o1', sku: 'RB-moderne-01-3-7', price: 1555.99, listing: '5', online: at } }, no: {} });
+    assert.equal(await hargaSave(w.e, form({ x: '12', c: '200', m1: '80', m15: '100' })), ''); assert.equal(await read('config/pricing.json'), undefined);
+    assert.equal(await hargaSave(w.e, form({ x: '12', c: '60', m1: '80', m15: '100' })), '/admin/harga?m=ok&n=3&l=1');
+    const cfg = await read('config/pricing.json'); assert.deepEqual([cfg.v, cfg.mult, cfg.printful, cfg.premium], [2, 12, 12, { c: 60, m1: 80, m15: 100 }]);
+    assert.deepEqual(sent.find(([p]) => p.endsWith('bulk_update_price_quantity'))[1].requests, [{ sku: 'RB-moderne-01-3-7', offers: [{ offerId: 'o1', price: { value: '1866.99', currency: 'USD' } }] }]);
+    assert.equal(w.live().ads['k:moderne-01:pf3'].price, 1866.99);
+    assert.deepEqual((await read('config/ebay-harga.json')).p, { 'k:moderne-01:pf3': 1866.99, 'k:moderne-02:pf3': 5548.99, 'k:moderne-03:pf19': 72.99 });
+    await publish(w.e, ['k:moderne-03:pf19']);
+    const order = w.calls.filter(([, p]) => p.includes('/offer/o3')).map(([m, p]) => `${m} ${p.split('/offer/')[1]}`);
+    assert.deepEqual(order, ['GET o3', 'PUT o3', 'POST o3/publish'], 'a draft gets its new price before it goes online');
+    const body = sent.filter(([p]) => p.endsWith('/offer/o3'))[1][1]; assert.equal(body.pricingSummary.price.value, '72.99'); assert.equal(body.offerId, undefined); assert.equal(body.categoryId, '20695');
+    assert.equal(w.live().ads['k:moderne-03:pf19'].price, 72.99);
+    for (const lang of ADMIN_LANGS) for (const q of ['', '?m=ok&n=3&l=1', '?m=ok&n=3&l=1&x=2', '?m=ok&e=1']) {
+      const h = await hargaPage(w.e, lang, new URL(`https://rubiy.de/admin/harga${q}`));
+      assert.doesNotMatch(h, /undefined|NaN|\[object|\{[a-z]\}/, `${lang} ${q}`); assert.match(h, /data-tier="m15"/); assert.match(h, /name="x"[^>]*value="12"/); assert.match(h, /\$72\.99/);
+    }
+  } finally { w.end(); }
 });
 
 test('the ad explains its material, names no print shop, no cost and no address', () => {
   const p = { id: 3, kind: 'canvas', title: 'Canvas (in)', text: ['Printful canvas', 'Cotton-polyester blend', 'Fabric weight: 10.15 oz/yd²', 'see www.maker.com'] }, v = { size: '24″×48″', color: '' };
   const h = usText({ title: 'Stille', story: 'A story.', p, v, promo: PROMO.en });
   assert.match(h, /Material and finish/); assert.match(h, /Cotton-polyester blend/); assert.match(h, /24 x 48 inches \(61 x 122 cm\)/); assert.doesNotMatch(h, /printful|maker\.com/i); assert.ok(!forbidden(h.replace(/<[^>]+>/g, ' ')));
+  const max = { long: 36, text: '24 x 36 inches (61 x 91 cm)' }, big = usText({ title: 'Stille', p, v, promo: PROMO.en, max });
+  assert.match(big, /Sold without an outer frame/); assert.match(big, /our wood frames go up to 24 x 36 inches/); assert.match(big, /Why this canvas has its price/); assert.doesNotMatch(big, /hand-?painted by|limited edition|museum/i);
+  assert.match(usText({ title: 'S', p: { ...p, kind: 'framed-canvas' }, v: { size: '24″×36″' }, promo: PROMO.en, max }), /largest size we make with a frame/);
   assert.ok(usTitle('A very long title of a work about the sea in winter with many words in it', 'canvas', v).length <= 80);
   const z = [{ id: 1, size: '8″×10″' }, { id: 2, size: '16″×24″' }, { id: 3, size: '24″×48″' }, { id: 4, size: '40″×60″' }];
   assert.deepEqual([firstSize('canvas', z, 'moderne-01').id, firstSize('canvas', z, 'moderne-02').id, firstSize('framed-canvas', z, 'x-01').id, firstSize('mug', z, 'x-01').id], [2, 3, 4, 1]);

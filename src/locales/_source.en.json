@@ -118,6 +118,15 @@
     "chatFab": "Questions?",
     "ui": {
       "pf": {
+        "art": [
+          "Why this canvas has its price",
+          "An original work. It was created in the Rubiy studio and hangs in one of the ten halls of Rubiy. It is not a stock picture.",
+          "Made for you, one at a time. There is no pile of finished copies: your canvas is printed only after you order it.",
+          "Cloth and wood, not paper. The work is printed on canvas with colours made to last and stretched over a wooden frame.",
+          "Prepared for its size. Every format has its own print file, so light, depth and fine detail hold even on a large wall.",
+          "You pay for the work of art, not only for the cloth: its idea, its composition, its colours and the story behind it."
+        ],
+        "noFrame": "This size ({m}) is sold without an outer frame. Wood-framed canvases are available up to {s}; larger canvases come ready stretched over wooden bars.",
         "title": "Your print shop",
         "printifyLine": "Partner print shops across Europe",
         "printfulLine": "Printful’s own production in the EU",

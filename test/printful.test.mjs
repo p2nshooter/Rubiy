@@ -65,13 +65,13 @@ test('admin: comparison on its own page; each print shop managed on its own page
   const all = (h2) => h2.replace(/<[^>]+>/g, ' ');
   const pf = all(await printfulPage({}, 'id', new URL('https://rubiy.de/admin/printful?semua=1&land=FR'), { catalog: cat, rates, ready: true, hook: { ok: true }, store: { id: '42' } }));
   assert.match(pf, /Bella \+ Canvas 3001/);
-  assert.match(pf, /Pengali Printful/);
+  assert.match(pf, /Ubah di Pusat Harga/);
   assert.match(pf, /Printful · Prancis/);
   assert.doesNotMatch(pf, /Printify ·/);
   const py = all(await printifyPage({}, 'id', new URL('https://rubiy.de/admin/printify'), { catalog: cat, rates, ready: true, hooks: { topics: { a: 1 } } }));
   assert.match(py, /Print Pigeons/);
   assert.match(pf, /Paper weight 189 g\/m²/);
-  assert.match(py, /Pengali umum Printify/);
+  assert.match(py, /Ubah di Pusat Harga/);
   assert.doesNotMatch(py, /Bella \+ Canvas 3001/);
 });
 

@@ -13,7 +13,7 @@ import { loadChoice, forbidden } from '../src/ebay-shop.js';
 import { siteText, siteTitle, advice, SITE_PROMO, WAY, FLOOR } from '../src/websites.js';
 import { merge } from '../src/ebay-tayang.js';
 import { ruled } from '../src/pricing.js';
-import { US_KINDS, usSizes, firstSize, usTitle, usText, usPosition, shipKey, material, feeOf } from '../src/ebay-us.js';
+import { US_KINDS, usSizes, firstSize, usTitle, usText, usPosition, frameMax, shipKey, material, feeOf } from '../src/ebay-us.js';
 
 const START = Date.now(), MINUTES = Number(process.env.MENIT || 45), MOST = Number(process.env.COBA || 1000), SAMPLE = 100;
 const late = () => Date.now() - START > MINUTES * 60_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -178,7 +178,7 @@ async function main() {
         if (!v) { fail(id, 'no size that fits'); continue; }
         const f = details(cat[p.kind], p.kind, p, v, w);
         if (f.lack.length) { fail(id, `eBay asks for ${f.lack.join(', ')}`); continue; }
-        ad = { kind: p.kind, sku: `RB-${w.id}-${p.id}-${v.id}`.slice(0, 50), title: e.t || usTitle(workTitle(w, 'en') || w.id, p.kind, v), body: usText({ title: workTitle(w, 'en') || w.id, story: workStory(w, 'en'), p, v, promo: c.promo.en, extra: e.d }), price: v.price, size: v.label, variant: v.id, details: f.out };
+        ad = { kind: p.kind, sku: `RB-${w.id}-${p.id}-${v.id}`.slice(0, 50), title: e.t || usTitle(workTitle(w, 'en') || w.id, p.kind, v), body: usText({ title: workTitle(w, 'en') || w.id, story: workStory(w, 'en'), p, v, promo: c.promo.en, extra: e.d, max: frameMax(catalog) }), price: v.price, size: v.label, variant: v.id, details: f.out };
         const hash0 = old?.sku === ad.sku ? old.img : null;
         ad.img = hash0?.length ? hash0 : await pictures(w, p, v);
       }
@@ -199,7 +199,7 @@ async function main() {
       offer ||= r.d?.offerId;
       const live = Boolean(now.ads[id] && !now.ads[id].off && now.ads[id].offer === offer);
       const ask = live ? null : await ebay(token, '/sell/inventory/v1/offer/get_listing_fees', { method: 'POST', body: { offers: [{ offerId: offer }] } }), fee = live ? 0 : feeOf(ask.d);
-      if (fee === null && !count.shown) { count.shown = 1; console.log(`fee answer: ${ask.status} ${ask.why || 'ok'} · keys ${Object.keys(ask.d || {}).join(',')} · ${(ask.d?.feeSummaries || []).map((m) => `${Object.keys(m).join(',')} fees ${(m.fees || []).map((f) => f.feeType).join('|') || 'none'} warnings ${(m.warnings || []).map((w) => `${w.errorId} ${String(w.message || '').replace(/[^\w ,.'-]/g, '').slice(0, 160)}`).join(' / ') || 'none'}`).join(' ;; ')}`); }
+      if (fee === null && !count.shown) { count.shown = 1; console.log(`fee answer: ${ask.status} ${ask.why || 'ok'} · ${(ask.d?.errors || []).map((x) => [x.message, x.longMessage, ...(x.parameters || []).map((y) => `${y.name}=${y.value}`)].join(' | ').replace(/<[^>]+>/g, ' ').replace(/\S+@\S+|https?:\S+|\d[\d.,]*/g, '#').slice(0, 500)).join(' // ')} · keys ${Object.keys(ask.d || {}).join(',')} · ${(ask.d?.feeSummaries || []).map((m) => `${Object.keys(m).join(',')} fees ${(m.fees || []).map((f) => f.feeType).join('|') || 'none'} warnings ${(m.warnings || []).map((w) => `${w.errorId} ${String(w.message || '').replace(/[^\w ,.'-]/g, '').slice(0, 160)}`).join(' / ') || 'none'}`).join(' ;; ')}`); }
       ads[id] = { sku: ad.sku, ...(ad.site ? { site: 1 } : {}), kind: ad.kind, title: ad.title, price: ad.price, size: ad.size || '', img: ad.img, offer, fee, hash, state: 'cek', why: '', at: new Date().toISOString() };
       add(fee === null ? 'fee unknown' : fee > 0 ? 'costs money, refused' : 'free');
       if (made % 10 === 0) await save();
