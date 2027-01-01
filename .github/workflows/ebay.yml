@@ -1,15 +1,15 @@
 name: eBay showcase
 # Reads the owner's stores at Printify and Printful (the eBay ones included) into R2 rubiy-data/catalog/ebay.json for
-# /admin/ebay, every hour. Read only: nothing is created or published. The log shows kinds of stores and counts only.
+# /admin/ebay, every hour, and the facts of the owner's article websites into catalog/websites.json. Read only: nothing is created or published. The log shows kinds of stores and counts only.
 on:
   workflow_dispatch:
   schedule:
     - cron: "23 * * * *"
   push:
     branches: [main]
-    paths: [".github/workflows/ebay.yml", "studio/ebay.mjs"]
+    paths: [".github/workflows/ebay.yml", "studio/ebay.mjs", "studio/websites.mjs"]
   pull_request:
-    paths: [".github/workflows/ebay.yml", "studio/ebay.mjs"]
+    paths: [".github/workflows/ebay.yml", "studio/ebay.mjs", "studio/websites.mjs"]
 permissions:
   contents: read
 concurrency:
@@ -33,3 +33,6 @@ jobs:
           node-version: 22
       - name: Stores and products (live, read only)
         run: node studio/ebay.mjs
+      - name: Article websites (live, read only)
+        if: always()
+        run: node studio/websites.mjs
