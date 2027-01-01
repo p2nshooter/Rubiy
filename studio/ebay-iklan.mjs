@@ -160,10 +160,10 @@ async function main() {
   let made = 0;
   delete doc.left;
   // what eBay would charge for this draft; above the account's monthly limit it says instead how much may still be listed
-  const asks = async (offer) => {
+  const shown = new Set(), asks = async (offer, kind) => {
     const a = await ebay(token, '/sell/inventory/v1/offer/get_listing_fees', { method: 'POST', body: { offers: [{ offerId: offer }] } }), over = overLimit(a.d) ? 1 : undefined, fee = over ? null : feeOf(a.d);
     if (over && leftOf(a.d) !== null) doc.left = leftOf(a.d);
-    if (!over && fee === null && !count.shown) { count.shown = 1; console.log(`fee answer: ${a.status} ${a.why || 'ok'} · ${(a.d?.errors || []).map((x) => String(x.message).replace(/<[^>]+>/g, ' ').replace(/\S+@\S+|https?:\S+|\d[\d.,]*/g, '#').slice(0, 300)).join(' // ')} · keys ${Object.keys(a.d || {}).join(',')}`); }
+    if (!over && fee === null && !shown.has(`${kind} ${a.why}`)) { shown.add(`${kind} ${a.why}`); console.log(`fee answer for ${kind}: ${a.status} ${a.why || 'ok'} · ${(a.d?.errors || []).map((x) => String(x.message).replace(/<[^>]+>/g, ' ').replace(/\S+@\S+|https?:\S+|\d[\d.,]*/g, '#').slice(0, 300)).join(' // ')}${a.ok ? ` · keys ${Object.keys(a.d || {}).join(',')}` : ` · ${(a.d?.errors || []).flatMap((x) => (x.parameters || []).map((y) => String(y.value).replace(/<[^>]+>/g, ' ').replace(/\S+@\S+|https?:\S+|\d[\d.,]*/g, '#').slice(0, 400))).join(' | ')}`}`); }
     return { fee, over };
   };
   const every = Object.keys(c.items), webs = every.filter((x) => x.startsWith('w:')), prints = every.filter((x) => !x.startsWith('w:'));
@@ -198,7 +198,7 @@ async function main() {
       if (old?.hash === hash && old.offer && old.state !== 'gagal') {
         // nothing changed: only an ad without a known fee is asked about again (the limit may have risen, or a new month begun)
         if (typeof old.fee === 'number' && !old.over) { add('unchanged'); continue; }
-        Object.assign(old, await asks(old.offer), { at: new Date().toISOString() }); add(old.over ? 'above the selling limit' : old.fee === null ? 'fee unknown' : old.fee > 0 ? 'costs money, refused' : 'free'); continue;
+        Object.assign(old, await asks(old.offer, old.kind), { at: new Date().toISOString() }); add(old.over ? 'above the selling limit' : old.fee === null ? 'fee unknown' : old.fee > 0 ? 'costs money, refused' : 'free'); continue;
       }
       made += 1;
       const i = await ebay(token, `/sell/inventory/v1/inventory_item/${encodeURIComponent(ad.sku)}`, { method: 'PUT', body: { condition: 'NEW', availability: { shipToLocationAvailability: { quantity: 1 } }, product: { title: ad.title, description: ad.body.replace(/<\/(h\d|li|p)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').slice(0, 3900), imageUrls: ad.img, aspects: ad.details } } });
@@ -210,7 +210,7 @@ async function main() {
       if (!r.ok) { fail(id, `eBay ${r.why}`, { title: ad.title, price: ad.price, img: ad.img }); continue; }
       offer ||= r.d?.offerId;
       const live = Boolean(now.ads[id] && !now.ads[id].off && now.ads[id].offer === offer);
-      const { fee, over } = live ? { fee: 0 } : await asks(offer);
+      const { fee, over } = live ? { fee: 0 } : await asks(offer, ad.kind);
       ads[id] = { sku: ad.sku, ...(ad.site ? { site: 1 } : {}), kind: ad.kind, title: ad.title, price: ad.price, size: ad.size || '', img: ad.img, offer, fee, ...(over ? { over: 1 } : {}), hash, state: 'cek', why: '', at: new Date().toISOString() };
       add(over ? 'above the selling limit' : fee === null ? 'fee unknown' : fee > 0 ? 'costs money, refused' : 'free');
       if (made % 10 === 0) await save();
