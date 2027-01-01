@@ -71,6 +71,7 @@ function shell(lang, title, body, here = '/admin', bare = false) {
   const sec = (id, label, ic) => ({ href: `/admin#${id}`, label, icon: ic, section: here === '/admin' });
   const nav = bare ? [] : [
     ...SECTIONS.map(([id, k, ic]) => sec(id, t[k], ic)),
+    { href: '/admin/autopost', label: 'Autopost', icon: 'image', on: here.startsWith('/admin/autopost') },
     { href: '/admin/verkaeufe', label: t.sales, icon: 'chart', on: here.startsWith('/admin/verkaeufe') },
     { href: '/admin/rechnungen', label: booksWord(lang), icon: 'doc', on: here.startsWith('/admin/rechnung') },
     { href: '/admin/reklamationen', label: t.complaints, icon: 'alert', on: here.startsWith('/admin/reklamationen') },
@@ -83,7 +84,6 @@ function shell(lang, title, body, here = '/admin', bare = false) {
     { href: '/admin/produk', label: t.nCompare, icon: 'chart', on: here.startsWith('/admin/produk') },
     sec('pencetak', t.nPrinters, 'card'),
     { group: t.gShop },
-    { href: '/admin/autopost', label: 'Autopost', icon: 'image', on: here.startsWith('/admin/autopost') },
     { href: '/admin/harga', label: hargaText(lang).title, icon: 'tag', on: here.startsWith('/admin/harga') }, sec('katalog', t.gallery, 'image'), sec('pembayaran', t.payments, 'card'),
     { group: t.gSystem },
     sec('pemakaian', t.freeTier, 'gauge'), sec('widerruf', t.withdrawals, 'undo'), { href: '/admin/email', label: mailWord(lang), icon: 'mail', on: here.startsWith('/admin/email') }, sec('impressum', t.impTitle, 'doc'), sec('pemeliharaan', t.maint, 'wrench'),
@@ -271,6 +271,7 @@ ${sec('ringkasan', t.overview, `<div class="kpis">
 </div>
 <div class="admin-card"><h2>${esc(t.quick)}</h2><div class="quick">
 <a href="/admin#menunggu">${icon('orders')}<span>${esc(t.qSend)}</span>${waiting.length ? `<em class="badge">${waiting.length}</em>` : ''}</a>
+<a href="/admin/autopost">${icon('image')}<span>Autopost</span></a>
 <a href="/admin/produk">${icon('tag')}<span>${esc(t.qPrices)}</span></a>
 <a href="/admin#pencetak">${icon('card')}<span>${esc(t.nPrinters)}</span></a>
 <a href="/admin/verkaeufe">${icon('chart')}<span>${esc(t.qSales)}</span></a>

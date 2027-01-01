@@ -166,7 +166,7 @@ jobs:
           EBAY_TOKEN: ${{ secrets.EBAY_VERIFICATION_TOKEN }}
           THREADS_TOKEN: ${{ secrets.RUBIY_THREADS_TOKEN }}
           IG_TOKEN: ${{ secrets.RUBIY_IG_TOKEN }}
-          BUFFER_API_KEY: ${{ secrets.RUBIY_BUFFER_API_KEY }}
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
           EBAY_CLIENT_ID_PRODUCTION: ${{ secrets.EBAY_CLIENT_ID_PRODUCTION }}
           EBAY_CLIENT_SECRET_PRODUCTION: ${{ secrets.EBAY_CLIENT_SECRET_PRODUCTION }}
           EBAY_RUNAME: ${{ secrets.EBAY_RUNAME }}
