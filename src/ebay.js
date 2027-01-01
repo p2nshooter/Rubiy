@@ -48,46 +48,68 @@ const page = (title, text, status = 200, link = '<a href="/en">Back to rubiy.de<
 
 export const ebayDeclined = () => page('eBay access declined', 'Nothing was connected. You can close this page.');
 
-// Read-only: the newest orders, shown to the owner and not stored; no buyer data is shown.
-async function orders(env, mode, saved) {
-  const k = keys(env, mode), api = SITES[mode].api;
-  const t = await (await fetch(`${api}/identity/v1/oauth2/token`, {
-    method: 'POST',
-    headers: { authorization: `Basic ${btoa(`${k.id}:${k.secret}`)}`, 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: saved.refresh_token, scope: SCOPES }),
-  })).json();
-  if (!t.access_token) throw new Error(t.error || 'no token');
-  const r = await fetch(`${api}/sell/fulfillment/v1/order?limit=20`, { headers: { authorization: `Bearer ${t.access_token}` } });
+// One short-lived access token per mode, kept in memory only (eBay's tokens last two hours).
+const live = new Map();
+async function api(env, mode, path, headers = {}) {
+  let t = live.get(mode);
+  if (!t || t.until < Date.now()) {
+    const k = keys(env, mode), saved = await getJSON(env.DATA, tokenFile(mode));
+    if (!k || !saved) throw new Error('not connected');
+    const d = await (await fetch(`${SITES[mode].api}/identity/v1/oauth2/token`, {
+      method: 'POST',
+      headers: { authorization: `Basic ${btoa(`${k.id}:${k.secret}`)}`, 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: saved.refresh_token, scope: SCOPES }),
+    })).json();
+    if (!d.access_token) throw new Error(String(d.error || 'no token').replace(/[^\w ]/g, ''));
+    live.set(mode, t = { token: d.access_token, until: Date.now() + Math.max(60, (d.expires_in || 7200) - 300) * 1000 });
+  }
+  const r = await fetch(`${SITES[mode].api}${path}`, { headers: { authorization: `Bearer ${t.token}`, 'accept-language': 'en-US', ...headers } });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return (await r.json()).orders || [];
+  return r.json();
 }
 
-async function ordersPage(env, mode) {
-  const back = '<a href="/admin/ebay">Back</a>';
-  const saved = await getJSON(env.DATA, tokenFile(mode));
-  if (!saved || !keys(env, mode)) return page('eBay orders', `${mode} is not connected.`, 409, back);
-  try {
-    const rows = (await orders(env, mode, saved)).map((o) => esc([o.creationDate?.slice(0, 10), o.orderId, `${o.pricingSummary?.total?.value} ${o.pricingSummary?.total?.currency}`, o.orderFulfillmentStatus,
-      (o.lineItems || []).map((l) => `${l.quantity}× ${l.title}`).join(', ')].join(' · ')));
-    return page(`eBay orders (${mode})`, rows.join('<br><br>') || 'No orders in the last 90 days.', 200, back);
-  } catch (e) {
-    return page('eBay orders', `eBay did not answer (${esc(e.message)}). If this stays, connect again.`, 502, back);
-  }
+// Read-only: the newest orders, shown to the owner and not stored; no buyer data is shown.
+export const orders = async (env, mode) => (await api(env, mode, '/sell/fulfillment/v1/order?limit=20')).orders || [];
+
+// Is this mode set up? { keys, connected: ISO date or '' }
+export async function ebayMode(env, mode) {
+  const t = await getJSON(env.DATA, tokenFile(mode)).catch(() => null);
+  return { keys: Boolean(keys(env, mode)), connected: t?.connected || '' };
 }
 
-// Behind the admin sign-in. Without ?env= the status, with it the way to eBay's consent page.
-export async function ebayAdmin(url, env) {
-  const list = url.searchParams.get('orders') || '';
-  if (Object.hasOwn(SITES, list)) return ordersPage(env, list);
-  const mode = url.searchParams.get('env') || '';
-  if (!Object.hasOwn(SITES, mode)) {
-    const rows = await Promise.all(Object.keys(SITES).map(async (m) => {
-      const t = await getJSON(env.DATA, tokenFile(m));
-      const s = !keys(env, m) ? 'keys missing' : t ? `connected since ${t.connected.slice(0, 10)}` : 'not connected';
-      return `<b>${m}</b>: ${s} · <a href="/admin/ebay?env=${m}">connect</a>${t ? ` · <a href="/admin/ebay?orders=${m}">orders</a>` : ''}`;
-    }));
-    return page('eBay', rows.join('<br><br>'), 200, '<a href="/admin">Back to admin</a>');
-  }
+// Read-only: is the owner's eBay account ready to sell? Registration, monthly limit, the three policies, the item location.
+export async function account(env, mode, market) {
+  const get = (p) => api(env, mode, p).catch((e) => ({ failed: e.message }));
+  const [p, ship, pay, back, loc] = await Promise.all([get('/sell/account/v1/privilege'), ...['fulfillment', 'payment', 'return'].map((x) => get(`/sell/account/v1/${x}_policy?marketplace_id=${market}`)), get('/sell/inventory/v1/location?limit=20')]);
+  if (p.failed) return { error: p.failed };
+  const l = p.sellingLimit;
+  return {
+    seller: Boolean(p.sellerRegistrationCompleted),
+    limit: l ? `${l.quantity ?? '–'} {i} · ${l.amount?.value ?? '–'} ${l.amount?.currency ?? ''}`.trim() : '',
+    policies: [ship.fulfillmentPolicies, pay.paymentPolicies, back.returnPolicies].map((x) => x?.length || 0),
+    locations: loc.locations?.length || 0,
+  };
+}
+
+// eBay's own conditions before a seller may list NFTs (its policy on products with eligibility requirements): 90 days of
+// selling, 100 orders and $1,000 of sales in the last 12 months. Counted from the orders, no buyer data is read out.
+export const NFT_RULE = { days: 90, orders: 100, sales: 1000 };
+export function nftCount(list, total, now = Date.now()) {
+  const sold = list.filter((o) => o.orderPaymentStatus !== 'FAILED' && !o.cancelStatus?.cancelState?.startsWith('CANCELED'));
+  const first = sold.map((o) => Date.parse(o.creationDate)).filter(Boolean).sort((a, b) => a - b)[0];
+  const usd = sold.reduce((n, o) => n + (Number((o.pricingSummary?.total?.convertedFromCurrency === 'USD' ? o.pricingSummary.total.convertedFromValue : o.pricingSummary?.total?.value)) || 0), 0);
+  const r = { days: first ? Math.floor((now - first) / 86_400_000) : 0, orders: Math.max(sold.length, list.length >= 200 ? total || 0 : 0), sales: Math.round(usd) };
+  return { ...r, ok: r.days >= NFT_RULE.days && r.orders >= NFT_RULE.orders && r.sales >= NFT_RULE.sales };
+}
+export async function nftReady(env, mode = 'production') {
+  const from = new Date(Date.now() - 364 * 86_400_000).toISOString();
+  const d = await api(env, mode, `/sell/fulfillment/v1/order?limit=200&filter=${encodeURIComponent(`creationdate:[${from}..]`)}`);
+  return nftCount(d.orders || [], d.total);
+}
+
+// Behind the admin sign-in: ?env= is the way to eBay's consent page (the status is on /admin/ebay, src/ebay-shop.js).
+export const connectMode = (url) => (Object.hasOwn(SITES, url.searchParams.get('env') || '') ? url.searchParams.get('env') : '');
+export async function ebayConnect(mode, env) {
   const k = keys(env, mode);
   if (!k) return page('eBay not configured', `Client ID, client secret or RuName for ${mode} is missing.`, 503);
   const state = hex(crypto.getRandomValues(new Uint8Array(24)));

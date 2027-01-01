@@ -244,3 +244,28 @@ form.inline { display: inline; }
 .cp-logo img { max-width: 220px; max-height: 90px; padding: 12px 16px; background: #0d0b09; border-radius: 8px; }
 .cp-swatch { display: inline-block; width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); vertical-align: middle; }
 .field input[type=color] { width: 84px; height: 42px; padding: 4px; } .field input[type=file] { padding: 8px; }
+
+/* /admin/ebay: the eBay showcase (src/ebay-shop.js) */
+.eb-safe { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; padding: 12px 16px; border: 1px solid #bfe3cf; background: #eefaf3; border-radius: var(--r); font-size: .92rem; } .eb-safe b { flex: none; font-size: 1.15rem; color: var(--okc); }
+.eb-tabs, .eb-source { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 18px; scrollbar-width: thin; } .eb-tabs { border-bottom: 1px solid var(--line); }
+.eb-tabs a { flex: none; padding: 10px 14px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: .92rem; border-bottom: 3px solid transparent; } .eb-tabs a.on { color: var(--accent); border-color: var(--accent); }
+.eb-tabs em, .eb-source em { font-style: normal; font-size: .74rem; font-weight: 700; background: var(--bg); color: var(--text); border-radius: 10px; padding: 1px 7px; margin-inline-start: 4px; }
+.eb-source a { flex: 1 0 auto; text-align: center; padding: 11px 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; text-decoration: none; color: var(--text); font-weight: 600; font-size: .92rem; } .eb-source a.on { border-color: var(--accent); background: #fdf3f4; color: var(--accent); }
+.eb-filter { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 178px), 1fr)); gap: 12px; align-items: end; padding: 16px; margin-bottom: 16px; background: #fff; border: 1px solid var(--line); border-radius: var(--r); }
+.eb-filter label { display: grid; gap: 5px; min-width: 0; } .eb-filter label span { font-size: .78rem; font-weight: 600; color: #384052; } .eb-filter .eb-wide { grid-column: 1 / -1; } .eb-filter .btn-row { margin: 0; }
+.eb-filter input, .eb-filter select { font: inherit; width: 100%; min-width: 0; padding: 10px 12px; border: 1px solid #cdd3de; border-radius: 8px; background: #fff; color: var(--text); }
+.eb-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; } .eb-bar p { margin: 0; } .eb-bar .btn-row { margin: 0; } .eb-bar .btn { padding: 8px 14px; font-size: .84rem; }
+.eb-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 222px), 1fr)); gap: 16px; }
+.eb-card { display: flex; flex-direction: column; overflow: hidden; background: #fff; border: 1px solid var(--line); border-radius: 12px; scroll-margin-top: 90px; } .eb-card.on { border-color: var(--okc); box-shadow: 0 0 0 1px var(--okc); }
+.eb-pic { position: relative; aspect-ratio: 4 / 3; background: #eceff4; } .eb-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.eb-by { display: inline-block; font-size: .7rem; font-weight: 700; padding: 3px 9px; border-radius: 20px; background: #1c2129; color: #fff; } .eb-by.printify { background: #1b6b46; } .eb-by.printful { background: #a13a22; } .eb-by.site { background: #2b4c8c; } .eb-pic .eb-by { position: absolute; top: 10px; inset-inline-start: 10px; }
+.eb-mark { position: absolute; bottom: 10px; inset-inline-end: 10px; background: var(--okc); color: #fff; font-size: .74rem; font-weight: 700; padding: 4px 10px; border-radius: 20px; }
+.eb-info { display: flex; flex-direction: column; gap: 6px; flex: 1; padding: 13px 14px 14px; } .eb-info h3 { margin: 0; font-size: .96rem; line-height: 1.35; } .eb-info p { margin: 0; font-size: .82rem; color: var(--muted); } .eb-price { margin-top: auto !important; padding-top: 6px; } .eb-price b { display: block; color: var(--text); font-size: 1.02rem; }
+.eb-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; background: var(--bg); border-radius: 10px; max-width: 260px; } .eb-toggle button { font: 600 .86rem/1 inherit; font-family: inherit; min-height: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; } .eb-toggle .on { background: var(--okc); color: #fff; } .eb-toggle .off { background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(20, 30, 50, .14); }
+.eb-more { font-size: .84rem; font-weight: 600; text-decoration: none; padding: 4px 0; }
+.eb-pages { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 22px 0 0; flex-wrap: wrap; }
+.eb-ad { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; } .eb-adtop { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); gap: 18px; margin-bottom: 16px; } .eb-adtop img { width: 100%; border-radius: 10px; } .eb-adtop h3 { margin: 0 0 8px; line-height: 1.35; } .eb-adtop .big { font-size: 1.5rem; font-weight: 700; margin: 0 0 4px; }
+.eb-text { border-top: 1px solid var(--line); padding-top: 14px; font-size: .93rem; } .eb-text h3 { font-size: 1.08rem; } .eb-text h4 { margin: 16px 0 6px; } .eb-text ul { margin: 0; padding-inline-start: 20px; } .eb-rules li { margin-bottom: 10px; }
+.eb-ad .table-wrap .num, .eb-ad .num { white-space: nowrap; }
+@media (max-width: 960px) { .eb-ad { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .eb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .eb-info { padding: 10px; } .eb-info h3 { font-size: .88rem; } .eb-adtop { grid-template-columns: minmax(0, 1fr); } .eb-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } .eb-toggle button { font-size: .8rem; } }
