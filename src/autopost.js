@@ -1,0 +1,259 @@
+// Autopost (owner, 1 Jan 2027): the gallery's works go out on Rubiy's own accounts. Threads, Instagram and the Facebook
+// Page go straight to Meta; TikTok and Pinterest (and Facebook while there is no Page token) go through Buffer. One post
+// per cron tick. Keys are Worker secrets or encrypted in R2 (autopost/keys.json), never in this repository.
+import { getJSON, putJSON } from './store.js';
+import { enc } from './util.js';
+import { loadIndex, loadWork } from './catalog.js';
+import { workTitle, workStory } from './worktext.js';
+
+const CONFIG = 'autopost/config.json', STATE = 'autopost/state.json', KEYS = 'autopost/keys.json';
+const G = 'https://graph.facebook.com/v26.0', TH = 'https://graph.threads.net', BUF = 'https://api.buffer.com';
+const HOUR = 3600_000;
+export const FROM = 9, TO = 21, LANGS_POST = ['en', 'de', 'fr', 'id']; // posting hours in Europe/Berlin
+
+export const CHANNELS = {
+  threads: { name: 'Threads', perDay: 3, tags: 1, max: 500 },
+  instagram: { name: 'Instagram', perDay: 2, tags: 5, max: 2000 },
+  facebook: { name: 'Facebook', perDay: 2, tags: 4, max: 2000 },
+  pinterest: { name: 'Pinterest', perDay: 3, tags: 4, max: 500 },
+  tiktok: { name: 'TikTok', perDay: 1, tags: 5, max: 2000 },
+};
+
+export async function loadConfig(env) {
+  const c = (await getJSON(env.DATA, CONFIG)) || {};
+  return { on: Boolean(c.on), lang: c.lang || 'en', ch: Object.fromEntries(Object.entries(CHANNELS).map(([k, v]) => [k, { on: true, perDay: v.perDay, ...c.ch?.[k] }])) };
+}
+export const saveConfig = (env, cfg) => putJSON(env.DATA, CONFIG, cfg);
+export const loadState = async (env) => ({ ch: {}, log: [], ...(await getJSON(env.DATA, STATE)) });
+
+// ── keys: AES-GCM with a key derived from the Worker's own random SIGNING_KEY ──
+async function aes(env) {
+  if (!env.SIGNING_KEY) throw new Error('SIGNING_KEY missing');
+  const raw = await crypto.subtle.digest('SHA-256', enc.encode(`autopost|${env.SIGNING_KEY}`));
+  return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+const b64 = (u) => btoa(String.fromCharCode(...u));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function storedKeys(env) {
+  const d = await getJSON(env.DATA, KEYS);
+  if (!d) return {};
+  try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(d.iv) }, await aes(env), unb64(d.data)))); } catch { return {}; }
+}
+export async function saveKeys(env, patch) {
+  const next = { ...(await storedKeys(env)), ...patch };
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aes(env), enc.encode(JSON.stringify(next))));
+  await putJSON(env.DATA, KEYS, { iv: b64(iv), data: b64(data) });
+}
+// A stored (refreshed) Threads token counts until the repository secret is replaced with a new one.
+const seed = (env) => String(env.THREADS_TOKEN || '').slice(-12);
+export async function creds(env) {
+  const k = await storedKeys(env);
+  return {
+    threads: (k.threads && k.threadsSeed === seed(env) ? k.threads : env.THREADS_TOKEN || k.threads) || '',
+    threadsAt: k.threadsAt || 0,
+    ig: k.ig || env.IG_TOKEN || '',
+    fb: k.fb || '',
+    buffer: [...new Set([k.buffer, env.BUFFER_API_KEY].filter(Boolean))],
+  };
+}
+export const connected = (ch, k) => Boolean({ threads: k.threads, instagram: k.ig, facebook: k.fb || k.buffer.length, pinterest: k.buffer.length, tiktok: k.buffer.length }[ch]);
+
+// ── APIs ──
+async function api(f, who, url, init) {
+  let r;
+  try { r = await f(url, init); } catch { throw new Error(`${who}: no answer`); }
+  const j = await r.json().catch(() => ({}));
+  const e = j.error || j.errors?.[0] || (r.ok ? null : j);
+  if (!e) return j;
+  const err = new Error(`${who}: ${String(e.error_user_msg || e.message || `HTTP ${r.status}`).slice(0, 200)}`);
+  err.long = r.status === 401 || r.status === 403 || r.status === 429 || e.code === 190;
+  throw err;
+}
+const form = (o) => ({ method: 'POST', body: new URLSearchParams(o) });
+const q = (url, fields, token) => `${url}?${new URLSearchParams({ fields, access_token: token })}`;
+
+// Threads and Instagram: make a media container, wait until Meta has fetched the picture, publish.
+async function container({ f, sleep, pending }, who, root, user, edges, fields, params, token) {
+  const id = pending || (await api(f, who, `${root}/${user}/${edges[0]}`, form({ ...params, access_token: token }))).id;
+  for (let i = 0; ; i += 1) {
+    const s = await api(f, who, q(`${root}/${id}`, fields, token));
+    const state = s.status_code || s.status;
+    if (state === 'FINISHED') break;
+    if (state === 'ERROR' || state === 'EXPIRED') throw new Error(`${who}: picture refused ${String(s.error_message || '').slice(0, 150)}`);
+    if (i === 4) return { pending: id };
+    await sleep(3000);
+  }
+  const post = await api(f, who, `${root}/${user}/${edges[1]}`, form({ creation_id: id, access_token: token }));
+  const link = await api(f, who, q(`${root}/${post.id}`, 'permalink', token)).catch(() => ({}));
+  return { url: link.permalink || '' };
+}
+
+const gql = async (f, who, key, query, variables = {}) =>
+  (await api(f, who, BUF, { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' }, body: JSON.stringify({ query, variables }) })).data || {};
+export async function bufferChannels(f, who, key) {
+  const org = (await gql(f, who, key, 'query { account { organizations { id } } }')).account?.organizations?.[0]?.id;
+  if (!org) return { org, list: [] };
+  const d = await gql(f, who, key, 'query($o: OrganizationId!) { channels(input: { organizationId: $o }) { id name service isDisconnected isLocked metadata { ... on PinterestMetadata { boards { serviceId name } } } } }', { o: org });
+  return { org, list: (d.channels || []).filter((c) => !c.isDisconnected && !c.isLocked) };
+}
+export const rubiyBoard = (c) => (c.metadata?.boards || []).find((b) => /rubiy/i.test(b.name));
+const blocked = (msg) => Object.assign(new Error(msg), { long: true });
+
+// The first stored Buffer account that holds this network.
+async function viaBuffer({ f, keys }, ch, p) {
+  const who = CHANNELS[ch].name;
+  for (const key of keys.buffer) {
+    const { org, list } = await bufferChannels(f, who, key);
+    const chan = list.find((c) => c.service === ch);
+    if (!chan) continue;
+    const board = ch === 'pinterest' ? rubiyBoard(chan) : null;
+    if (ch === 'pinterest' && !board) throw blocked('Pinterest: create a board named "Rubiy" first');
+    const up = await api(f, who, 'https://uploads.buffer.com/uploads/url', { method: 'POST', headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json', prefer: 'wait=25' }, body: JSON.stringify({ url: p.image, metadata: { filename: `${p.id}.jpg`, organizationId: org } }) });
+    if (!up.id || up.status === 'processing') throw new Error(`${who}: Buffer is still fetching the picture`);
+    const metadata = { pinterest: board && { boardServiceId: board.serviceId, title: p.title.slice(0, 98), url: p.url }, facebook: { type: 'post' }, tiktok: { isAiGenerated: true } }[ch];
+    const res = (await gql(f, who, key, 'mutation($input: CreatePostInput!) { createPost(input: $input) { ... on PostActionSuccess { post { id externalLink } } ... on MutationError { message } } }',
+      { input: { channelId: chan.id, schedulingType: 'automatic', mode: 'shareNow', text: p.text, assets: [{ image: { id: up.id, metadata: { altText: p.title } } }], metadata: { [ch]: metadata } } })).createPost || {};
+    if (!res.post?.id) throw new Error(`${who}: ${String(res.message || 'refused').slice(0, 180)}`);
+    return { url: res.post.externalLink || '' };
+  }
+  throw blocked(`${who}: no ${who} account in the stored Buffer account`);
+}
+
+const SEND = {
+  threads: (c, p) => container(c, 'Threads', `${TH}/v1.0`, 'me', ['threads', 'threads_publish'], 'status,error_message', { media_type: 'IMAGE', image_url: p.image, text: p.text, alt_text: p.title }, c.keys.threads),
+  instagram: (c, p) => container(c, 'Instagram', G, c.env.IG_USER_ID, ['media', 'media_publish'], 'status_code', { image_url: p.image, caption: p.text, alt_text: p.title }, c.keys.ig),
+  async facebook(c, p) {
+    if (!c.keys.fb) return viaBuffer(c, 'facebook', p);
+    const r = await api(c.f, 'Facebook', `${G}/${c.env.FB_PAGE_ID}/photos`, form({ url: p.image, message: p.text, access_token: c.keys.fb }));
+    return { url: `https://www.facebook.com/${r.post_id || r.id}` };
+  },
+  pinterest: (c, p) => viaBuffer(c, 'pinterest', p),
+  tiktok: (c, p) => viaBuffer(c, 'tiktok', p),
+};
+
+// ── the post itself ──
+const CTA = { en: 'Art print', de: 'Als Kunstdruck', fr: 'En tirage d’art', id: 'Cetak seninya' };
+const TAGS = ['WallArt', 'ArtPrint', 'AIArt', 'HomeDecor', 'Rubiy'];
+export async function compose(env, ch, id, lang) {
+  const work = await loadWork(env, id);
+  if (!work) throw new Error(`work ${id} not found`);
+  const site = String(env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
+  const url = `${site}${lang === 'de' ? '' : `/${lang}`}/werk/${id}`, title = workTitle(work, lang);
+  const tail = `${CTA[lang] || CTA.en}: ${url}\n\n${TAGS.slice(0, CHANNELS[ch].tags).map((t) => `#${t}`).join(' ')}`;
+  let head = `${title}\n\n${workStory(work, lang).split('\n')[0]}`;
+  const room = CHANNELS[ch].max - tail.length - 2;
+  if (head.length > room) head = `${head.slice(0, room - 1).trimEnd()}…`;
+  return { id, url, title, text: `${head}\n\n${tail}`, image: `${site}/social/${id}.jpg` };
+}
+
+const berlin = (d, o) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', ...o }).format(d);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function postNow(env, ch, { f = fetch, sleep = wait, now = new Date() } = {}) {
+  const [cfg, st, keys, index] = await Promise.all([loadConfig(env), loadState(env), creds(env), loadIndex(env)]);
+  if (!SEND[ch] || !connected(ch, keys)) return { ok: false, msg: 'not connected' };
+  const s = (st.ch[ch] ||= {}), done = s.done || [];
+  const works = index?.works || [], left = works.filter((w) => !done.includes(w.id)), pool = left.length ? left : works;
+  const id = s.pending?.work || pool[Math.floor(Math.random() * pool.length)]?.id;
+  if (!id) return { ok: false, msg: 'no works yet' };
+  s.last = +now;
+  await putJSON(env.DATA, STATE, st); // claimed first: an overlapping run does not post again
+  let res, error = '';
+  try {
+    res = await SEND[ch]({ env, f, sleep, keys, pending: s.pending?.container }, await compose(env, ch, id, cfg.lang));
+  } catch (e) {
+    error = e.message;
+    s.wait = +now + (e.long ? 6 : 1) * HOUR;
+    delete s.pending;
+  }
+  if (res?.pending) s.pending = { work: id, container: res.pending };
+  else {
+    if (!error) {
+      const day = berlin(now);
+      delete s.pending; delete s.wait;
+      s.done = [...done, id].slice(-1000);
+      s.n = s.day === day ? s.n + 1 : 1; s.day = day;
+    }
+    st.log = [{ at: now.toISOString(), ch, id, ok: !error, url: res?.url || '', msg: error }, ...st.log].slice(0, 30);
+  }
+  s.error = error;
+  await putJSON(env.DATA, STATE, st);
+  return { ok: !error, msg: error || (res?.pending ? 'waiting for the picture' : res?.url || 'sent') };
+}
+
+// Long-lived Threads tokens last 60 days: renewed once a week.
+async function refreshThreads(env, keys, f, now) {
+  if (!keys.threads || +now - keys.threadsAt < 7 * 24 * HOUR) return;
+  const r = await api(f, 'Threads', `${TH}/refresh_access_token?${new URLSearchParams({ grant_type: 'th_refresh_token', access_token: keys.threads })}`).catch(() => null);
+  await saveKeys(env, r?.access_token ? { threads: r.access_token, threadsSeed: seed(env), threadsAt: +now } : { threadsAt: +now - 6 * 24 * HOUR });
+}
+
+export async function autopostTick(env, opt = {}) {
+  const now = opt.now || new Date(), cfg = await loadConfig(env);
+  if (!cfg.on) return 'off';
+  const hour = Number(berlin(now, { hour: '2-digit', hourCycle: 'h23' }));
+  if (hour < FROM || hour >= TO) return 'night';
+  const [keys, st] = await Promise.all([creds(env), loadState(env)]);
+  await refreshThreads(env, keys, opt.f || fetch, now);
+  const day = berlin(now);
+  const due = Object.keys(CHANNELS).filter((ch) => {
+    const c = cfg.ch[ch], s = st.ch[ch] || {};
+    if (!c.on || !connected(ch, keys) || s.wait > +now) return false;
+    return Boolean(s.pending) || ((s.day === day ? s.n : 0) < c.perDay && +now - (s.last || 0) >= ((TO - FROM) / c.perDay) * HOUR - 300_000);
+  }).sort((a, b) => (st.ch[a]?.last || 0) - (st.ch[b]?.last || 0));
+  return due.length ? postNow(env, due[0], opt) : 'nothing due';
+}
+
+// ── connections ──
+async function pageToken(env, token, f) {
+  const direct = await api(f, 'Facebook', q(`${G}/${env.FB_PAGE_ID}`, 'access_token', token)).catch(() => null);
+  if (direct?.access_token) return direct.access_token;
+  const list = await api(f, 'Facebook', q(`${G}/me/accounts`, 'id,access_token', token)).catch(() => null);
+  return list?.data?.find((p) => p.id === env.FB_PAGE_ID)?.access_token || '';
+}
+// One Meta token may serve Instagram, the Facebook Page or both: keep it for whatever it can do.
+export async function saveTokens(env, { buffer, meta, threads }, f = fetch) {
+  const patch = {}, bad = [];
+  if (buffer) await bufferChannels(f, 'Buffer', buffer).then(() => { patch.buffer = buffer; }, (e) => bad.push(e.message));
+  if (threads) await api(f, 'Threads', q(`${TH}/v1.0/me`, 'username', threads)).then(() => Object.assign(patch, { threads, threadsSeed: seed(env), threadsAt: 0 }), (e) => bad.push(e.message));
+  if (meta) {
+    const ig = await api(f, 'Instagram', q(`${G}/${env.IG_USER_ID}`, 'username', meta)).catch(() => null);
+    const fb = await pageToken(env, meta, f);
+    if (ig?.username) patch.ig = meta;
+    if (fb) patch.fb = fb;
+    if (!ig?.username && !fb) bad.push('Meta: this token reaches neither @rubiyofficial nor the Page Rubiy Official');
+  }
+  if (Object.keys(patch).length) await saveKeys(env, patch);
+  const st = await loadState(env); // a repaired connection is tried again at once
+  for (const s of Object.values(st.ch)) delete s.wait;
+  await putJSON(env.DATA, STATE, st);
+  return bad.join(' · ');
+}
+export async function checkAll(env, f = fetch) {
+  const k = await creds(env), out = [];
+  const t = async (name, fn) => { try { out.push([name, true, await fn()]); } catch (e) { out.push([name, false, e.message]); } };
+  const need = (x, msg = 'no key stored') => { if (!x) throw new Error(msg); };
+  await t('Threads', async () => { need(k.threads); return `@${(await api(f, 'Threads', q(`${TH}/v1.0/me`, 'username', k.threads))).username}`; });
+  await t('Instagram', async () => { need(k.ig); return `@${(await api(f, 'Instagram', q(`${G}/${env.IG_USER_ID}`, 'username', k.ig))).username}`; });
+  await t('Facebook', async () => { need(k.fb, 'no Page token (or connect the Page in Buffer)'); return (await api(f, 'Facebook', q(`${G}/${env.FB_PAGE_ID}`, 'name', k.fb))).name; });
+  await t('Buffer', async () => {
+    need(k.buffer.length);
+    const all = await Promise.all(k.buffer.map((key) => bufferChannels(f, 'Buffer', key)));
+    return all.flatMap((a) => a.list).map((c) => `${c.service}: ${c.name}${c.service === 'pinterest' ? (rubiyBoard(c) ? ' (board Rubiy ✓)' : ' (board "Rubiy" ✗)') : ''}`).join(', ') || '–';
+  });
+  return out;
+}
+
+// GET /social/<id>.jpg: the watermarked picture as a 4:5 JPEG, which every network accepts.
+export async function socialImage(env, id) {
+  const obj = await env.ART?.get(`w/${id}.webp`);
+  if (!obj) return new Response('Not found', { status: 404 });
+  try {
+    const out = await env.IMAGES.input(obj.body).transform({ width: 1080, height: 1350, fit: 'pad', background: '#0d0b09' }).output({ format: 'image/jpeg', quality: 88 });
+    return new Response(out.response().body, { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400' } });
+  } catch (e) {
+    console.log(`social image ${id}: ${e.message}`);
+    return Response.redirect(`${String(env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '')}/og/${id}.jpg?wm=2`, 302);
+  }
+}

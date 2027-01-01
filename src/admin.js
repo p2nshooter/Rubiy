@@ -31,6 +31,7 @@ import { waiting as partnersWaiting } from './partner.js';
 import { WM } from './pages.js';
 import { changeMails } from './mails.js';
 import { mailWord, mailsPage } from './admin-mails.js';
+import { autopostPage, autopostSave } from './admin-autopost.js';
 import { booksPage, booksCsv, booksWord, bookDoc, gapsNote, printfulFile, printifyRecord } from './admin-books.js';
 
 const KEY_FILE = 'private/admin-key.txt';
@@ -82,6 +83,7 @@ function shell(lang, title, body, here = '/admin', bare = false) {
     { href: '/admin/produk', label: t.nCompare, icon: 'chart', on: here.startsWith('/admin/produk') },
     sec('pencetak', t.nPrinters, 'card'),
     { group: t.gShop },
+    { href: '/admin/autopost', label: 'Autopost', icon: 'image', on: here.startsWith('/admin/autopost') },
     { href: '/admin/harga', label: hargaText(lang).title, icon: 'tag', on: here.startsWith('/admin/harga') }, sec('katalog', t.gallery, 'image'), sec('pembayaran', t.payments, 'card'),
     { group: t.gSystem },
     sec('pemakaian', t.freeTier, 'gauge'), sec('widerruf', t.withdrawals, 'undo'), { href: '/admin/email', label: mailWord(lang), icon: 'mail', on: here.startsWith('/admin/email') }, sec('impressum', t.impTitle, 'doc'), sec('pemeliharaan', t.maint, 'wrench'),
@@ -454,6 +456,10 @@ async function signedIn(request, env, path, method, url, lang, t) {
       if (!error) return new Response(null, { status: 303, headers: { ...H, location: '/admin/email?m=ok' } });
     }
     return html(shell(lang, mailWord(lang), await mailsPage(env, lang, { saved: url.searchParams.get('m') === 'ok', error }), path), error ? 400 : 200, H);
+  }
+  if (path === '/admin/autopost') {
+    if (method === 'POST') return new Response(null, { status: 303, headers: { ...H, location: await autopostSave(env, await request.formData()) } });
+    return html(shell(lang, 'Autopost', await autopostPage(env, lang, url), path), 200, H);
   }
   if (path === '/admin/ebay') {
     if (method === 'POST') return new Response(null, { status: 303, headers: { ...H, location: await ebaySave(env, await request.formData()) } });

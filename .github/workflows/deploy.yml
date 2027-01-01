@@ -164,6 +164,9 @@ jobs:
           ADMIN_PASSWORD: ${{ secrets.RUBIY_ADMIN_PASSWORD }}
           AI_POOL: ${{ secrets.AI_POOL }}
           EBAY_TOKEN: ${{ secrets.EBAY_VERIFICATION_TOKEN }}
+          THREADS_TOKEN: ${{ secrets.RUBIY_THREADS_TOKEN }}
+          IG_TOKEN: ${{ secrets.RUBIY_IG_TOKEN }}
+          BUFFER_API_KEY: ${{ secrets.RUBIY_BUFFER_API_KEY }}
           EBAY_CLIENT_ID_PRODUCTION: ${{ secrets.EBAY_CLIENT_ID_PRODUCTION }}
           EBAY_CLIENT_SECRET_PRODUCTION: ${{ secrets.EBAY_CLIENT_SECRET_PRODUCTION }}
           EBAY_RUNAME: ${{ secrets.EBAY_RUNAME }}
@@ -183,6 +186,7 @@ jobs:
           add ADMIN_EMAIL "$(clean "$ADMIN_EMAIL")"
           add ADMIN_PASSWORD "$ADMIN_PASSWORD"
           add AI_POOL "$AI_POOL"
+          for K in THREADS_TOKEN IG_TOKEN BUFFER_API_KEY; do add "$K" "$(clean "${!K}")"; done
           add EBAY_VERIFICATION_TOKEN "$(clean "$EBAY_TOKEN")"
           for K in EBAY_CLIENT_ID_PRODUCTION EBAY_CLIENT_SECRET_PRODUCTION EBAY_RUNAME EBAY_CLIENT_ID_SANDBOX EBAY_CLIENT_SECRET_SANDBOX EBAY_RUNAME_SANDBOX; do add "$K" "$(clean "${!K}")"; done
           # Keys the Worker needs that nobody has to type: created once, then kept (order links stay valid).
