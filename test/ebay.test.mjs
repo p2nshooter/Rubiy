@@ -5,7 +5,7 @@ import worker from '../src/index.js';
 import { ebayConnect, ebayCallback, nftCount } from '../src/ebay.js';
 import { ebayPage, ebaySave, ebayPrice, adTitle, adText, forbidden, PROMO } from '../src/ebay-shop.js';
 import { siteText, siteTitle, advice, SITE_PROMO } from '../src/websites.js';
-import { facts } from '../studio/websites.mjs';
+import { facts, listed } from '../studio/websites.mjs';
 import { settings, quote } from '../src/pricing.js';
 import { LINES } from '../src/lines.js';
 import { ADMIN_LANGS } from '../src/admin-text.js';
@@ -147,6 +147,12 @@ test('website ad: counted facts only, the domain as the goods, honest notes, Ger
   assert.match(en, /2 finished articles in German and 1 in English/); assert.match(es, /in Spanish/);
   assert.ok(siteTitle(site, 'de').length <= 80 && siteTitle(site, 'de').includes('garten.example'));
   assert.equal(advice(site), 239); assert.equal(advice({ app: 1490 }), 1490);
+});
+
+test('articles of a site without article files are counted from its sitemap', () => {
+  const xml = ['', '/category/x', '/articles/a', '/articles/b', '/articles/b', '/about'].map((p) => `<url><loc>https://oldco.in${p}</loc></url>`).join('');
+  assert.equal(listed(xml), 2);
+  assert.equal(listed(undefined), 0);
 });
 
 test('NFT conditions of eBay are counted from the orders', () => {

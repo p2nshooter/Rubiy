@@ -49,6 +49,11 @@ function fromRepo(repo, dir) {
   });
 }
 
+// oldco.in and profity.in are built from their own code and keep no article files to count: their articles are the ones their
+// sitemap lists, each with its Hindi and its English text. Read on every run, so a new article is counted by itself.
+const BY_SITEMAP = ['oldco.in', 'profity.in'];
+export const listed = (xml) => new Set(String(xml || '').match(/<loc>[^<]*\/articles\/[^<]+<\/loc>/g)).size;
+
 async function look(url) {
   const r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (compatible; Rubiy-Studio)' }, redirect: 'follow', signal: AbortSignal.timeout(30_000) }).catch(() => null);
   return r?.ok ? { at: r.url, text: await r.text() } : null;
@@ -60,7 +65,8 @@ async function live(s) {
   const mine = home && new URL(home.at).hostname.replace(/^www\./, '') === s.domain && (s.app || `${title} ${html.slice(0, 20000)}`.toLowerCase().includes(s.name.toLowerCase()));
   let img = null;
   try { img = og ? new URL(og, home.at).href : null; } catch { /* no picture */ }
-  return { ...s, img: img?.startsWith('https://') ? img : null, pages: (map?.text.match(/<loc>/g) || []).length, ...(mine ? {} : { off: true }) };
+  const posts = BY_SITEMAP.includes(s.domain) ? listed(map?.text) : 0;
+  return { ...s, ...(posts ? { n: posts, nEn: posts } : {}), img: img?.startsWith('https://') ? img : null, pages: (map?.text.match(/<loc>/g) || []).length, ...(mine ? {} : { off: true }) };
 }
 
 // A full test every week, and again after six hours when something was wrong. Each run has so many minutes; the rest waits for the
