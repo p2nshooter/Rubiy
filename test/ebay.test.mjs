@@ -73,7 +73,7 @@ const press = (e, pairs) => { const f = new FormData(); for (const [k, v] of pai
 
 test('eBay showcase: every tab renders in every admin language, filters work, outside text is escaped', async () => {
   const { DATA } = store(docs()), e = { DATA };
-  for (const lang of ADMIN_LANGS) for (const q of ['', '?sumber=toko', '?sumber=situs', '?tab=dijual', '?tab=toko', '?tab=pesanan', '?tab=atur', '?item=k:moderne-01:leinwand-galerie', '?item=w:garten.example', '?item=w:nope.example', '?item=k:moderne-99:tasse']) {
+  for (const lang of ADMIN_LANGS) for (const q of ['', '?sumber=toko', '?sumber=printful', '?sumber=printify&lihat=desain', '?sumber=situs', '?tab=dijual', '?tab=toko', '?tab=pesanan', '?tab=atur', '?item=k:moderne-01:leinwand-galerie', '?item=w:garten.example', '?item=w:nope.example', '?item=k:moderne-99:tasse']) {
     const h = await view(e, q, lang);
     assert.doesNotMatch(h, /undefined|NaN|\[object|<script>/, `${lang} ${q}`);
   }
@@ -84,6 +84,22 @@ test('eBay showcase: every tab renders in every admin language, filters work, ou
   assert.match(await view(e, '?sumber=toko'), /Mug &lt;script&gt;/);
   const sites = await view(e, '?sumber=situs');
   assert.match(sites, /w:garten\.example/); assert.doesNotMatch(sites, /value="w:weg\.example"/); assert.match(sites, /warten\.example/);
+});
+
+test('eBay showcase: Printful and Printify are managed apart, Printful first; old addresses still work', async () => {
+  const mug = { id: 19, type: 'MUG', typeName: 'Mug', title: 'White Glossy Mug', kind: 'mug', text: ['Ceramic'], variants: [{ id: 1320, name: 'White Glossy Mug (11 oz)', size: '11 oz', color: 'White', colorCode: '#ffffff', price: 595 }],
+    template: { minDpi: 150, templates: { 919: { cdn: 'pf/t/919.png', w: 1000, h: 600, area: [100, 50, 800, 500], front: false, orient: 'any' } }, variants: { 1320: ['default', 919, null] } }, ship: { DE: [499, [3, 6]] } };
+  const { DATA, mem } = store({ ...docs(), 'catalog/printful.json': { built: '2027-01-01T00:00:00Z', currency: 'USD', products: [mug] } }), e = { DATA, PRINTFUL_TOKEN: 'x' };
+  const home = await view(e), fy = await view(e, '?sumber=printify'), ids = (h) => [...new Set([...h.matchAll(/name="id" value="([^"]+)"/g)].map((m) => m[1]))];
+  assert.ok(home.indexOf('sumber=printful') < home.indexOf('sumber=printify')); assert.match(home, /Disarankan untuk eBay/); assert.doesNotMatch(fy, /Disarankan untuk eBay/);
+  assert.ok(ids(home).every((x) => x.endsWith(':pf19')), String(ids(home))); assert.ok(ids(fy).length && ids(fy).every((x) => x.endsWith(':leinwand-galerie')));
+  assert.doesNotMatch(home, /value="leinwand-galerie"/); assert.doesNotMatch(fy, /value="pf19"/);
+  assert.match(await view(e, '?sumber=printify&lihat=desain'), /py-1-abc/); assert.match(await view(e, '?sumber=toko&cetak=printify'), /py-1-abc/);
+  const none = await view(e, '?sumber=printful&lihat=desain'); assert.doesNotMatch(none, /py-1-abc/); assert.match(none, /Toko Printful Anda sudah terbaca/);
+  await press(e, [['aksi', 'jual'], ['id', 'k:moderne-01:leinwand-galerie'], ['id', 'k:moderne-02:pf19'], ['id', 'w:garten.example']]);
+  assert.equal(Object.keys(JSON.parse(mem.get('config/ebay-jual.json')).items).length, 3);
+  const mine = await view(e, '?tab=dijual&sumber=printful'); assert.match(mine, /moderne-02/); assert.doesNotMatch(mine, /moderne-01|garten/);
+  assert.match(await view(e, '?tab=dijual&sumber=situs'), /garten\.example/);
 });
 
 test('eBay showcase: Sell and Don’t only change the kept choice; nothing is sent anywhere', async () => {

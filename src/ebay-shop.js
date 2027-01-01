@@ -33,10 +33,11 @@ const T = {
     tabs: { etalase: 'Etalase', dijual: 'Dipilih untuk dijual', toko: 'Akun & toko', pesanan: 'Pesanan eBay', atur: 'Pengaturan' },
     safe: 'Belum ada yang dijual di eBay. Tombol Jual hanya menandai pilihan; halaman ini tidak mengirim apa pun ke eBay, jadi tidak ada biaya.',
     acc: 'Akun eBay', on: 'Terhubung', off: 'Belum terhubung', store: 'Toko eBay di', chosen: 'Dipilih', of: 'produk', read: 'dibaca', noStore: 'belum terbaca',
-    source: 'Sumber', works: 'Karya Rubiy', stores: 'Produk di toko Printify/Printful', product: 'Produk cetak', hall: 'Aula', all: 'Semua', shape: 'Bentuk', shapes: { P: 'Tegak', L: 'Mendatar', S: 'Persegi' },
+    source: 'Sumber', works: 'Karya Rubiy', stores: 'Desain di toko', best: 'Disarankan untuk eBay', made: 'Karya dari aula Rubiy, dicetak {p}', own: 'Desain yang dibuat di {p}', prints: 'jenis produk', onSale: 'dipilih untuk dijual', every: 'Semua',
+    about: { printful: 'Jangkauan eBay lebih luas: toko Printful terhubung lewat ebay.com dan iklannya ikut tampil di situs eBay negara lain. Pusat cetaknya ada di Amerika, Kanada, Meksiko, Inggris, Latvia, dan Spanyol, ditambah mitra di Jepang, Brasil, dan Australia.', printify: 'Sambungan eBay milik Printify hanya untuk eBay Amerika (ebay.com) dan meminta penjual yang terdaftar di Amerika. Untuk pembeli di luar Amerika, pakai Printful.' }, product: 'Produk cetak', hall: 'Aula', all: 'Semua', shape: 'Bentuk', shapes: { P: 'Tegak', L: 'Mendatar', S: 'Persegi' },
     status: 'Status', yes: 'Jual', no: 'Tidak', notyet: 'Belum dipilih', sort: 'Urutan', newest: 'Terbaru', oldest: 'Terlama', az: 'Nama A–Z', search: 'Cari judul atau kode…', apply: 'Tampilkan', reset: 'Hapus filter',
     found: 'produk ditemukan', none: 'Tidak ada yang cocok dengan filter ini.', allYes: 'Jual semua di halaman ini', allNo: 'Batalkan semua di halaman ini', sizes: 'ukuran/varian', detail: 'Lihat iklan', shop: 'harga rubiy.de', prev: '← Sebelumnya', next: 'Berikutnya →',
-    page: 'Halaman', marked: 'Dijual', unfit: 'Tidak ada ukuran yang pas untuk karya ini', storeEmpty: 'Toko Printify dan Printful Anda sudah terbaca, tetapi belum berisi produk.', live: 'sudah di eBay', draft: 'belum di eBay',
+    page: 'Halaman', marked: 'Dijual', unfit: 'Tidak ada ukuran yang pas untuk karya ini', storeEmpty: 'Toko {p} Anda sudah terbaca, tetapi belum berisi desain. Desain yang Anda buat di {p} muncul di sini otomatis setiap jam.', live: 'sudah di eBay', draft: 'belum di eBay',
     back: '← Kembali ke etalase', preview: 'Tampilan iklan', edit: 'Ubah iklan ini', title: 'Judul (maks. 80 huruf)', extra: 'Kalimat tambahan (opsional)', plus: 'Tambah/kurangi harga (€)', save: 'Simpan', auto: 'Kembalikan ke otomatis', saved: 'Disimpan.',
     size: 'Ukuran / varian', price: 'Harga eBay', fee: 'Komisi eBay', cost: 'Cetak & kirim', left: 'Sisa', shipFree: 'Ongkir ke Jerman sudah termasuk', note: 'Sisa = harga eBay dikurangi komisi eBay, biaya cetak, PPN cetak, dan ongkir; sebelum pajak usaha.',
     bad: 'Tidak disimpan: eBay melarang alamat situs, email, dan nomor telepon di dalam iklan, dan akun bisa diblokir. Tulis nama Rubiy saja.',
@@ -53,10 +54,11 @@ const T = {
     tabs: { etalase: 'Showcase', dijual: 'Chosen to sell', toko: 'Account & stores', pesanan: 'eBay orders', atur: 'Settings' },
     safe: 'Nothing is on sale on eBay yet. The Sell button only marks your choice; this page sends nothing to eBay, so nothing costs anything.',
     acc: 'eBay account', on: 'Connected', off: 'Not connected', store: 'eBay store at', chosen: 'Chosen', of: 'products', read: 'read', noStore: 'not visible yet',
-    source: 'Source', works: 'Rubiy works', stores: 'Products in the Printify/Printful stores', product: 'Printed product', hall: 'Hall', all: 'All', shape: 'Format', shapes: { P: 'Portrait', L: 'Landscape', S: 'Square' },
+    source: 'Source', works: 'Rubiy works', stores: 'Designs in the store', best: 'Recommended for eBay', made: 'Works from the Rubiy halls, printed by {p}', own: 'Designs made in {p}', prints: 'kinds of product', onSale: 'chosen to sell', every: 'All',
+    about: { printful: 'Wider reach on eBay: a Printful store connects through ebay.com and its listings also appear on the eBay sites of other countries. Its print centres are in the United States, Canada, Mexico, the United Kingdom, Latvia and Spain, with partners in Japan, Brazil and Australia.', printify: 'Printify’s own eBay connection works for eBay US (ebay.com) only and asks for a seller registered in the United States. For buyers elsewhere, use Printful.' }, product: 'Printed product', hall: 'Hall', all: 'All', shape: 'Format', shapes: { P: 'Portrait', L: 'Landscape', S: 'Square' },
     status: 'Status', yes: 'Sell', no: 'Don’t', notyet: 'Not chosen', sort: 'Order', newest: 'Newest', oldest: 'Oldest', az: 'Name A–Z', search: 'Search title or code…', apply: 'Show', reset: 'Clear filters',
     found: 'products found', none: 'Nothing matches this filter.', allYes: 'Sell all on this page', allNo: 'Unmark all on this page', sizes: 'sizes/variants', detail: 'View ad', shop: 'rubiy.de price', prev: '← Previous', next: 'Next →',
-    page: 'Page', marked: 'Selling', unfit: 'No size fits this work', storeEmpty: 'Your Printify and Printful stores are visible but hold no products yet.', live: 'on eBay', draft: 'not on eBay',
+    page: 'Page', marked: 'Selling', unfit: 'No size fits this work', storeEmpty: 'Your {p} store is visible but holds no designs yet. Designs you make in {p} appear here by themselves every hour.', live: 'on eBay', draft: 'not on eBay',
     back: '← Back to the showcase', preview: 'How the ad looks', edit: 'Change this ad', title: 'Title (80 characters at most)', extra: 'Extra sentence (optional)', plus: 'Add to / take off the price (€)', save: 'Save', auto: 'Back to automatic', saved: 'Saved.',
     size: 'Size / variant', price: 'eBay price', fee: 'eBay commission', cost: 'Print & shipping', left: 'Left over', shipFree: 'Shipping to Germany included', note: 'Left over = eBay price less eBay commission, printing, the VAT on printing and shipping; before business taxes.',
     bad: 'Not saved: eBay forbids website addresses, e-mail addresses and phone numbers in ads and can suspend the account. Write only the name Rubiy.',
@@ -73,10 +75,11 @@ const T = {
     tabs: { etalase: 'Schaufenster', dijual: 'Zum Verkauf gewählt', toko: 'Konto & Shops', pesanan: 'eBay-Bestellungen', atur: 'Einstellungen' },
     safe: 'Noch wird nichts bei eBay verkauft. Der Knopf Verkaufen merkt nur die Auswahl; diese Seite sendet nichts an eBay, es entstehen also keine Kosten.',
     acc: 'eBay-Konto', on: 'Verbunden', off: 'Nicht verbunden', store: 'eBay-Shop bei', chosen: 'Gewählt', of: 'Produkte', read: 'gelesen', noStore: 'noch nicht sichtbar',
-    source: 'Quelle', works: 'Rubiy-Werke', stores: 'Produkte in den Printify-/Printful-Shops', product: 'Druckprodukt', hall: 'Halle', all: 'Alle', shape: 'Format', shapes: { P: 'Hochformat', L: 'Querformat', S: 'Quadrat' },
+    source: 'Quelle', works: 'Rubiy-Werke', stores: 'Entwürfe im Shop', best: 'Empfohlen für eBay', made: 'Werke aus den Rubiy-Hallen, gedruckt von {p}', own: 'Entwürfe, die in {p} entstanden sind', prints: 'Produktarten', onSale: 'zum Verkauf gewählt', every: 'Alle',
+    about: { printful: 'Größere Reichweite bei eBay: Ein Printful-Shop ist über ebay.com verbunden, und seine Angebote erscheinen auch auf den eBay-Seiten anderer Länder. Druckzentren stehen in den USA, Kanada, Mexiko, Großbritannien, Lettland und Spanien, dazu Partner in Japan, Brasilien und Australien.', printify: 'Die eBay-Verbindung von Printify gilt nur für eBay USA (ebay.com) und verlangt einen in den USA registrierten Verkäufer. Für Käufer in anderen Ländern Printful nutzen.' }, product: 'Druckprodukt', hall: 'Halle', all: 'Alle', shape: 'Format', shapes: { P: 'Hochformat', L: 'Querformat', S: 'Quadrat' },
     status: 'Status', yes: 'Verkaufen', no: 'Nicht', notyet: 'Nicht gewählt', sort: 'Reihenfolge', newest: 'Neueste', oldest: 'Älteste', az: 'Name A–Z', search: 'Titel oder Code suchen…', apply: 'Anzeigen', reset: 'Filter löschen',
     found: 'Produkte gefunden', none: 'Nichts passt zu diesem Filter.', allYes: 'Alle auf dieser Seite verkaufen', allNo: 'Alle auf dieser Seite abwählen', sizes: 'Größen/Varianten', detail: 'Anzeige ansehen', shop: 'Preis bei rubiy.de', prev: '← Zurück', next: 'Weiter →',
-    page: 'Seite', marked: 'Verkauf', unfit: 'Keine Größe passt zu diesem Werk', storeEmpty: 'Ihre Shops bei Printify und Printful sind sichtbar, enthalten aber noch keine Produkte.', live: 'bei eBay', draft: 'nicht bei eBay',
+    page: 'Seite', marked: 'Verkauf', unfit: 'Keine Größe passt zu diesem Werk', storeEmpty: 'Ihr {p}-Shop ist sichtbar, enthält aber noch keine Entwürfe. Entwürfe, die Sie in {p} anlegen, erscheinen hier jede Stunde von selbst.', live: 'bei eBay', draft: 'nicht bei eBay',
     back: '← Zurück zum Schaufenster', preview: 'So sieht die Anzeige aus', edit: 'Diese Anzeige ändern', title: 'Titel (höchstens 80 Zeichen)', extra: 'Zusätzlicher Satz (optional)', plus: 'Preis erhöhen/senken (€)', save: 'Speichern', auto: 'Zurück auf automatisch', saved: 'Gespeichert.',
     size: 'Größe / Variante', price: 'eBay-Preis', fee: 'eBay-Provision', cost: 'Druck & Versand', left: 'Rest', shipFree: 'Versand nach Deutschland enthalten', note: 'Rest = eBay-Preis abzüglich eBay-Provision, Druck, MwSt. auf den Druck und Versand; vor Unternehmenssteuern.',
     bad: 'Nicht gespeichert: eBay verbietet Website-Adressen, E-Mail-Adressen und Telefonnummern in Anzeigen und kann das Konto sperren. Bitte nur den Namen Rubiy schreiben.',
@@ -132,7 +135,16 @@ const cdn = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 const euro = (n, lang) => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : lang, { style: 'currency', currency: 'EUR' }).format(n);
 const q = (o) => { const u = new URLSearchParams(Object.entries(o).filter(([, v]) => v !== '' && v != null)); return `/admin/ebay${String(u) ? `?${u}` : ''}`; };
 const opt = (v, label, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(label)}</option>`;
-const PROVIDER = { printify: 'Printify', printful: 'Printful' };
+// Printful first: the owner chose it for eBay (1 Jan 2027) for its wider reach.
+const PROVIDER = { printful: 'Printful', printify: 'Printify' };
+const makerOf = (id) => (id.startsWith('w:') ? 'site' : id.startsWith('k:') ? (/:pf\d+$/.test(id) ? 'printful' : 'printify') : id.startsWith('pf-') ? 'printful' : 'printify');
+const say = (text, by) => text.replaceAll('{p}', PROVIDER[by]);
+const GROUP = { ...PROVIDER, situs: 'Website' };
+// The address the showcase was opened with, older ones included: one print shop (its works or the designs in its store), or the websites.
+function sourceOf(url, pf) {
+  const v = (k) => url.searchParams.get(k) || '', old = v('sumber') === 'toko', by = Object.hasOwn(PROVIDER, v('sumber')) ? v('sumber') : Object.hasOwn(PROVIDER, v('cetak')) ? v('cetak') : v('produk') ? (/^pf\d/.test(v('produk')) ? 'printful' : 'printify') : pf ? 'printful' : 'printify';
+  return v('sumber') === 'situs' ? { src: 'situs', by: '' } : { src: old || v('lihat') === 'desain' ? 'toko' : 'karya', by };
+}
 const BADGE = { ...PROVIDER, site: 'Website' };
 
 // The choice of one product, as two buttons that always show what is set.
@@ -173,19 +185,21 @@ function siteCard(t, lang, c, s) {
 const pager = (t, n, page, base) => { const last = Math.max(1, Math.ceil(n / PER)); return last < 2 ? '' : `<nav class="eb-pages">${page > 1 ? `<a class="btn ghost" href="${esc(q({ ...base, hal: page - 1 }))}">${esc(t.prev)}</a>` : ''}<span>${esc(t.page)} ${page} / ${last}</span>${page < last ? `<a class="btn ghost" href="${esc(q({ ...base, hal: page + 1 }))}">${esc(t.next)}</a>` : ''}</nav>`; };
 
 function showcase(env, t, lang, c, data, index, shops, sites, url) {
-  const g = (k) => (url.searchParams.get(k) || '').slice(0, 60), src = ['toko', 'situs'].includes(g('sumber')) ? g('sumber') : 'karya', text = g('cari').toLowerCase().trim(), st = ['jual', 'belum'].includes(g('status')) ? g('status') : '', by = PROVIDER[g('cetak')] ? g('cetak') : '', sort = ['lama', 'az'].includes(g('urut')) ? g('urut') : '';
+  const g = (k) => (url.searchParams.get(k) || '').slice(0, 60), text = g('cari').toLowerCase().trim(), st = ['jual', 'belum'].includes(g('status')) ? g('status') : '', sort = ['lama', 'az'].includes(g('urut')) ? g('urut') : '';
   const words = text.split(/\s+/).filter(Boolean), page = Math.max(1, Math.min(500, Number(g('hal')) || 1));
   const pf = pfProducts(data.catalog).slice().sort((a, b) => KINDS.findIndex((k) => k.key === a.kind) - KINDS.findIndex((k) => k.key === b.kind));
-  const key = LINES.some((l) => l.key === g('produk')) || pf.some((p) => `pf${p.id}` === g('produk')) ? g('produk') : 'leinwand-galerie';
+  const { src, by } = sourceOf(url, pf.length), full = by === 'printful', first = full ? (pf.length ? `pf${pf[0].id}` : '') : 'leinwand-galerie';
+  const key = (full ? pf.some((p) => `pf${p.id}` === g('produk')) : LINES.some((l) => l.key === g('produk'))) ? g('produk') : first;
   const hall = gallery(g('aula')) ? g('aula') : '', shape = ['P', 'L', 'S'].includes(g('bentuk')) ? g('bentuk') : '', kind = KIND_NAMES[g('jenis')] ? g('jenis') : '';
   const field = (label, name, html) => `<label><span>${esc(label)}</span><select name="${name}">${html}</select></label>`;
   let list, base, controls, empty = t.none, under = '';
   const mine = (sites?.sites || []).filter((x) => !x.off), what = ['majalah', 'app'].includes(g('jenis')) ? g('jenis') : '', tongue = /^[a-z]{2}$/.test(g('bahasa')) ? g('bahasa') : '';
+  const stock = Object.fromEntries(Object.keys(PROVIDER).map((k) => [k, (shops?.products || []).filter((p) => p.by === k)])), sold = Object.keys(c.items).reduce((m, id) => ({ ...m, [makerOf(id)]: (m[makerOf(id)] || 0) + 1 }), {}), nw = index?.works?.length || 0;
   if (src === 'karya') {
-    base = { produk: key === 'leinwand-galerie' ? '' : key, aula: hall, bentuk: shape, status: st, urut: sort, cari: text };
-    list = (index?.works || []).filter((w) => (!hall || w.gallery === hall) && (!shape || (w.orient || 'S') === shape) && (!st || Boolean(c.items[`k:${w.id}:${key}`]) === (st === 'jual')) && (!words.length || words.every((x) => `${w.id} ${workTitle(w, lang)}`.toLowerCase().includes(x))));
+    base = { sumber: by, produk: key === first ? '' : key, aula: hall, bentuk: shape, status: st, urut: sort, cari: text };
+    list = (key ? index?.works || [] : []).filter((w) => (!hall || w.gallery === hall) && (!shape || (w.orient || 'S') === shape) && (!st || Boolean(c.items[`k:${w.id}:${key}`]) === (st === 'jual')) && (!words.length || words.every((x) => `${w.id} ${workTitle(w, lang)}`.toLowerCase().includes(x))));
     if (sort === 'az') list = list.slice().sort((a, b) => workTitle(a, lang).localeCompare(workTitle(b, lang), lang)); else if (sort !== 'lama') list = list.slice().reverse();
-    controls = field(t.product, 'produk', `<optgroup label="Printify">${LINES.map((l) => opt(l.key, l.name[lang] || l.name.en, key)).join('')}</optgroup>${pf.length ? `<optgroup label="Printful">${pf.map((p) => opt(`pf${p.id}`, cut(pfName(p, lang), 60), key)).join('')}</optgroup>` : ''}`)
+    controls = field(t.product, 'produk', full ? pf.map((p) => opt(`pf${p.id}`, cut(pfName(p, lang), 60), key)).join('') : LINES.map((l) => opt(l.key, l.name[lang] || l.name.en, key)).join(''))
       + field(t.hall, 'aula', opt('', t.all, hall) + GALLERIES.map((x) => opt(x.slug, `${x.hall}. ${x.name[lang] || x.name.en}`, hall)).join('')) + field(t.shape, 'bentuk', opt('', t.all, shape) + ['P', 'L', 'S'].map((x) => opt(x, t.shapes[x], shape)).join(''));
   } else if (src === 'situs') {
     base = { sumber: 'situs', jenis: what, bahasa: tongue, status: st, urut: sort, cari: text };
@@ -196,39 +210,44 @@ function showcase(env, t, lang, c, data, index, shops, sites, url) {
     const away = [...(sites?.wait || []), ...(sites?.sites || []).filter((x) => x.off).map((x) => x.domain)];
     under = `<details class="admin-card"><summary><b>${esc(t.how1)}</b></summary><p>${esc(t.howWhy)}</p><p>${esc(t.advWhy)}</p><p>${esc(t.domainOnly)}</p>${away.length ? `<p class="warn">${esc(t.waiting)} ${esc(away.join(', '))}</p>` : ''}</details>`;
   } else {
-    base = { sumber: 'toko', cetak: by, jenis: kind, status: st, urut: sort, cari: text };
-    const all = shops?.products || [];
-    if (!all.length) empty = t.storeEmpty;
-    list = all.filter((p) => (!by || p.by === by) && (!kind || p.kind === kind) && (!st || Boolean(c.items[p.id]) === (st === 'jual')) && words.every((x) => p.title.toLowerCase().includes(x)));
+    base = { sumber: by, lihat: 'desain', jenis: kind, status: st, urut: sort, cari: text };
+    const all = stock[by];
+    if (!all.length) empty = say(t.storeEmpty, by);
+    list = all.filter((p) => (!kind || p.kind === kind) && (!st || Boolean(c.items[p.id]) === (st === 'jual')) && words.every((x) => p.title.toLowerCase().includes(x)));
     list = sort === 'az' ? list.slice().sort((a, b) => a.title.localeCompare(b.title, lang)) : list.slice().sort((a, b) => (sort === 'lama' ? 1 : -1) * String(a.at || '').localeCompare(String(b.at || '')));
-    controls = field('Printify / Printful', 'cetak', opt('', t.all, by) + Object.entries(PROVIDER).map(([k, n]) => opt(k, n, by)).join('')) + field(t.product, 'jenis', opt('', t.all, kind) + KINDS.map((k) => opt(k.key, KIND_NAMES[k.key][lang] || KIND_NAMES[k.key].en, kind)).join(''));
+    controls = field(t.product, 'jenis', opt('', t.all, kind) + KINDS.map((k) => opt(k.key, KIND_NAMES[k.key][lang] || KIND_NAMES[k.key].en, kind)).join(''));
   }
   const shown = list.slice((page - 1) * PER, page * PER), here = q({ ...base, hal: page > 1 ? page : '' });
   const cards = shown.map((x) => (src === 'karya' ? workCard(env, t, lang, c, data, x, key) : src === 'situs' ? siteCard(t, lang, c, x) : storeCard(t, lang, c, x)));
-  return `<div class="eb-source"><a class="${src === 'karya' ? 'on' : ''}" href="/admin/ebay">${esc(t.works)} <em>${index?.works?.length || 0}</em></a><a class="${src === 'toko' ? 'on' : ''}" href="/admin/ebay?sumber=toko">${esc(t.stores)} <em>${shops?.products?.length || 0}</em></a><a class="${src === 'situs' ? 'on' : ''}" href="/admin/ebay?sumber=situs">${esc(t.sites)} <em>${mine.length}</em></a></div>${under}
-<form class="eb-filter" method="get" action="/admin/ebay">${src === 'karya' ? '' : `<input type="hidden" name="sumber" value="${src}">`}<label class="eb-wide"><span>${esc(t.search)}</span><input type="search" name="cari" value="${esc(text)}" placeholder="${esc(t.search)}"></label>${controls}
+  const shop = by && (shops?.stores || []).find((x) => x.by === by && x.ebay), kinds = full ? pf.length : LINES.length;
+  const head = by ? `<section class="eb-maker ${by}"><div><h2>${PROVIDER[by]}${full ? ` <span class="pill st-shipped">${esc(t.best)}</span>` : ''}</h2><p>${esc(t.about[by])}</p></div><dl><div><dt>${esc(t.prints)}</dt><dd>${kinds}</dd></div><div><dt>${esc(t.stores)}</dt><dd>${shop ? stock[by].length : '–'}</dd></div><div><dt>${esc(t.onSale)}</dt><dd>${sold[by] || 0}</dd></div></dl></section>
+<nav class="eb-sub"><a class="${src === 'karya' ? 'on' : ''}" href="${esc(q({ sumber: by }))}">${esc(say(t.made, by))} <em>${nw}</em></a><a class="${src === 'toko' ? 'on' : ''}" href="${esc(q({ sumber: by, lihat: 'desain' }))}">${esc(say(t.own, by))} <em>${stock[by].length}</em></a></nav>` : '';
+  return `<div class="eb-source">${Object.keys(PROVIDER).map((k) => `<a class="${k === by ? 'on' : ''}" href="${esc(q({ sumber: k }))}">${PROVIDER[k]} <em>${sold[k] || 0} ${esc(t.onSale)}</em></a>`).join('')}<a class="${src === 'situs' ? 'on' : ''}" href="${esc(q({ sumber: 'situs' }))}">${esc(t.sites)} <em>${mine.length}</em></a></div>${head}${under}
+<form class="eb-filter" method="get" action="/admin/ebay"><input type="hidden" name="sumber" value="${by || src}">${src === 'toko' ? '<input type="hidden" name="lihat" value="desain">' : ''}<label class="eb-wide"><span>${esc(t.search)}</span><input type="search" name="cari" value="${esc(text)}" placeholder="${esc(t.search)}"></label>${controls}
 ${field(t.status, 'status', opt('', t.all, st) + opt('jual', t.marked, st) + opt('belum', t.notyet, st))}${field(t.sort, 'urut', opt('', t.newest, sort) + opt('lama', t.oldest, sort) + opt('az', t.az, sort))}
-<div class="btn-row"><button class="btn gold">${esc(t.apply)}</button><a class="btn ghost" href="/admin/ebay${src === 'karya' ? '' : `?sumber=${src}`}">${esc(t.reset)}</a></div></form>
+<div class="btn-row"><button class="btn gold">${esc(t.apply)}</button><a class="btn ghost" href="${esc(q({ sumber: by || src, lihat: src === 'toko' ? 'desain' : '' }))}">${esc(t.reset)}</a></div></form>
 <div class="eb-bar"><p><b>${list.length}</b> ${esc(t.found)}</p>${bulk(t, cards.filter((x) => x.ok !== false).map((x) => x.id), here)}</div>
 ${cards.length ? `<div class="eb-grid">${cards.map((x) => card(t, lang, x, here)).join('')}</div>` : `<p class="note">${esc(empty)}</p>`}${pager(t, list.length, page, base)}`;
 }
 
 function chosen(env, t, lang, c, data, index, shops, sites, url) {
   const page = Math.max(1, Number(url.searchParams.get('hal')) || 1), byId = new Map((index?.works || []).map((w) => [w.id, w])), inStore = new Map((shops?.products || []).map((p) => [p.id, p]));
-  const ids = Object.entries(c.items).sort((a, b) => String(b[1].at).localeCompare(String(a[1].at))).map(([id]) => id), here = q({ tab: 'dijual', hal: page > 1 ? page : '' });
+  const every = Object.entries(c.items).sort((a, b) => String(b[1].at).localeCompare(String(a[1].at))).map(([id]) => id), of = Object.hasOwn(GROUP, url.searchParams.get('sumber') || '') ? url.searchParams.get('sumber') : '', put = (id) => (makerOf(id) === 'site' ? 'situs' : makerOf(id));
+  const ids = of ? every.filter((id) => put(id) === of) : every, here = q({ tab: 'dijual', sumber: of, hal: page > 1 ? page : '' });
   const cards = ids.slice((page - 1) * PER, page * PER).map((id) => { const k = workItem(id); if (k) return byId.has(k.work) ? workCard(env, t, lang, c, data, byId.get(k.work), k.key) : null; const d = siteItem(id); if (d) { const x = sites?.sites?.find((y) => y.domain === d); return x ? siteCard(t, lang, c, x) : null; } const p = inStore.get(id); return p ? storeCard(t, lang, c, p) : null; }).filter(Boolean);
-  return `<div class="eb-bar"><p><b>${ids.length}</b> ${esc(t.of)}</p>${bulk(t, cards.map((x) => x.id), here).replace(/<button class="btn gold"[^]*?<\/button>/, '')}</div>${cards.length ? `<div class="eb-grid">${cards.map((x) => card(t, lang, x, here)).join('')}</div>` : `<p class="note">${esc(t.noneChosen)}</p>`}${pager(t, ids.length, page, { tab: 'dijual' })}`;
+  return `<nav class="eb-sub">${[['', t.every], ...Object.entries({ ...GROUP, situs: t.sites })].map(([k, label]) => `<a class="${k === of ? 'on' : ''}" href="${esc(q({ tab: 'dijual', sumber: k }))}">${esc(label)} <em>${k ? every.filter((id) => put(id) === k).length : every.length}</em></a>`).join('')}</nav><div class="eb-bar"><p><b>${ids.length}</b> ${esc(t.of)}</p>${bulk(t, cards.map((x) => x.id), here).replace(/<button class="btn gold"[^]*?<\/button>/, '')}</div>${cards.length ? `<div class="eb-grid">${cards.map((x) => card(t, lang, x, here)).join('')}</div>` : `<p class="note">${esc(t.noneChosen)}</p>`}${pager(t, ids.length, page, { tab: 'dijual', sumber: of })}`;
 }
 
 async function adPage(env, t, lang, c, data, id, here, msg) {
   const k = workItem(id), w = k && (await loadWork(env, k.work));
   if (!w) return `<p class="warn">${esc(t.none)}</p>`;
   const ch = c.edit[id] || {}, r = onProduct(env, lang, c, data, w, k.key, ch);
-  if (!r) return `<p><a href="/admin/ebay">${esc(t.back)}</a></p><p class="warn">${esc(t.unfit)}</p>`;
+  const back = q({ sumber: makerOf(id), produk: k.key });
+  if (!r) return `<p><a href="${esc(back)}">${esc(t.back)}</a></p><p class="warn">${esc(t.unfit)}</p>`;
   const title = workTitle(w, c.lang), name = ch.t || adTitle(title, productName(k.key, data.catalog, c.lang), c.lang);
   const rows = r.offer.variants.map((v) => { const p = ebayPrice(v.price, data.s, c.fee, ch.p || 0), f = commission(p, c.fee), cost = quoteOf(env, data.catalog, data.rates, 'DE', k.key, r.offer.bp ?? bpOf(w, k.key), v.id)?.printify; return { label: v.label, p, f, cost, left: cost === undefined ? null : p - f - cost }; });
   const body = adText(c.lang, { title, story: workStory(w, c.lang), offer: r.offer, sizes: rows.map((x) => x.label), promo: c.promo[c.lang], extra: ch.d });
-  return `<p><a href="/admin/ebay">${esc(t.back)}</a></p>${msg}<div class="eb-ad"><section class="admin-card"><h2>${esc(t.preview)} · ${esc(MARKETS[c.market][0])}</h2><div class="eb-adtop"><img src="${esc(`${cdn(env)}/w/${w.id}.webp?${WM}`)}" onerror="this.onerror=null;this.src='${esc(`${cdn(env)}/t/${w.id}.webp?${WM}`)}'" alt=""><div><h3>${esc(name)}</h3><p class="big">${esc(span(r.from, r.to, lang))}</p><p class="small muted">${esc(t.shipFree)}</p><p><span class="eb-by ${r.offer.provider}">${PROVIDER[r.offer.provider]}</span></p>${toggle(t, id, Boolean(c.items[id]), here)}</div></div><div class="eb-text" lang="${c.lang}">${body}</div></section>
+  return `<p><a href="${esc(back)}">${esc(t.back)}</a></p>${msg}<div class="eb-ad"><section class="admin-card"><h2>${esc(t.preview)} · ${esc(MARKETS[c.market][0])}</h2><div class="eb-adtop"><img src="${esc(`${cdn(env)}/w/${w.id}.webp?${WM}`)}" onerror="this.onerror=null;this.src='${esc(`${cdn(env)}/t/${w.id}.webp?${WM}`)}'" alt=""><div><h3>${esc(name)}</h3><p class="big">${esc(span(r.from, r.to, lang))}</p><p class="small muted">${esc(t.shipFree)}</p><p><span class="eb-by ${r.offer.provider}">${PROVIDER[r.offer.provider]}</span></p>${toggle(t, id, Boolean(c.items[id]), here)}</div></div><div class="eb-text" lang="${c.lang}">${body}</div></section>
 <div><form class="admin-card" method="post" action="/admin/ebay"><input type="hidden" name="aksi" value="iklan"><input type="hidden" name="id" value="${esc(id)}"><h2>${esc(t.edit)}</h2><label class="field"><span>${esc(t.title)}</span><input name="judul" maxlength="80" value="${esc(name)}"></label><label class="field"><span>${esc(t.extra)}</span><textarea name="teks" rows="3" maxlength="600">${esc(ch.d || '')}</textarea></label><label class="field"><span>${esc(t.plus)}</span><input name="tambah" inputmode="decimal" value="${esc(ch.p || 0)}"></label><div class="btn-row"><button class="btn gold">${esc(t.save)}</button><button class="btn ghost" name="otomatis" value="1" formnovalidate>${esc(t.auto)}</button></div></form>
 <div class="admin-card"><div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.size)}</th><th class="num">${esc(t.price)}</th><th class="num">${esc(t.fee)}</th><th class="num">${esc(t.cost)}</th><th class="num">${esc(t.left)}</th></tr></thead><tbody>${rows.map((x) => `<tr><td>${esc(x.label)}</td><td class="num"><b>${euro(x.p, lang)}</b></td><td class="num">${euro(x.f, lang)}</td><td class="num">${x.cost === undefined ? '–' : euro(x.cost, lang)}</td><td class="num">${x.left === null ? '–' : `<b class="${x.left > 0 ? 'ok' : 'warn'}">${euro(x.left, lang)}</b>`}</td></tr>`).join('')}</tbody></table></div><p class="small muted">${esc(t.note)}</p></div></div></div>`;
 }
@@ -274,7 +293,7 @@ export async function ebayPage(env, lang, url) {
   const t = T[lang] || T.en, c = await loadChoice(env);
   const tab = url.searchParams.get('item') ? 'etalase' : Object.hasOwn(t.tabs, url.searchParams.get('tab') || '') ? url.searchParams.get('tab') : 'etalase';
   const item = (url.searchParams.get('item') || '').slice(0, 90), dom = siteItem(item);
-  const grid = !item && ['etalase', 'dijual'].includes(tab), other = ['toko', 'situs'].includes(url.searchParams.get('sumber')), print = (grid && !(tab === 'etalase' && other)) || (item && !dom);
+  const grid = !item && ['etalase', 'dijual'].includes(tab), other = url.searchParams.get('sumber') === 'situs', print = (grid && !(tab === 'etalase' && other)) || (item && !dom);
   const [shops, mode, sites, catalog, rates, index] = await Promise.all([ebayShops(env), ebayMode(env, 'production'), grid || dom ? loadSites(env) : null, print ? loadCatalog(env) : null, print ? loadRates(env) : null, grid ? loadIndex(env) : null]);
   const data = { catalog: catalog || { lines: {} }, rates, s: settings(env, rates?.pricing) }, n = Object.keys(c.items).length, m = url.searchParams.get('m');
   const msg = m === 'ok' ? `<p class="okay admin-msg">${esc(t.saved)}</p>` : m === 'larang' ? `<p class="warn admin-msg">${esc(t.bad)}</p>` : '';
@@ -286,7 +305,7 @@ export async function ebayPage(env, lang, url) {
       : tab === 'toko' ? await storesTab(env, t, c, shops)
         : tab === 'pesanan' ? await ordersTab(env, t)
           : tab === 'atur' ? msg + settingsTab(t, c, lang) : showcase(env, t, lang, c, data, index, shops, sites, url);
-  return `<p class="eb-safe"><b>€0</b> ${esc(t.safe)}</p>${item ? '' : `<div class="kpis">${kpi(t.acc, mode.connected ? t.on : t.off, mode.connected, mode.connected?.slice(0, 10))}${['printify', 'printful'].map((by) => { const s = at(by); return kpi(`${t.store} ${PROVIDER[by]}`, s ? t.on : t.noStore, s, s ? `${s.n} ${t.of}` : ''); }).join('')}${kpi(t.chosen, String(n), true, t.of)}</div>`}
+  return `<p class="eb-safe"><b>€0</b> ${esc(t.safe)}</p>${item ? '' : `<div class="kpis">${kpi(t.acc, mode.connected ? t.on : t.off, mode.connected, mode.connected?.slice(0, 10))}${Object.keys(PROVIDER).map((by) => { const s = at(by); return kpi(`${t.store} ${PROVIDER[by]}`, s ? t.on : t.noStore, s, s ? `${s.n} ${t.of}` : ''); }).join('')}${kpi(t.chosen, String(n), true, t.of)}</div>`}
 <nav class="eb-tabs">${Object.entries(t.tabs).map(([k, label]) => `<a class="${k === tab ? 'on' : ''}" href="/admin/ebay${k === 'etalase' ? '' : `?tab=${k}`}">${esc(label)}${k === 'dijual' && n ? ` <em>${n}</em>` : ''}</a>`).join('')}</nav>${body}`;
 }
 
