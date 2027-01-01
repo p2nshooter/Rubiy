@@ -311,7 +311,10 @@ async function configurator() {
     const pful = o.provider === 'printful';
     el.eta.textContent = [make ? t(UI.makeDays, { d: make }) : '', d ? t(UI.shipDays, { a: d[0], b: d[1] }) : '', t(UI.deliveryTo, { c: el.country.selectedOptions[0]?.textContent || st.cc })].filter(Boolean).join(' · ') + (make || d ? ` (${pful ? UI.pf?.byPrintful : UI.byPrintify})` : '');
     const m = o.maker || {};
-    el.material.innerHTML = `<h3 class="eyebrow">${esc(UI.material)}</h3><p>${esc(o.facts)}</p>
+    // a canvas larger than any wood-framed one: said plainly that it comes without a frame (owner, 1 Jan 2027)
+    const cm = (s) => `${s.map((x) => Math.round(x)).join(' × ')} cm`, framed = offers.filter((x) => x.canvas && x.framed).flatMap((x) => x.variants.map((y) => y.size).filter(Boolean)).reduce((a, s) => (!a || Math.max(...s) > Math.max(...a) ? s : a), null);
+    const bare = o.canvas && !o.framed && v.size && framed && Math.max(...v.size) > Math.max(...framed) && UI.pf?.noFrame ? `<p class="no-frame">${esc(t(UI.pf.noFrame, { m: cm(v.size), s: cm(framed) }))}</p>` : '';
+    el.material.innerHTML = `<h3 class="eyebrow">${esc(UI.material)}</h3>${bare}<p>${esc(o.facts)}</p>${o.canvas && UI.pf?.art ? `<h3 class="eyebrow">${esc(UI.pf.art[0])}</h3><ul class="why">${UI.pf.art.slice(1).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
 <p class="small muted">${esc(UI.madeBy)} ${esc(m.provider || '')}${pful ? ` ${esc(UI.pf?.madeIn || '')}` : `${m.city ? ` ${esc(UI.in)} ${esc(m.city)}` : ''}${m.country ? `, ${esc(m.country)}` : ''}`}</p>`;
     preview();
   }

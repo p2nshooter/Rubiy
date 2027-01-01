@@ -30,6 +30,21 @@ if (secs.length) {
 document.querySelectorAll('[data-sync]').forEach((el) => el.addEventListener('input', () => {
   document.querySelectorAll(`[data-sync="${el.dataset.sync}"]`).forEach((x) => { if (x !== el) x.value = el.value; });
 }));
+// Price centre: the example prices follow the factors before anything is saved (same rules as src/pricing.js and src/ebay-us.js).
+const hTable = document.querySelector('.harga-table');
+if (hTable) {
+  const up = (x) => Math.ceil(Math.round(x * 100) / 100 + 0.01) - 0.01, rate = Number(hTable.dataset.rate) || 0, lang = document.documentElement.lang || 'en';
+  const money = (n, c) => new Intl.NumberFormat(c === 'USD' ? 'en-US' : { id: 'id-ID', de: 'de-DE' }[lang] || 'en-GB', { style: 'currency', currency: c }).format(n);
+  const draw = () => hTable.querySelectorAll('tr[data-tier]').forEach((tr) => {
+    const f = Number(String(document.querySelector(`[data-harga="${tr.dataset.tier}"]`)?.value).replace(',', '.'));
+    if (!(f >= 1.5 && f <= 100)) return;
+    const own = up(Math.max((Number(tr.dataset.cost) * f) / 100, 1));
+    tr.querySelector('[data-f]').textContent = f.toLocaleString(lang);
+    tr.querySelector('[data-usd]').textContent = money(Math.max(own, Number(tr.dataset.least)), 'USD');
+    if (rate) tr.querySelector('[data-eur]').textContent = money(Math.max(Math.ceil(own / rate) - 0.1, Number(tr.dataset.leastEur)), 'EUR');
+  });
+  document.querySelectorAll('[data-sync^="h-"]').forEach((el) => el.addEventListener('input', draw));
+}
 // Orders: search and status filter, in the page (no reload).
 document.querySelectorAll('[data-filter]').forEach((bar) => {
   const table = document.querySelector(`[data-filter-table="${bar.dataset.filter}"]`);
@@ -50,3 +65,11 @@ document.querySelectorAll('[data-filter]').forEach((bar) => {
   q.addEventListener('input', run);
   st.addEventListener('change', run);
 });
+// eBay ads go online a few at a time; after one press the page goes on by itself until the ready ones are done.
+const ebGo = document.querySelector('form[data-eb-go]');
+if (ebGo) {
+  const n = document.createElement('input');
+  n.type = 'hidden'; n.name = 'sudah'; n.value = new URLSearchParams(location.search).get('n') || '0';
+  ebGo.append(n);
+  setTimeout(() => ebGo.submit(), 900);
+}

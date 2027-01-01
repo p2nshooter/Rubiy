@@ -17,11 +17,10 @@ import { salesPage, salesCsv, orderDetail, money as salesMoney } from './sales.j
 import { complaintsAdmin } from './member.js';
 import { ADMIN_LANGS, ADMIN_NAMES, adminLang, textOf, statusOf, eurOf, numOf, intlOf, fill } from './admin-text.js';
 import { panel, icon } from './panel.js';
-import { LINES, GROUPS } from './lines.js';
 import { printFile, printSize, DOWNLOAD_LONG, PRINT_LONG } from './print.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { workTitle } from './worktext.js';
-import { quote, settings, multOf, MULT_MIN, MULT_MAX } from './pricing.js';
+import { hargaPage, hargaSave, hargaText, factors } from './admin-harga.js';
 import { loadPrintful, productsPage, printfulReady } from './printful.js';
 import { ensurePfWebhook } from './printful-shop.js';
 import { printifyPage, printfulPage, providerData } from './admin-providers.js';
@@ -83,13 +82,13 @@ function shell(lang, title, body, here = '/admin', bare = false) {
     { href: '/admin/produk', label: t.nCompare, icon: 'chart', on: here.startsWith('/admin/produk') },
     sec('pencetak', t.nPrinters, 'card'),
     { group: t.gShop },
-    sec('harga', t.pricing, 'tag'), sec('katalog', t.gallery, 'image'), sec('pembayaran', t.payments, 'card'),
+    { href: '/admin/harga', label: hargaText(lang).title, icon: 'tag', on: here.startsWith('/admin/harga') }, sec('katalog', t.gallery, 'image'), sec('pembayaran', t.payments, 'card'),
     { group: t.gSystem },
     sec('pemakaian', t.freeTier, 'gauge'), sec('widerruf', t.withdrawals, 'undo'), { href: '/admin/email', label: mailWord(lang), icon: 'mail', on: here.startsWith('/admin/email') }, sec('impressum', t.impTitle, 'doc'), sec('pemeliharaan', t.maint, 'wrench'),
     { href: '/', label: 'rubiy.de ↗', icon: 'store' },
     { href: '/admin/logout', label: t.logout, icon: 'out' },
   ];
-  return panel({ lang, title, brand: t.admin, home: '/admin', nav, tools, body, scripts: '<script src="/admin.js?v=20261227a" defer></script>' });
+  return panel({ lang, title, brand: t.admin, home: '/admin', nav, tools, body, scripts: '<script src="/admin.js?v=20270101d" defer></script>' });
 }
 
 const bare = (lang, title, body) => shell(lang, title, body, '/admin', true);
@@ -245,16 +244,7 @@ async function dashboard(env, lang, msg = '', warn = false) {
   const pfState = pfCount ? okS(fill(t.nRegistered, { n: pfCount })) : warnS(t.notRegistered);
   const tryErr = [hookTry?.paypal?.error && `PayPal: ${hookTry.paypal.error}`, hookTry?.printify?.error && `Printify: ${hookTry.printify.error}`, hookTry?.printful?.error && `Printful: ${hookTry.printful.error}`].filter(Boolean).join(' · ');
   const pfulState = pfulHook?.ok ? okS(t.registered) : warnS(t.notRegistered);
-  // Prices: the owner's factor and what it gives for one variant of every product, delivered to Germany.
-  const ps = settings(env, rates?.pricing);
-  const cfg = rates?.pricing || {};
-  const examples = rates && catalog ? LINES.map((l) => {
-    const c = catalog.lines[`${l.key}:${l.bp}`];
-    const vs = (c?.variants || []).filter((v) => v.ship?.DE).sort((a, b) => a.cost - b.cost);
-    const v = vs[Math.floor(vs.length / 2)];
-    const q = v && quote({ cost: v.cost, ship: v.ship.DE[0], country: 'DE', origin: c.provider.country, group: l.group }, rates, ps);
-    return q ? { l, v, q, prod: v.cost / 100 / rates.usd } : null;
-  }).filter(Boolean) : [];
+  const pf = factors(env, rates?.pricing);
   const todo = [
     !catalog && `${t.catalog}: ${t.missing}`, !rates && `${t.rates}: ${t.missing}`,
     !paypalReady(env) && `${t.paypal}: ${t.noCreds}`, !printifyReady(env) && `${t.printify}: ${t.noKey}`,
@@ -274,7 +264,7 @@ ${sec('ringkasan', t.overview, `<div class="kpis">
 <div><span>${esc(t.kRev7)}</span><b>${eur(revenue7)}</b></div>
 <div><span>${esc(t.kAov)}</span><b>${eur(aov)}</b></div>
 <div><span>${esc(t.orders30)}</span><b>${orders.length}</b></div>
-<div class="hl"><span>${esc(t.priceTitle)}</span><b>× ${String(ps.mult).replace('.', lang === 'en' ? '.' : ',')}</b><small>Printful × ${String(ps.printful ?? ps.mult).replace('.', lang === 'en' ? '.' : ',')}</small></div>
+<div class="hl"><span>${esc(t.priceTitle)}</span><b>× ${String(pf.x).replace('.', lang === 'en' ? '.' : ',')}</b><small><a href="/admin/harga">${esc(hargaText(lang).title)} →</a></small></div>
 <div><span>${esc(t.works)}</span><b>${numOf(lang)(index?.works?.length || 0)}</b></div>
 </div>
 <div class="admin-card"><h2>${esc(t.quick)}</h2><div class="quick">
@@ -282,7 +272,7 @@ ${sec('ringkasan', t.overview, `<div class="kpis">
 <a href="/admin/produk">${icon('tag')}<span>${esc(t.qPrices)}</span></a>
 <a href="/admin#pencetak">${icon('card')}<span>${esc(t.nPrinters)}</span></a>
 <a href="/admin/verkaeufe">${icon('chart')}<span>${esc(t.qSales)}</span></a>
-<a href="/admin#harga">${icon('gauge')}<span>${esc(t.pricing)}</span></a>
+<a href="/admin/harga">${icon('gauge')}<span>${esc(hargaText(lang).title)}</span></a>
 <a href="/" target="_blank" rel="noopener">${icon('store')}<span>${esc(t.qShop)}</span></a></div></div>
 <div class="admin-grid"><div class="admin-card"><h2>${esc(t.todo)}</h2>${todo.length ? `<ul class="todo">${todo.map((x) => `<li class="warn">${esc(x)}</li>`).join('')}</ul>` : `<p class="ok">${esc(t.allGood)}</p>`}</div>
 <div class="admin-card"><h2>${esc(t.splitTitle)}</h2>${['printify', 'printful'].map((k) => { const n = split[k] || 0; const all = (split.printify || 0) + (split.printful || 0); return `<div class="bar-row"><span>${k === 'printful' ? 'Printful' : 'Printify'}</span><i><b style="width:${all ? Math.round((n / all) * 100) : 0}%"></b></i><em>${n} ${esc(t.items)}</em></div>`; }).join('')}
@@ -296,11 +286,6 @@ ${waiting.map((o) => `<tr><td data-label="${esc(t.thNo)}"><a href="/admin/bestel
 ${sec('pesanan', t.latest, `<div class="admin-card"><h2>${esc(t.latest)}</h2>
 <div class="admin-filter" data-filter="orders"><input type="search" placeholder="${esc(t.search)}" aria-label="${esc(t.search)}" data-filter-q><select data-filter-status aria-label="${esc(t.thStatus)}"><option value="">${esc(t.allStatus)}</option>${[...new Set(orders.map((o) => o.status))].map((k) => `<option value="${esc(k)}">${esc(ST[k] || k)}</option>`).join('')}</select></div>
 ${orderTable(orders.slice(0, 50), true)}<p class="muted small" data-filter-none hidden>${esc(t.noMatch)}</p></div>`)}
-${sec('harga', t.pricing, `<div class="admin-grid"><a class="admin-card provider-card" href="/admin/printify"><h2>Printify</h2><p class="big">× ${String(ps.mult).replace('.', lang === 'en' ? '.' : ',')}</p><p class="small muted">${esc(t.pyCard)}</p><span class="btn ghost">${esc(t.manage)} →</span></a>
-<a class="admin-card provider-card" href="/admin/printful"><h2>Printful</h2><p class="big">× ${String(ps.printful).replace('.', lang === 'en' ? '.' : ',')}</p><p class="small muted">${esc(t.pfCard)}</p><span class="btn ghost">${esc(t.manage)} →</span></a></div>
-<div class="admin-card"><h2>${esc(t.exTitle)}</h2>${examples.length ? `<div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.exLine)}</th><th class="num">${esc(t.exCost)}</th><th class="num">×</th><th class="num">${esc(t.exItem)}</th><th class="num">${esc(t.exShip)}</th><th class="num">${esc(t.exTotal)}</th><th class="num">${esc(t.exProfit)}</th></tr></thead><tbody>
-${examples.map(({ l, v, q, prod }) => `<tr><td>${esc(l.name[lang] || l.name.en)}<br><small class="muted">${esc(v.title)}</small></td><td class="num">${eur(prod)}</td><td class="num">${multOf(ps, l.group)}</td><td class="num">${eur(q.item)}</td><td class="num">${eur(q.shipping)}</td><td class="num"><b>${eur(q.total)}</b></td><td class="num">${eur(q.margin)}</td></tr>`).join('')}
-</tbody></table></div><p class="small muted">${esc(t.exNote)}</p>` : `<p class="muted">${esc(t.missing)}</p>`}</div>`)}
 ${sec('katalog', t.gallery, `<div class="admin-card"><h2>${esc(t.gallery)}</h2><p class="big"><b>${numOf(lang)(index?.works?.length || 0)}</b> ${esc(t.works)}</p>
 <p>${esc(t.catalog)}: ${catalog ? `${esc(fill(t.lines, { n: Object.keys(catalog.lines).length, v: numOf(lang)(variants) }))} <span class="muted small">(${esc(fill(t.builtOn, { d: catalog.built.slice(0, 10) }))})</span>` : warnS(t.missing)}</p>
 <p>${esc(t.rates)}: ${rates ? esc(fill(t.ratesLine, { usd: rates.usd, date: rates.date, n: Object.keys(rates.vat || {}).length })) : warnS(t.missing)}</p></div>
@@ -448,40 +433,6 @@ async function signedIn(request, env, path, method, url, lang, t) {
       await putJSON(env.DATA, MODE_KEY, { mode, updated: new Date().toISOString() });
       return back('fSaved', 'pencetak');
     }
-    if (type === 'pricing-printify' || type === 'pricing-printful') {
-      // Printify and Printful each keep their own factor; saving one leaves the other as it is.
-      const num = (k) => { const r = String(form.get(k) || '').trim().replace(',', '.'); return r === '' ? null : Number(r); };
-      const okM = (x) => x >= MULT_MIN && x <= MULT_MAX;
-      const cur = (await getJSON(env.DATA, 'config/pricing.json')) || {};
-      const to = type === 'pricing-printify' ? '/admin/printify' : '/admin/printful';
-      const bad = () => new Response(null, { status: 303, headers: { ...H, location: `${to}?m=priceBad` } });
-      let next = { ...cur };
-      if (type === 'pricing-printify') {
-        const mult = num('mult');
-        const groups = {};
-        for (const g of Object.keys(GROUPS)) { const v = num(`g_${g}`); if (v !== null) groups[g] = Math.round(v * 10) / 10; }
-        if (!okM(mult) || !Object.values(groups).every(okM)) return bad();
-        next = { ...next, mult: Math.round(mult * 10) / 10, groups };
-      } else {
-        const pf = num('printful');
-        if (pf === null || !okM(pf)) return bad();
-        next = { ...next, printful: Math.round(pf * 10) / 10, mult: next.mult ?? settings(env, cur).mult };
-      }
-      await putJSON(env.DATA, 'config/pricing.json', { ...next, updated: new Date().toISOString() });
-      return new Response(null, { status: 303, headers: { ...H, location: `${to}?m=priceSaved` } });
-    }
-    if (type === 'pricing') {
-      const num = (k) => { const r = String(form.get(k) || '').trim().replace(',', '.'); return r === '' ? null : Number(r); };
-      const ok = (x) => x >= MULT_MIN && x <= MULT_MAX;
-      const mult = num('mult');
-      const groups = {};
-      for (const g of Object.keys(GROUPS)) { const v = num(`g_${g}`); if (v !== null) groups[g] = Math.round(v * 10) / 10; }
-      if (!ok(mult) || !Object.values(groups).every(ok)) return html(await dashboard(env, lang, t.priceBad, true), 400, H);
-      const printful = num('printful');
-      if (printful !== null && !ok(printful)) return html(await dashboard(env, lang, t.priceBad, true), 400, H);
-      await putJSON(env.DATA, 'config/pricing.json', { mult: Math.round(mult * 10) / 10, groups, ...(printful !== null ? { printful: Math.round(printful * 10) / 10 } : {}), updated: new Date().toISOString() });
-      return back('priceSaved', 'harga');
-    }
   }
   if (path === '/admin/run' && method === 'POST') {
     const job = (await request.formData()).get('job');
@@ -508,15 +459,18 @@ async function signedIn(request, env, path, method, url, lang, t) {
     if (method === 'POST') return new Response(null, { status: 303, headers: { ...H, location: await ebaySave(env, await request.formData()) } });
     return html(shell(lang, 'eBay', await ebayPage(env, lang, url), path), 200, H);
   }
+  if (path === '/admin/harga') {
+    const to = method === 'POST' ? await hargaSave(env, await request.formData()) : null;
+    if (to) return new Response(null, { status: 303, headers: { ...H, location: to } });
+    return html(shell(lang, hargaText(lang).title, await hargaPage(env, lang, url, to === ''), path), to === '' ? 400 : 200, H);
+  }
   if (path === '/admin/reklamationen') return html(shell(lang, t.complaints, await complaintsAdmin(env, lang), path), 200, H);
   if (path === '/admin/printify' || path === '/admin/printful') {
     const [catalog, rates, [pyHooks, pfHook, pfStore]] = await Promise.all([loadCatalog(env), loadRates(env), providerData(env)]);
-    const q = url.searchParams.get('m');
-    const msg = q === 'priceSaved' ? `<p class="admin-msg">${esc(t.priceSaved)}</p>` : q === 'priceBad' ? `<p class="admin-msg warn">${esc(t.priceBad)}</p>` : '';
     const body = path === '/admin/printify'
       ? await printifyPage(env, lang, url, { catalog, rates, ready: printifyReady(env), hooks: pyHooks })
       : await printfulPage(env, lang, url, { catalog, rates, ready: printfulReady(env), hook: pfHook, store: pfStore });
-    return html(shell(lang, path === '/admin/printify' ? 'Printify' : 'Printful', msg + body, path), 200, H);
+    return html(shell(lang, path === '/admin/printify' ? 'Printify' : 'Printful', body, path), 200, H);
   }
   if (path === '/admin/produk') {
     const [catalog, pf, rates] = await Promise.all([loadCatalog(env), loadPrintful(env), loadRates(env)]);

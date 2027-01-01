@@ -3,7 +3,7 @@
 import { LINES, GROUPS, inches, suits } from './lines.js';
 import { T } from './i18n.js';
 import { LOC } from './locales/index.js';
-import { quote, settings, EU } from './pricing.js';
+import { quote, settings, longIn, EU } from './pricing.js';
 import { cached } from './store.js';
 import { printSize } from './print.js';
 import { refreshRates } from './rates.js';
@@ -92,7 +92,7 @@ export function offers(env, work, catalog, rates, country, lang = 'de', only = '
     const variants = [];
     for (const v of c.variants) {
       if (!v.ship?.[country] || !suits(l, v, art)) continue;
-      const q = quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall, group: l.group }, rates, s);
+      const q = quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall, group: l.group, canvas: l.canvas, long: longIn(v.title) }, rates, s);
       if (!q) continue;
       const { size, label } = variantLabel(l, v, lang);
       variants.push({ id: v.id, label, size, tone: toneOf(v.title), price: q.total, item: q.item, ship: q.shipping });
@@ -151,7 +151,7 @@ export function priceTable(env, catalog, rates, country, split = false) {
       const row = {};
       for (const v of c.variants) {
         if (!v.ship?.[country]) continue;
-        const q = quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall, group: l.group }, rates, s);
+        const q = quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall, group: l.group, canvas: l.canvas, long: longIn(v.title) }, rates, s);
         if (q) row[v.id] = split ? [q.item, q.shipping] : q.total;
       }
       if (Object.keys(row).length) out[`${l.key}:${bp}`] = row;
@@ -174,5 +174,5 @@ export function quoteOf(env, catalog, rates, country, key, bp, variantId) {
   const l = LINES.find((x) => x.key === key), c = catalog?.lines?.[`${key}:${bp}`];
   const v = c?.variants.find((x) => x.id === Number(variantId));
   if (!l || !v?.ship?.[country]) return null;
-  return quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall, group: l.group }, rates, settings(env, rates?.pricing));
+  return quote({ cost: v.cost, ship: v.ship[country][0], country, origin: c.provider.country, wall: l.wall, group: l.group, canvas: l.canvas, long: longIn(v.title) }, rates, settings(env, rates?.pricing));
 }

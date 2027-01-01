@@ -13,7 +13,7 @@ import { brandStyle, keep, letterIcon, logoUrl } from './brand.js';
 const cdnOf = (env) => (env.CDN_URL || 'https://cdn.rubiy.de').replace(/\/$/, '');
 const siteOf = (env) => (env.SITE_URL || 'https://rubiy.de').replace(/\/$/, '');
 export const pre = (lang) => (lang === 'de' ? '' : `/${lang}`);
-export const VERSION = '20261231b';
+export const VERSION = '20270101a';
 // Version of the watermark on the public pictures (studio/derive.mjs WATERMARK_VERSION): part of their address, because
 // browsers and the CDN keep them for a year.
 export const WM = 'wm=2';

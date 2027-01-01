@@ -102,7 +102,7 @@ test('owner sign-in: password, then TOTP enrolment, then code; wrong password co
   assert.notEqual((await req('/admin/cetak/moderne-07.jpg')).headers.get('content-type'), 'image/jpeg', 'no file without a session');
   assert.match(dash, /Unduh karya untuk cetak[\s\S]*href="\/admin\/cetak\/moderne"/, 'the gallery section links every gallery');
   assert.doesNotMatch(dash, /NFT|\/admin\/kanvas|#nft/, 'nothing about NFTs left in the admin');
-  for (const [pg, must] of [['/admin/printify', 'pricing-printify'], ['/admin/printful', 'pricing-printful'], ['/admin/produk', 'class="note"']]) {
+  for (const [pg, must] of [['/admin/printify', 'href="/admin/harga"'], ['/admin/printful', 'href="/admin/harga"'], ['/admin/harga', 'name="m15"'], ['/admin/produk', 'class="note"']]) {
     const page = await req(pg, { headers: { cookie } });
     assert.equal(page.status, 200, pg);
     assert.ok((await page.text()).includes(must), `${pg} shows ${must}`);

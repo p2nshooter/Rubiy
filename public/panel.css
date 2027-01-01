@@ -267,6 +267,9 @@ form.inline { display: inline; }
 .eb-mark { position: absolute; bottom: 10px; inset-inline-end: 10px; background: var(--okc); color: #fff; font-size: .74rem; font-weight: 700; padding: 4px 10px; border-radius: 20px; }
 .eb-info { display: flex; flex-direction: column; gap: 6px; flex: 1; padding: 13px 14px 14px; } .eb-info h3 { margin: 0; font-size: .96rem; line-height: 1.35; } .eb-info p { margin: 0; font-size: .82rem; color: var(--muted); } .eb-price { margin-top: auto !important; padding-top: 6px; } .eb-price b { display: block; color: var(--text); font-size: 1.02rem; }
 .eb-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; padding: 3px; background: var(--bg); border-radius: 10px; max-width: 260px; } .eb-toggle button { font: 600 .86rem/1 inherit; font-family: inherit; min-height: 40px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; } .eb-toggle .on { background: var(--okc); color: #fff; } .eb-toggle .off { background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(20, 30, 50, .14); }
+.eb-state { position: absolute; bottom: 10px; inset-inline-end: 10px; font-size: .72rem; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: #4b5363; color: #fff; } .eb-state.siap { background: #1f6feb; } .eb-state.tayang { background: var(--okc); } .eb-state.ditolak, .eb-state.gagal { background: #b42318; } .eb-state.tahan { background: #8a5a00; }
+.eb-note { margin: 0 0 14px; padding: 12px 16px; border-radius: var(--r); border: 1px solid #ecd9a8; background: #fff8e6; font-size: .92rem; } .eb-note.red { border-color: #f1b8b2; background: #fdecea; color: #8c1d13; font-weight: 600; }
+.eb-card form { margin: 0; } .eb-card form .btn { width: 100%; padding: 9px 12px; font-size: .88rem; } .eb-more-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; margin-bottom: 16px; } .eb-more-pics img { width: 100%; border: 1px solid var(--line); border-radius: 10px; display: block; } .admin-table tr.on td { background: #eef5ff; }
 .eb-more { font-size: .84rem; font-weight: 600; text-decoration: none; padding: 4px 0; }
 .eb-pages { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 22px 0 0; flex-wrap: wrap; }
 .eb-ad { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 18px; align-items: start; } .eb-adtop { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr); gap: 18px; margin-bottom: 16px; } .eb-adtop img { width: 100%; border-radius: 10px; } .eb-adtop h3 { margin: 0 0 8px; line-height: 1.35; } .eb-adtop .big { font-size: 1.5rem; font-weight: 700; margin: 0 0 4px; }
@@ -274,3 +277,9 @@ form.inline { display: inline; }
 .eb-ad .table-wrap .num, .eb-ad .num { white-space: nowrap; }
 @media (max-width: 960px) { .eb-ad { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 560px) { .eb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .eb-info { padding: 10px; } .eb-info h3 { font-size: .88rem; } .eb-adtop { grid-template-columns: minmax(0, 1fr); } .eb-filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } .eb-toggle button { font-size: .8rem; } }
+/* Price centre: the four factors beside the example prices */
+.harga-two { display: grid; grid-template-columns: minmax(280px, 5fr) minmax(0, 7fr); gap: 18px; align-items: start; margin-bottom: 18px; }
+.harga-two > .admin-card { margin: 0; }
+.btn.wide { width: 100%; justify-content: center; text-align: center; margin-top: 4px; }
+.harga-table td:first-child { min-width: 120px; }
+@media (max-width: 900px) { .harga-two { grid-template-columns: minmax(0, 1fr); } .harga-table th, .harga-table td { padding: 9px 6px; } .harga-table { font-size: .82rem; } }

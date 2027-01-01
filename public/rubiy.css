@@ -600,3 +600,5 @@ html, body { overflow-x: clip; }
 .legal-own { padding: 16px 20px; margin: 0 0 30px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, .02); }
 .intro-logo { max-width: 78vw; object-fit: contain; }
 @media (max-width: 760px) { .mark.own .word { font-size: 1.05rem; max-width: 40vw; } .mark.own img { max-width: 130px; } .mark.own img + .mark-text { display: none; } }
+.no-frame { border-inline-start: 3px solid var(--gold, #b8923a); padding-inline-start: 12px; font-weight: 600; }
+.why { margin: 0 0 14px; padding-inline-start: 1.1em; display: grid; gap: 8px; }
