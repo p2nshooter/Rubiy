@@ -7,11 +7,13 @@ import { ready, r2Get, r2GetJSON, r2Put, r2PutJSON, r2Delete } from './cf.mjs';
 import { ebay, ebayToken } from './ebay-siap.mjs';
 import { pfl } from './printful.mjs';
 import { loadCatalog, loadRates, loadWork, offers } from '../src/catalog.js';
-import { pfProducts } from '../src/printful-shop.js';
+import { pfProducts, pfSettings } from '../src/printful-shop.js';
 import { workTitle, workStory } from '../src/worktext.js';
 import { loadChoice, forbidden } from '../src/ebay-shop.js';
 import { siteText, siteTitle, advice, SITE_PROMO, WAY, FLOOR } from '../src/websites.js';
-import { US_KINDS, usSizes, firstSize, usTitle, usText, usPosition, shipKey, material, feeOf, guard } from '../src/ebay-us.js';
+import { merge } from '../src/ebay-tayang.js';
+import { ruled } from '../src/pricing.js';
+import { US_KINDS, usSizes, firstSize, usTitle, usText, usPosition, shipKey, material, feeOf } from '../src/ebay-us.js';
 
 const START = Date.now(), MINUTES = Number(process.env.MENIT || 45), MOST = Number(process.env.COBA || 1000), SAMPLE = 100;
 const late = () => Date.now() - START > MINUTES * 60_000, sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,7 +55,7 @@ async function rules(token) {
     made.push(`shipping rule ${r.ok ? 'made' : r.why}`);
     return r.d?.fulfillmentPolicyId || null;
   };
-  const prints = await ship('Rubiy made to order, free US shipping', 5), sites = await ship('Rubiy website transfer', 5);
+  const prints = await ship('Rubiy made to order, free US shipping', 5), sites = (await ship('Rubiy website transfer', 10)) || prints;
   const pay = (await ebay(token, `/sell/account/v1/payment_policy?${site}`)).d?.paymentPolicies || [];
   const name = 'Rubiy made to order, no returns', backs = (await ebay(token, `/sell/account/v1/return_policy?${site}`)).d?.returnPolicies || [];
   let back = backs.find((x) => x.name === name)?.returnPolicyId;
@@ -144,11 +146,16 @@ async function main() {
   const shops = (await pfl('/stores').catch(() => null)) || [], mine = shops.find((x) => /ebay/i.test(x.type || '')) || shops[0];
   if (mine) H = { 'X-PF-Store-Id': String(mine.id) };
   const token = await ebayToken(), [catalog, rates, sites, index, acc] = await Promise.all([loadCatalog(env), loadRates(env), r2GetJSON(BUCKET, 'catalog/websites.json'), r2GetJSON(BUCKET, 'index.json'), r2GetJSON(BUCKET, 'catalog/ebay-akun.json')]);
+  // one price for rubiy.de and eBay.com (owner, 1 Jan 2027): the rule is written once, from the main branch; later changes are the owner's
+  const pricing = (await r2GetJSON(BUCKET, 'config/pricing.json').catch(() => null)) || null, s = pfSettings(env, { pricing: ruled(pricing) });
+  if (!(pricing?.v >= 2) && process.env.GITHUB_REF === 'refs/heads/main') { await r2PutJSON(BUCKET, 'config/pricing.json', { ...ruled(pricing), updated: new Date().toISOString() }); console.log('price rule written: rubiy.de and eBay.com the same'); }
   const us = await usData(catalog), pol = await rules(token), cat = await categories(token);
   const raw = (await r2GetJSON(BUCKET, 'config/ebay-jual.json').catch(() => null)) || {};
   if (!raw.contoh) { raw.items ||= {}; sample(raw, sites, index, catalog); raw.v = 2; await r2PutJSON(BUCKET, 'config/ebay-jual.json', { ...raw, updated: new Date().toISOString() }); console.log('the first hundred: chosen'); }
   const c = await loadChoice(env), doc = (await r2GetJSON(BUCKET, ADS).catch(() => null)) || { ads: {} }, ads = doc.ads;
-  const save = async () => { guard(ads, acc?.limit); doc.at = new Date().toISOString(); await r2PutJSON(BUCKET, ADS, doc); };
+  const online = async () => (await r2GetJSON(BUCKET, 'config/ebay-tayang.json').catch(() => null)) || { ads: {} };
+  let now = await online();
+  const save = async () => { now = await online(); doc.at = new Date().toISOString(); await r2PutJSON(BUCKET, ADS, doc); };
   const fail = (id, why, x = {}) => { ads[id] = { ...ads[id], ...x, state: 'gagal', why: String(why).slice(0, 160) }; add(`failed: ${String(why).replace(/[^\w ,:-]/g, '').slice(0, 60)}`); };
   let made = 0;
   const every = Object.keys(c.items), webs = every.filter((x) => x.startsWith('w:')), prints = every.filter((x) => !x.startsWith('w:'));
@@ -161,13 +168,13 @@ async function main() {
       if (d) {
         const s = sites?.sites?.find((x) => x.domain === d && !x.off);
         if (!s) { fail(id, 'website not found'); continue; }
-        ad = { site: 1, kind: 'site', sku: `RB-WEB-${d.replace(/[^a-z0-9]/gi, '-')}`.slice(0, 50), title: e.t || siteTitle(s, 'en'), body: siteText(s, 'en', { promo: SITE_PROMO.en, extra: e.d }), price: e.h || advice(s), img: [s.img].filter(Boolean), offerTerms: (e.c || WAY) === 'tawar' ? { bestOfferEnabled: true, autoDeclinePrice: { value: ((e.h || advice(s)) * (e.m ?? FLOOR) / 100).toFixed(2), currency: 'USD' } } : null };
+        ad = { site: 1, kind: 'site', auction: (e.c || WAY) === 'lelang' ? 1 : 0, sku: `RB-WEB-${d.replace(/[^a-z0-9]/gi, '-')}`.slice(0, 50), title: e.t || siteTitle(s, 'en'), body: siteText(s, 'en', { promo: SITE_PROMO.en, extra: e.d }), price: e.h || advice(s), img: [s.img].filter(Boolean), offerTerms: (e.c || WAY) === 'tawar' ? { bestOfferEnabled: true, autoDeclinePrice: { value: ((e.h || advice(s)) * (e.m ?? FLOOR) / 100).toFixed(2), currency: 'USD' } } : null };
         ad.details = Object.fromEntries((cat.site?.aspects || []).filter((a) => a.must).map((a) => [a.name, [a.values.find((v) => /website|other|established/i.test(v)) || a.values[0] || 'Website']]));
       } else {
         const w = await loadWork(env, k[1]), p = pfProducts(catalog).find((x) => x.id === Number(k[2]));
         if (!w || !p) { fail(id, 'work or product not found'); continue; }
         if (!US_KINDS.includes(p.kind)) { fail(id, 'needs a choice of sizes'); continue; }
-        const o = offers(env, w, catalog, rates, 'DE', 'en', `pf${p.id}`)[0], list = o ? usSizes(env, catalog, rates, us, w, p.id, o.variants, c.fee, e.p || 0) : [], v = list.find((x) => x.id === e.s) || firstSize(p.kind, list);
+        const o = offers(env, w, catalog, rates, 'DE', 'en', `pf${p.id}`)[0], list = o ? usSizes(catalog, us, p.id, o.variants, { s, fee: c.fee, plus: e.p || 0 }) : [], v = list.find((x) => x.id === e.s) || firstSize(p.kind, list, w.id);
         if (!v) { fail(id, 'no size that fits'); continue; }
         const f = details(cat[p.kind], p.kind, p, v, w);
         if (f.lack.length) { fail(id, `eBay asks for ${f.lack.join(', ')}`); continue; }
@@ -180,26 +187,27 @@ async function main() {
       if (!ad.img.length) { fail(id, 'no picture yet'); continue; }
       if (forbidden(plain)) { fail(id, 'forbidden words'); continue; }
       const hash = createHash('sha1').update(JSON.stringify([ad, pol, cg.id])).digest('hex');
-      if (old?.hash === hash && old.offer && old.state !== 'gagal') { add('unchanged'); continue; }
+      if (old?.hash === hash && old.offer && old.state !== 'gagal' && typeof old.fee === 'number') { add('unchanged'); continue; }
       made += 1;
       const i = await ebay(token, `/sell/inventory/v1/inventory_item/${encodeURIComponent(ad.sku)}`, { method: 'PUT', body: { condition: 'NEW', availability: { shipToLocationAvailability: { quantity: 1 } }, product: { title: ad.title, description: ad.body.replace(/<\/(h\d|li|p)>/g, '\n').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').slice(0, 3900), imageUrls: ad.img, aspects: ad.details } } });
       if (!i.ok) { fail(id, `eBay ${i.why}`, { title: ad.title, price: ad.price, img: ad.img }); continue; }
-      const body = { sku: ad.sku, marketplaceId: 'EBAY_US', format: 'FIXED_PRICE', availableQuantity: 1, categoryId: cg.id, listingDescription: ad.body, listingDuration: 'GTC', merchantLocationKey: pol.key, pricingSummary: { price: { value: ad.price.toFixed(2), currency: 'USD' } }, listingPolicies: { fulfillmentPolicyId: d ? pol.sites : pol.prints, paymentPolicyId: pol.pay, returnPolicyId: pol.back, ...(ad.offerTerms ? { bestOfferTerms: ad.offerTerms } : {}) } };
+      const body = { sku: ad.sku, marketplaceId: 'EBAY_US', ...(ad.auction ? { format: 'AUCTION', listingDuration: 'DAYS_10', pricingSummary: { auctionStartPrice: { value: ad.price.toFixed(2), currency: 'USD' } } } : { format: 'FIXED_PRICE', availableQuantity: 1, listingDuration: 'GTC', pricingSummary: { price: { value: ad.price.toFixed(2), currency: 'USD' } } }), categoryId: cg.id, listingDescription: ad.body, merchantLocationKey: pol.key, listingPolicies: { fulfillmentPolicyId: d ? pol.sites : pol.prints, paymentPolicyId: pol.pay, returnPolicyId: pol.back, ...(ad.offerTerms ? { bestOfferTerms: ad.offerTerms } : {}) } };
       let offer = old?.sku === ad.sku ? old.offer : null;
       if (!offer) offer = (await ebay(token, `/sell/inventory/v1/offer?sku=${encodeURIComponent(ad.sku)}&marketplace_id=EBAY_US`)).d?.offers?.[0]?.offerId || null;
       const r = offer ? await ebay(token, `/sell/inventory/v1/offer/${offer}`, { method: 'PUT', body }) : await ebay(token, '/sell/inventory/v1/offer', { method: 'POST', body });
       if (!r.ok) { fail(id, `eBay ${r.why}`, { title: ad.title, price: ad.price, img: ad.img }); continue; }
       offer ||= r.d?.offerId;
-      const live = old?.state === 'tayang' && old.offer === offer;
-      const fee = live ? 0 : feeOf((await ebay(token, '/sell/inventory/v1/offer/get_listing_fees', { method: 'POST', body: { offers: [{ offerId: offer }] } })).d);
-      ads[id] = { sku: ad.sku, ...(ad.site ? { site: 1 } : {}), kind: ad.kind, title: ad.title, price: ad.price, size: ad.size || '', img: ad.img, offer, fee, hash, state: live ? 'tayang' : 'cek', why: '', ...(live ? { listing: old.listing, online: old.online } : {}), at: new Date().toISOString() };
+      const live = Boolean(now.ads[id] && !now.ads[id].off && now.ads[id].offer === offer);
+      const ask = live ? null : await ebay(token, '/sell/inventory/v1/offer/get_listing_fees', { method: 'POST', body: { offers: [{ offerId: offer }] } }), fee = live ? 0 : feeOf(ask.d);
+      if (fee === null && !count.shown) { count.shown = 1; console.log(`fee answer: ${ask.status} ${ask.why || 'ok'} · keys ${Object.keys(ask.d || {}).join(',')} · ${(ask.d?.feeSummaries || []).map((m) => `${Object.keys(m).join(',')} fees ${(m.fees || []).map((f) => f.feeType).join('|') || 'none'} warnings ${(m.warnings || []).map((w) => `${w.errorId} ${String(w.message || '').replace(/[^\w ,.'-]/g, '').slice(0, 160)}`).join(' / ') || 'none'}`).join(' ;; ')}`); }
+      ads[id] = { sku: ad.sku, ...(ad.site ? { site: 1 } : {}), kind: ad.kind, title: ad.title, price: ad.price, size: ad.size || '', img: ad.img, offer, fee, hash, state: 'cek', why: '', at: new Date().toISOString() };
       add(fee === null ? 'fee unknown' : fee > 0 ? 'costs money, refused' : 'free');
       if (made % 10 === 0) await save();
     } catch (x) { fail(id, x.message.replace(/Bearer \S+/g, '')); }
   }
-  for (const id of Object.keys(ads)) if (!c.items[id] && ads[id].state !== 'tayang') { if (ads[id].offer) await ebay(token, `/sell/inventory/v1/offer/${ads[id].offer}`, { method: 'DELETE' }); delete ads[id]; }
+  for (const id of Object.keys(ads)) if (!c.items[id] && !(now.ads[id] && !now.ads[id].off)) { if (ads[id].offer) await ebay(token, `/sell/inventory/v1/offer/${ads[id].offer}`, { method: 'DELETE' }); delete ads[id]; }
   await save();
-  const by = {}; for (const a of Object.values(ads)) by[a.state] = (by[a.state] || 0) + 1;
+  const by = {}; for (const a of Object.values(merge(doc, now, acc?.limit))) by[a.state] = (by[a.state] || 0) + 1;
   console.log(`ads: ${Object.entries(by).map(([k, n]) => `${k} ${n}`).join(' · ')} · this run: ${Object.entries(count).map(([k, n]) => `${k} ${n}`).join(' · ') || 'nothing'}`);
 }
 main().catch((e) => { console.error(String(e.message).replace(/Bearer \S+/g, '')); process.exit(1); });

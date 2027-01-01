@@ -1,3 +1,8 @@
+// Since 1 Jan 2027 (config/pricing.json with v 2) the owner's rule is one price for rubiy.de and eBay.com („harganya 10x dari
+// harga asli nya … kanvas besar kali 50-100, misal yg 1 meter up … harga ini harus di samain dengan di rubiy.de“):
+//   price = the print shop's own price in USD × the factor, rounded up to x.99, shipping included; rubiy.de shows it in euro.
+//   The factor is 10, for a canvas of 1 metre or more 50, of 1.5 metres or more 100, for the largest wood-framed canvas 50.
+//   It never falls below what the order costs. Before that rule (and in configs without v):
 // Price of every product:
 //   product price = the price factor set by the owner in Admin → Prices (1.5–10, per product group if wanted) ×
 //                   Printify's production cost, + the VAT Printify bills on it, the currency buffer and the PayPal fee;
@@ -37,6 +42,16 @@ export const clampMult = (x, d = 4) => {
   const n = Math.round(Number(x) * 10) / 10;
   return Number.isFinite(n) && n > 0 ? Math.min(MULT_MAX, Math.max(MULT_MIN, n)) : d;
 };
+export const TOP_MAX = 100;
+const top = (x, d) => { const n = Math.round(Number(x) * 10) / 10; return x !== '' && x != null && Number.isFinite(n) && n > 0 ? Math.min(TOP_MAX, Math.max(MULT_MIN, n)) : d; };
+export const RULE = { v: 2, mult: 10, groups: {}, printful: 10, premium: { m1: 50, m15: 100, frame: 50 } };
+// The settings as they are, or the owner's rule of 1 Jan 2027 where they are still from before it (kept under `before`).
+export const ruled = (cfg) => (cfg?.v >= 2 ? cfg : { ...RULE, ...(cfg ? { before: cfg } : {}) });
+// The longest side of a size text in inches: '24″×48″', '12″ x 16″ / 1.25″', '60×90 cm'.
+export function longIn(text) {
+  const m = /(\d+(?:\.\d+)?)\s*[″"”]?\s*[x×]\s*(\d+(?:\.\d+)?)/i.exec(String(text || ''));
+  return m ? Math.max(Number(m[1]), Number(m[2])) / (/\bcm\b/i.test(text) ? 2.54 : 1) : 0;
+}
 export function settings(env = {}, cfg = null) {
   const mult = clampMult(cfg?.mult ?? env.PRICE_MULTIPLIER ?? 4);
   const groups = {};
@@ -45,6 +60,7 @@ export function settings(env = {}, cfg = null) {
   const printful = cfg?.printful != null && cfg.printful !== '' ? clampMult(cfg.printful, mult) : mult;
   return {
     mult, groups, printful,
+    one: cfg?.v >= 2, premium: { m1: top(cfg?.premium?.m1, RULE.premium.m1), m15: top(cfg?.premium?.m15, RULE.premium.m15), frame: top(cfg?.premium?.frame, RULE.premium.frame) },
     fxBuffer: Number(env.FX_BUFFER ?? 0.04), // PayPal/Printify currency conversion spread
     ppRate: Number(env.PAYPAL_FEE_PERCENT || 0.044),
     ppFixed: Number(env.PAYPAL_FEE_FIXED_EUR || 0.35),
@@ -52,6 +68,15 @@ export function settings(env = {}, cfg = null) {
   };
 }
 export const multOf = (s, group) => s.groups?.[group] || s.mult;
+// The factor of one size: large canvases have their own (1 m = 39.4 in, 1.5 m = 59.1 in; wood-framed ones end at 36 in).
+export function factorOf(s, { group, canvas, framed, long = 0 } = {}) {
+  const m = multOf(s, group);
+  if (!s.one || !canvas) return m;
+  return Math.max(m, long >= 59 ? s.premium.m15 : long >= 39.3 ? s.premium.m1 : framed && long >= 36 ? s.premium.frame : m);
+}
+// The one price in USD: the print shop's price (cents) × the factor, rounded up to x.99.
+export const upTo99 = (x) => Math.round((Math.ceil(Math.round(x * 100) / 100 + 0.01) - 0.01) * 100) / 100;
+export const usdOf = (cost, factor) => upTo99((cost * factor) / 100);
 
 // Round up to x.90 and never below the cost-covering amount.
 export const pretty = (gross) => Math.round((Math.ceil(gross + 0.1) - 0.1) * 100) / 100;
@@ -63,6 +88,7 @@ const cents = (x) => Math.ceil(Math.round(x * 1e6) / 1e4) / 100; // round up to 
  * @param {number} p.ship     Printify first-item shipping to the country, USD cents
  * @param {string} p.country  ISO code of the destination (EU only)
  * @param {string} p.origin   ISO code of the maker
+ * @param {number} [p.long]   longest side in inches; with p.canvas / p.framed it decides the factor of a large canvas
  * @param {string} [p.group] product group (wall, home, fashion, goods) for a per-group factor
  * @param {object} rates      { usd: USD per 1 EUR (ECB), vat: { CC: rate } }
  * @returns {{ total: number, item: number, base: number, shipping: number, printify: number, paypal: number, margin: number, vatIn: number, vat: number } | null}
@@ -78,9 +104,11 @@ export function quote(p, rates, s = settings()) {
   const prod = (p.cost / 100) * eur;
   if (nonEU && prod >= IOSS_LIMIT_EUR) return null;
   const shipNet = (p.ship / 100) * eur * (1 + vat) + (nonEU ? DUTY_EUR : 0);
-  const base = pretty((prod * multOf(s, p.group) + prod * vat + s.ppFixed) / (1 - s.ppRate));
-  const item = s.brand > 1 ? pretty(base * s.brand) : base;
   const shipping = cents(shipNet / (1 - s.ppRate));
+  const least = (prod * (1 + vat) + shipNet + s.ppFixed) / (1 - s.ppRate); // what the order itself costs
+  const base = s.one ? Math.round((pretty(Math.max(usdOf(p.cost, factorOf(s, p)) / rates.usd - 0.1, least)) - shipping) * 100) / 100
+    : pretty((prod * multOf(s, p.group) + prod * vat + s.ppFixed) / (1 - s.ppRate));
+  const item = s.brand > 1 ? pretty(base * s.brand) : base;
   const total = Math.round((item + shipping) * 100) / 100;
   const printify = prod * (1 + vat) + shipNet;
   const fee = total * s.ppRate + s.ppFixed;

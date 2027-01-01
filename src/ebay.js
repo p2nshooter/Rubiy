@@ -50,7 +50,7 @@ export const ebayDeclined = () => page('eBay access declined', 'Nothing was conn
 
 // One short-lived access token per mode, kept in memory only (eBay's tokens last two hours).
 const live = new Map();
-async function api(env, mode, path, headers = {}) {
+async function token(env, mode) {
   let t = live.get(mode);
   if (!t || t.until < Date.now()) {
     const k = keys(env, mode), saved = await getJSON(env.DATA, tokenFile(mode));
@@ -63,9 +63,18 @@ async function api(env, mode, path, headers = {}) {
     if (!d.access_token) throw new Error(String(d.error || 'no token').replace(/[^\w ]/g, ''));
     live.set(mode, t = { token: d.access_token, until: Date.now() + Math.max(60, (d.expires_in || 7200) - 300) * 1000 });
   }
-  const r = await fetch(`${SITES[mode].api}${path}`, { headers: { authorization: `Bearer ${t.token}`, 'accept-language': 'en-US', ...headers } });
+  return t.token;
+}
+async function api(env, mode, path, headers = {}) {
+  const r = await fetch(`${SITES[mode].api}${path}`, { headers: { authorization: `Bearer ${await token(env, mode)}`, 'accept-language': 'en-US', ...headers } });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json();
+}
+// A call that changes something at eBay. Used only by src/ebay-tayang.js, after the owner pressed a button there.
+export async function send(env, mode, path, body) {
+  const r = await fetch(`${SITES[mode].api}${path}`, { method: 'POST', headers: { authorization: `Bearer ${await token(env, mode)}`, 'accept-language': 'en-US', 'content-language': 'en-US', 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const d = await r.json().catch(() => ({}));
+  return { ok: r.ok, d, why: r.ok ? '' : (d.errors || []).map((x) => x.errorId).join(', ') || `HTTP ${r.status}` };
 }
 
 // Read-only: the newest orders, shown to the owner and not stored; no buyer data is shown.

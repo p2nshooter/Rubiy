@@ -21,7 +21,7 @@ import { LINES, GROUPS } from './lines.js';
 import { printFile, printSize, DOWNLOAD_LONG, PRINT_LONG } from './print.js';
 import { GALLERIES, gallery } from './galleries.js';
 import { workTitle } from './worktext.js';
-import { quote, settings, multOf, MULT_MIN, MULT_MAX } from './pricing.js';
+import { quote, settings, factorOf, longIn, MULT_MIN, MULT_MAX, TOP_MAX } from './pricing.js';
 import { loadPrintful, productsPage, printfulReady } from './printful.js';
 import { ensurePfWebhook } from './printful-shop.js';
 import { printifyPage, printfulPage, providerData } from './admin-providers.js';
@@ -89,7 +89,7 @@ function shell(lang, title, body, here = '/admin', bare = false) {
     { href: '/', label: 'rubiy.de ↗', icon: 'store' },
     { href: '/admin/logout', label: t.logout, icon: 'out' },
   ];
-  return panel({ lang, title, brand: t.admin, home: '/admin', nav, tools, body, scripts: '<script src="/admin.js?v=20261227a" defer></script>' });
+  return panel({ lang, title, brand: t.admin, home: '/admin', nav, tools, body, scripts: '<script src="/admin.js?v=20270101c" defer></script>' });
 }
 
 const bare = (lang, title, body) => shell(lang, title, body, '/admin', true);
@@ -252,8 +252,8 @@ async function dashboard(env, lang, msg = '', warn = false) {
     const c = catalog.lines[`${l.key}:${l.bp}`];
     const vs = (c?.variants || []).filter((v) => v.ship?.DE).sort((a, b) => a.cost - b.cost);
     const v = vs[Math.floor(vs.length / 2)];
-    const q = v && quote({ cost: v.cost, ship: v.ship.DE[0], country: 'DE', origin: c.provider.country, group: l.group }, rates, ps);
-    return q ? { l, v, q, prod: v.cost / 100 / rates.usd } : null;
+    const q = v && quote({ cost: v.cost, ship: v.ship.DE[0], country: 'DE', origin: c.provider.country, group: l.group, canvas: l.canvas, framed: l.framed, long: longIn(v.title) }, rates, ps);
+    return q ? { l, v, q, k: factorOf(ps, { ...l, long: longIn(v.title) }), prod: v.cost / 100 / rates.usd } : null;
   }).filter(Boolean) : [];
   const todo = [
     !catalog && `${t.catalog}: ${t.missing}`, !rates && `${t.rates}: ${t.missing}`,
@@ -299,7 +299,7 @@ ${orderTable(orders.slice(0, 50), true)}<p class="muted small" data-filter-none 
 ${sec('harga', t.pricing, `<div class="admin-grid"><a class="admin-card provider-card" href="/admin/printify"><h2>Printify</h2><p class="big">× ${String(ps.mult).replace('.', lang === 'en' ? '.' : ',')}</p><p class="small muted">${esc(t.pyCard)}</p><span class="btn ghost">${esc(t.manage)} →</span></a>
 <a class="admin-card provider-card" href="/admin/printful"><h2>Printful</h2><p class="big">× ${String(ps.printful).replace('.', lang === 'en' ? '.' : ',')}</p><p class="small muted">${esc(t.pfCard)}</p><span class="btn ghost">${esc(t.manage)} →</span></a></div>
 <div class="admin-card"><h2>${esc(t.exTitle)}</h2>${examples.length ? `<div class="table-wrap"><table class="admin-table"><thead><tr><th>${esc(t.exLine)}</th><th class="num">${esc(t.exCost)}</th><th class="num">×</th><th class="num">${esc(t.exItem)}</th><th class="num">${esc(t.exShip)}</th><th class="num">${esc(t.exTotal)}</th><th class="num">${esc(t.exProfit)}</th></tr></thead><tbody>
-${examples.map(({ l, v, q, prod }) => `<tr><td>${esc(l.name[lang] || l.name.en)}<br><small class="muted">${esc(v.title)}</small></td><td class="num">${eur(prod)}</td><td class="num">${multOf(ps, l.group)}</td><td class="num">${eur(q.item)}</td><td class="num">${eur(q.shipping)}</td><td class="num"><b>${eur(q.total)}</b></td><td class="num">${eur(q.margin)}</td></tr>`).join('')}
+${examples.map(({ l, v, q, k, prod }) => `<tr><td>${esc(l.name[lang] || l.name.en)}<br><small class="muted">${esc(v.title)}</small></td><td class="num">${eur(prod)}</td><td class="num">${k}</td><td class="num">${eur(q.item)}</td><td class="num">${eur(q.shipping)}</td><td class="num"><b>${eur(q.total)}</b></td><td class="num">${eur(q.margin)}</td></tr>`).join('')}
 </tbody></table></div><p class="small muted">${esc(t.exNote)}</p>` : `<p class="muted">${esc(t.missing)}</p>`}</div>`)}
 ${sec('katalog', t.gallery, `<div class="admin-card"><h2>${esc(t.gallery)}</h2><p class="big"><b>${numOf(lang)(index?.works?.length || 0)}</b> ${esc(t.works)}</p>
 <p>${esc(t.catalog)}: ${catalog ? `${esc(fill(t.lines, { n: Object.keys(catalog.lines).length, v: numOf(lang)(variants) }))} <span class="muted small">(${esc(fill(t.builtOn, { d: catalog.built.slice(0, 10) }))})</span>` : warnS(t.missing)}</p>
@@ -456,6 +456,12 @@ async function signedIn(request, env, path, method, url, lang, t) {
       const to = type === 'pricing-printify' ? '/admin/printify' : '/admin/printful';
       const bad = () => new Response(null, { status: 303, headers: { ...H, location: `${to}?m=priceBad` } });
       let next = { ...cur };
+      // the factors of large canvases are one setting for both print shops (shown once the one-price rule is on)
+      if (form.has('top_m1')) {
+        const premium = Object.fromEntries(['m1', 'm15', 'frame'].map((k) => [k, num(`top_${k}`)]));
+        if (!Object.values(premium).every((x) => x >= MULT_MIN && x <= TOP_MAX)) return bad();
+        next.premium = premium;
+      }
       if (type === 'pricing-printify') {
         const mult = num('mult');
         const groups = {};
@@ -479,7 +485,7 @@ async function signedIn(request, env, path, method, url, lang, t) {
       if (!ok(mult) || !Object.values(groups).every(ok)) return html(await dashboard(env, lang, t.priceBad, true), 400, H);
       const printful = num('printful');
       if (printful !== null && !ok(printful)) return html(await dashboard(env, lang, t.priceBad, true), 400, H);
-      await putJSON(env.DATA, 'config/pricing.json', { mult: Math.round(mult * 10) / 10, groups, ...(printful !== null ? { printful: Math.round(printful * 10) / 10 } : {}), updated: new Date().toISOString() });
+      await putJSON(env.DATA, 'config/pricing.json', { ...((await getJSON(env.DATA, 'config/pricing.json')) || {}), mult: Math.round(mult * 10) / 10, groups, ...(printful !== null ? { printful: Math.round(printful * 10) / 10 } : {}), updated: new Date().toISOString() });
       return back('priceSaved', 'harga');
     }
   }

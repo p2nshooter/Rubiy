@@ -2,7 +2,8 @@
 // size, so that an ad stays free and counts as one item of the account's monthly limit. Used by the admin page and by the
 // studio job (studio/ebay-iklan.mjs), so both always show the same price and the same words.
 import { esc } from './util.js';
-import { pfProducts, pfPosition, pfSettings } from './printful-shop.js';
+import { pfProducts, pfPosition, pfLine } from './printful-shop.js';
+import { factorOf, longIn, upTo99 } from './pricing.js';
 
 // ebay.com, 1 Jan 2027: 13.6 % of the sale + $0.40 per order, + 1.65 % international fee; the first 250 ads a month are free.
 export const US_FEE = { pct: 15.25, fix: 0.4 };
@@ -11,25 +12,32 @@ export const FREE_ADS = 250;
 export const US_KINDS = ['canvas', 'framed-canvas', 'poster', 'framed-poster', 'acrylic', 'tapestry', 'pillow', 'blanket', 'tote', 'mug', 'bottle'];
 
 export const usd = (n) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n);
-// production cost × the owner's factor + shipping inside the US, with eBay's commission on top, rounded up to x.99
-export function usPrice(cost, ship, mult, fee = US_FEE, plus = 0) {
-  const g = ((cost * mult + ship) / 100 + plus + fee.fix) / (1 - fee.pct / 100);
-  return Math.max(1.99, Math.round((Math.ceil(g + 0.01) - 0.01) * 100) / 100);
+// The same price as on rubiy.de (src/pricing.js: the print shop's own price × the owner's factor, shipping included), in dollars.
+// eBay's commission comes out of it; it is never below what the order itself costs.
+export function usPrice(cost, ship, factor, fee = US_FEE, plus = 0) {
+  const least = ((cost + ship) / 100 + fee.fix) / (1 - fee.pct / 100);
+  return upTo99(Math.max((cost * factor) / 100 + plus, least, 1));
 }
 export const shipKey = (pid, size) => `${pid}|${size || ''}`;
 
 // Every size that may be sold for this work: in stock in the US and with a known shipping rate.
-export function usSizes(env, catalog, rates, us, work, pid, variants, fee = US_FEE, plus = 0) {
-  const p = pfProducts(catalog).find((x) => x.id === Number(pid)), mult = pfSettings(env, rates).mult;
+export function usSizes(catalog, us, pid, variants, { s, fee = US_FEE, plus = 0 }) {
+  const p = pfProducts(catalog).find((x) => x.id === Number(pid)), l = p && pfLine(p);
   if (!p || !us) return [];
   return variants.map((x) => {
     const v = p.variants.find((y) => y.id === x.id), ship = us.ship?.[shipKey(p.id, v?.size)];
-    return !v || !(ship >= 0) || us.out?.includes(v.id) ? null : { id: v.id, label: x.label, size: v.size || '', color: v.color || '', cost: v.price, ship, price: usPrice(v.price, ship, mult, fee, plus) };
+    return !v || !(ship >= 0) || us.out?.includes(v.id) ? null : { id: v.id, label: x.label, size: v.size || '', color: v.color || '', cost: v.price, ship, factor: factorOf(s, { ...l, long: longIn(v.size) }), price: usPrice(v.price, ship, factorOf(s, { ...l, long: longIn(v.size) }), fee, plus) };
   }).filter(Boolean).sort((a, b) => a.price - b.price);
 }
-const longest = (s) => Math.max(0, ...(String(s).match(/\d+(?:\.\d+)?/g) || []).map(Number));
-// The size an ad starts with: a wall piece of at least 16 inches, otherwise the smallest; the owner can choose another.
-export const firstSize = (kind, sizes) => (/canvas|poster|acrylic|tapestry/.test(kind) ? sizes.find((x) => longest(x.size) >= 16) : null) || sizes[0] || null;
+const sides = (s) => { const n = (String(s).match(/\d+(?:\.\d+)?/g) || []).map(Number).slice(0, 2); return n.length ? n : [0]; }, longest = (s) => Math.max(...sides(s));
+// The size an ad starts with; the owner can choose another. Wood-framed canvases start with the largest, every second canvas with
+// one of a metre or more (the premium ones), other wall pieces with at least 18 inches, everything else with the smallest.
+export function firstSize(kind, sizes, work = '') {
+  const big = sizes.filter((x) => longest(x.size) >= 39.3), even = Number(String(work).split('-').pop()) % 2 === 0;
+  if (kind === 'framed-canvas') return sizes.reduce((a, x) => (!a || longest(x.size) > longest(a.size) ? x : a), null);
+  if (kind === 'canvas' && even && big.length) return big[0];
+  return (/canvas|poster|acrylic|tapestry/.test(kind) ? sizes.find((x) => Math.max(...sides(x.size)) < 39.3 && Math.min(...sides(x.size)) >= 12 && longest(x.size) >= 18) : null) || sizes[0] || null;
+}
 
 const inch = (s) => String(s || '').replace(/[″"”]|\bin\b/g, '').replace(/\s*[x×]\s*/g, ' x ').trim();
 const NOUN = { canvas: ['Canvas Print', 'Wall Art'], 'framed-canvas': ['Framed Canvas', 'Wall Art'], poster: ['Art Print Poster', 'Wall Art'], 'framed-poster': ['Framed Art Print', 'Wall Art'], acrylic: ['Acrylic Print', 'Wall Art'], tapestry: ['Wall Tapestry', 'Home Decor'], pillow: ['Throw Pillow', 'Home Decor'], blanket: ['Throw Blanket', 'Home Decor'], tote: ['Art Tote Bag', 'Gift'], mug: ['Ceramic Mug', 'Coffee Gift'], bottle: ['Water Bottle', 'Gift'] };
@@ -66,9 +74,10 @@ export function feeOf(answer) {
 }
 // Which of the finished ads may go online: only free ones, and only as many as the account's monthly limit still takes.
 export function guard(ads, limit, now = Date.now()) {
+  // an ad that runs on is renewed by eBay every month and uses a free one again, so every live ad counts; so does one taken down this month
   let n = 0, sum = 0, free = 0;
-  const since = now - 30 * 86_400_000, list = Object.values(ads);
-  for (const a of list) if (a.state === 'tayang') { n += 1; sum += a.price || 0; if (Date.parse(a.online || 0) > since) free += 1; }
+  const since = now - 31 * 86_400_000, list = Object.values(ads);
+  for (const a of list) if (a.state === 'tayang') { n += 1; sum += a.price || 0; free += 1; } else if (Date.parse(a.online || 0) > since) free += 1;
   // websites and prints take turns, the cheaper first, so the monthly limit is shared between them
   const wait = list.filter((x) => x.offer && x.state !== 'tayang' && x.state !== 'gagal').sort((x, y) => x.price - y.price), sites = wait.filter((x) => x.site), prints = wait.filter((x) => !x.site);
   for (const a of Array.from({ length: Math.max(sites.length, prints.length) }, (_, i) => [sites[i], prints[i]]).flat().filter(Boolean)) {

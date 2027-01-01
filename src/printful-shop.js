@@ -5,7 +5,7 @@
 // only products of a kind Rubiy sells, with a layout template (for the preview and the exact print position) and shipping
 // to every EU country, asked for the product's largest variant so a price never charges less than Printful bills.
 import { line, GROUPS, suits } from './lines.js';
-import { quote, settings } from './pricing.js';
+import { quote, settings, longIn } from './pricing.js';
 import { KINDS, kindOf, printfulReady, pfSize } from './printful.js';
 
 export { pfSize };
@@ -145,7 +145,7 @@ export function pfOffers(env, catalog, rates, country, work, art, labelOf, lang)
     const variants = [];
     for (const v of variantsOf(p, l, work, art, labelOf, lang)) {
       const pv = p.variants.find((x) => x.id === v.id);
-      const q = quote({ cost: pv.price, ship: shipOf(p, pv, country), country, origin: ORIGIN, wall: l.wall, group: l.group }, rates, s);
+      const q = quote({ cost: pv.price, ship: shipOf(p, pv, country), country, origin: ORIGIN, wall: l.wall, group: l.group, canvas: l.canvas, framed: l.framed, long: longIn(pv.size) }, rates, s);
       if (q) variants.push({ ...v, price: q.total, item: q.item, ship: q.shipping });
     }
     if (!variants.length) continue;
@@ -165,7 +165,7 @@ export function pfQuote(env, catalog, rates, country, key, variantId) {
   const p = pfProducts(catalog).find((x) => `${PF_PREFIX}${x.id}` === key);
   const v = p?.variants.find((x) => x.id === Number(variantId)), l = p && pfLine(p);
   if (!v || !l || !p.ship?.[country]) return null;
-  return quote({ cost: v.price, ship: shipOf(p, v, country), country, origin: ORIGIN, wall: l.wall, group: l.group }, rates, pfSettings(env, rates));
+  return quote({ cost: v.price, ship: shipOf(p, v, country), country, origin: ORIGIN, wall: l.wall, group: l.group, canvas: l.canvas, framed: l.framed, long: longIn(v.size) }, rates, pfSettings(env, rates));
 }
 
 // Price table rows ({ "pf<id>:<id>": { variant: total | [item, shipping] } }) for every variant shipped to the country.
@@ -179,7 +179,7 @@ export function pfPriceRows(env, catalog, rates, country, split) {
     if (!l || !ship) continue;
     const row = {};
     for (const v of p.variants) {
-      const q = quote({ cost: v.price, ship: shipOf(p, v, country), country, origin: ORIGIN, wall: l.wall, group: l.group }, rates, s);
+      const q = quote({ cost: v.price, ship: shipOf(p, v, country), country, origin: ORIGIN, wall: l.wall, group: l.group, canvas: l.canvas, framed: l.framed, long: longIn(v.size) }, rates, s);
       if (q) row[v.id] = split ? [q.item, q.shipping] : q.total;
     }
     if (Object.keys(row).length) out[`${l.key}:${p.id}`] = row;

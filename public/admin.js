@@ -50,3 +50,11 @@ document.querySelectorAll('[data-filter]').forEach((bar) => {
   q.addEventListener('input', run);
   st.addEventListener('change', run);
 });
+// eBay ads go online a few at a time; after one press the page goes on by itself until the ready ones are done.
+const ebGo = document.querySelector('form[data-eb-go]');
+if (ebGo) {
+  const n = document.createElement('input');
+  n.type = 'hidden'; n.name = 'sudah'; n.value = new URLSearchParams(location.search).get('n') || '0';
+  ebGo.append(n);
+  setTimeout(() => ebGo.submit(), 900);
+}

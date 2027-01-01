@@ -6,7 +6,7 @@
 import { esc } from './util.js';
 import { getJSON } from './store.js';
 import { LINES, GROUPS } from './lines.js';
-import { quote, settings, multOf, EU, MULT_MIN, MULT_MAX } from './pricing.js';
+import { quote, settings, multOf, longIn, EU, MULT_MIN, MULT_MAX, TOP_MAX } from './pricing.js';
 import { KIND_NAMES } from './printful.js';
 import { pfProducts, shipOf, shipExact, pfSettings, ORIGIN, pfName } from './printful-shop.js';
 
@@ -16,7 +16,7 @@ const TX = {
     catalog: 'Katalog dari API', built: 'dibaca', products: 'produk', variants: 'varian', none: 'Belum ada data dari API.',
     service: 'Layanan', pyService: 'Printify meneruskan setiap pesanan ke mitra cetak yang dipilih per produk. Setiap mitra punya pabrik, bahan, waktu produksi, dan tarif kirim sendiri.',
     pfService: 'Printful mencetak sendiri di fasilitas produksinya di Uni Eropa (Latvia, Spanyol) dan mengirim dengan layanan Standard. Tidak ada bea masuk untuk pembeli di UE.',
-    factor: 'Pengali harga', factorPy: 'Pengali umum Printify', factorGroup: 'Pengali per kelompok (kosong = pengali umum)', factorPf: 'Pengali Printful',
+    top: 'Kanvas besar (premium)', m1: 'Panjang 1 meter ke atas', m15: 'Panjang 1,5 meter ke atas', frame: 'Bingkai kayu ukuran terbesar', topNote: 'Berlaku untuk kanvas di Printify dan Printful, di rubiy.de maupun eBay. Bingkai kayu saat ini paling besar 24×36 inci (91 cm).', one: 'Harga jual = harga asli pencetak × pengali, ongkir sudah termasuk, sama nilainya di rubiy.de dan eBay. Tidak pernah di bawah biaya pesanan.', factor: 'Pengali harga', factorPy: 'Pengali umum Printify', factorGroup: 'Pengali per kelompok (kosong = pengali umum)', factorPf: 'Pengali Printful',
     range: 'dari {a}× sampai {b}×', save: 'Simpan', country: 'Negara tujuan', show: 'Tampilkan',
     priceNote: 'Harga dasar dan ongkir di bawah persis dari API, dalam euro, sebelum PPN. Harga jual = yang dibayar pembeli di negara itu (termasuk PPN, pengali Anda, dan biaya PayPal).',
     maker: 'Mitra cetak', made: 'Dibuat di', material: 'Bahan', handling: 'Waktu produksi', delivery: 'Lama kirim', days: 'hari kerja',
@@ -28,7 +28,7 @@ const TX = {
     catalog: 'Catalog from the API', built: 'read', products: 'products', variants: 'variants', none: 'No data from the API yet.',
     service: 'Service', pyService: 'Printify passes every order to the print partner chosen per product. Each partner has its own factory, materials, production time and shipping rates.',
     pfService: 'Printful prints in its own production facilities in the EU (Latvia, Spain) and ships with its Standard service. No import duty for buyers in the EU.',
-    factor: 'Price factor', factorPy: 'General Printify factor', factorGroup: 'Factor per group (empty = general factor)', factorPf: 'Printful factor',
+    top: 'Large canvases (premium)', m1: '1 metre or longer', m15: '1.5 metres or longer', frame: 'Largest wood frame', topNote: 'Applies to canvases from Printify and Printful, on rubiy.de and eBay alike. Wood frames currently end at 24×36 inches (91 cm).', one: 'Sale price = the print shop’s own price × the factor, shipping included, the same value on rubiy.de and eBay. Never below the cost of the order.', factor: 'Price factor', factorPy: 'General Printify factor', factorGroup: 'Factor per group (empty = general factor)', factorPf: 'Printful factor',
     range: 'from {a}× to {b}×', save: 'Save', country: 'Destination country', show: 'Show',
     priceNote: 'Base price and shipping below exactly as the API gives them, in euros, before VAT. Sale price = what the buyer pays in that country (VAT, your factor and the PayPal fee included).',
     maker: 'Print partner', made: 'Made in', material: 'Material', handling: 'Production time', delivery: 'Delivery time', days: 'working days',
@@ -40,7 +40,7 @@ const TX = {
     catalog: 'Katalog aus der API', built: 'gelesen', products: 'Produkte', variants: 'Varianten', none: 'Noch keine Daten aus der API.',
     service: 'Leistung', pyService: 'Printify gibt jeden Auftrag an den je Produkt gewählten Druckpartner weiter. Jeder Partner hat eigene Fabrik, Materialien, Produktionszeit und Versandtarife.',
     pfService: 'Printful druckt in eigenen Produktionsstätten in der EU (Lettland, Spanien) und versendet mit seinem Standard-Versand. Keine Einfuhrabgabe für Käufer in der EU.',
-    factor: 'Preisfaktor', factorPy: 'Allgemeiner Printify-Faktor', factorGroup: 'Faktor je Gruppe (leer = allgemeiner Faktor)', factorPf: 'Printful-Faktor',
+    top: 'Große Leinwände (Premium)', m1: 'Ab 1 Meter Länge', m15: 'Ab 1,5 Meter Länge', frame: 'Größter Holzrahmen', topNote: 'Gilt für Leinwände von Printify und Printful, bei rubiy.de und eBay gleich. Holzrahmen enden derzeit bei 24×36 Zoll (91 cm).', one: 'Verkaufspreis = eigener Preis der Druckerei × Faktor, Versand enthalten, bei rubiy.de und eBay derselbe Wert. Nie unter den Kosten der Bestellung.', factor: 'Preisfaktor', factorPy: 'Allgemeiner Printify-Faktor', factorGroup: 'Faktor je Gruppe (leer = allgemeiner Faktor)', factorPf: 'Printful-Faktor',
     range: 'von {a}× bis {b}×', save: 'Speichern', country: 'Lieferland', show: 'Anzeigen',
     priceNote: 'Grundpreis und Versand unten genau wie von der API, in Euro, ohne MwSt. Verkaufspreis = was der Käufer in diesem Land zahlt (MwSt., Ihr Faktor und PayPal-Gebühr enthalten).',
     maker: 'Druckpartner', made: 'Hergestellt in', material: 'Material', handling: 'Produktionszeit', delivery: 'Lieferzeit', days: 'Werktage',
@@ -72,6 +72,8 @@ const warn = (x) => `<span class="warn">${esc(x)}</span>`;
 const tableHead = (t, land) => `<thead><tr><th>${esc(t.size)}</th><th class="num">${esc(t.base)}</th><th class="num">${esc(t.ship)} ${land}</th><th class="num">${esc(t.sale)} ${land}</th><th class="num">${esc(t.margin)}</th></tr></thead>`;
 const cells = (t, label, money, eur, cost, ship, q) => `<tr><td data-label="${esc(t.size)}">${esc(label)}</td><td class="num" data-label="${esc(t.base)}">${money(cost)}</td><td class="num" data-label="${esc(t.ship)}">${ship >= 0 ? money(ship) : `<span class="muted small">${esc(t.notShipped)}</span>`}</td><td class="num" data-label="${esc(t.sale)}">${q ? `<b>${eur(q.total)}</b><br><small class="muted">${eur(q.item)} + ${eur(q.shipping)}</small>` : '–'}</td><td class="num" data-label="${esc(t.margin)}">${q ? eur(q.margin) : '–'}</td></tr>`;
 
+const topFields = (t, s) => `<h3>${esc(t.top)}</h3><div class="fields">${['m1', 'm15', 'frame'].map((k) => `<label class="field"><span>${esc(t[k])}</span><input type="number" name="top_${k}" min="${MULT_MIN}" max="${TOP_MAX}" step="0.5" value="${s.premium[k]}" required></label>`).join('')}</div><p class="small muted">${esc(t.topNote)}</p>`;
+
 // /admin/printify
 export async function printifyPage(env, lang, url, { catalog, rates, ready, hooks }) {
   const t = tx(lang);
@@ -89,13 +91,14 @@ ${row(t.catalog, catalog ? `${lines.length} ${esc(t.products)} · ${variants} ${
 <form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="pricing-printify"><h2>${esc(t.factor)} · Printify</h2>
 <label class="field"><span>${esc(t.factorPy)} · ${esc(fill(t.range, { a: MULT_MIN, b: MULT_MAX }))}</span><span class="range-row"><input type="range" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${s.mult}" data-sync="mult" aria-label="${esc(t.factorPy)}"><input type="number" name="mult" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${s.mult}" required data-sync="mult"></span></label>
 <p class="small muted">${esc(t.factorGroup)}</p><div class="fields">${Object.keys(GROUPS).map((g) => `<label class="field"><span>${esc(GROUPS[g][lang] || GROUPS[g].en)}</span><input type="number" name="g_${g}" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${esc(cfg.groups?.[g] ?? '')}" placeholder="${s.mult}"></label>`).join('')}</div>
+${s.one ? topFields(t, s) : ''}
 <button class="btn gold">${esc(t.save)}</button></form></div>`;
   const list = lines.map((c) => {
     const l = LINES.find((x) => x.key === c.key);
     const days = c.delivery?.[land];
     const rows = c.variants.map((v) => {
       const ship = v.ship?.[land]?.[0];
-      const q = ship >= 0 ? quote({ cost: v.cost, ship, country: land, origin: c.provider.country, group: l?.group }, rates, s) : null;
+      const q = ship >= 0 ? quote({ cost: v.cost, ship, country: land, origin: c.provider.country, group: l?.group, canvas: l?.canvas, framed: l?.framed, long: longIn(v.title) }, rates, s) : null;
       return cells(t, v.title, money, eur, v.cost, ship ?? -1, q);
     }).join('');
     return `<details class="admin-card"><summary><b>${esc((l?.name?.[lang] || l?.name?.en) || c.title)}</b> <small class="muted">${esc(c.title)} · ${esc(c.provider.title)} · ${esc(c.provider.country || '')} · × ${multOf(s, l?.group)}</small></summary>
@@ -104,7 +107,7 @@ ${c.handling ? row(t.handling, `${esc(String(c.handling.value ?? c.handling))} $
 ${c.text?.length ? `<p class="small"><b>${esc(t.material)}:</b> ${c.text.slice(0, 6).map(esc).join(' · ')}</p>` : ''}
 <div class="table-wrap"><table class="admin-table stack">${tableHead(t, land)}<tbody>${rows}</tbody></table></div></details>`;
   }).join('');
-  return `<p class="note">${esc(t.priceNote)}</p>${status}${picker(t, '/admin/printify', land, landName)}
+  return `<p class="note">${esc(s.one ? t.one : t.priceNote)}</p>${status}${picker(t, '/admin/printify', land, landName)}
 <h2>Printify · ${esc(landName(land))}</h2>${list || `<p class="warn">${esc(t.none)}</p>`}<p><a class="btn ghost" href="/admin/produk">${esc(t.compare)}</a></p>`;
 }
 
@@ -125,6 +128,7 @@ ${row(t.catalog, pf ? `${pf.products?.length || 0} ${esc(t.products)} · ${varia
 <h3>${esc(t.service)}</h3><p class="small">${esc(t.pfService)}</p></div>
 <form class="admin-card" method="post" action="/admin/save"><input type="hidden" name="type" value="pricing-printful"><h2>${esc(t.factor)} · Printful</h2>
 <label class="field"><span>${esc(t.factorPf)} · ${esc(fill(t.range, { a: MULT_MIN, b: MULT_MAX }))}</span><span class="range-row"><input type="range" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${s.mult}" data-sync="pf" aria-label="${esc(t.factorPf)}"><input type="number" name="printful" min="${MULT_MIN}" max="${MULT_MAX}" step="0.1" value="${s.mult}" required data-sync="pf"></span></label>
+${s.one ? topFields(t, s) : ''}
 <button class="btn gold">${esc(t.save)}</button></form></div>`;
   const list = products.map((p) => {
     const kn = KIND_NAMES[p.kind]?.[lang] || KIND_NAMES[p.kind]?.en || p.category || p.type || '';
@@ -132,7 +136,7 @@ ${row(t.catalog, pf ? `${pf.products?.length || 0} ${esc(t.products)} · ${varia
     const days = p.ship?.[land]?.[1];
     const rows = p.variants.map((v) => {
       const ship = shipOf(p, v, land);
-      const q = inShop && ship >= 0 ? quote({ cost: v.price, ship, country: land, origin: ORIGIN, group: 'x' }, rates, s) : null;
+      const q = inShop && ship >= 0 ? quote({ cost: v.price, ship, country: land, origin: ORIGIN, group: 'x', canvas: /canvas/.test(p.kind), framed: /framed/.test(p.kind), long: longIn(v.size) }, rates, s) : null;
       const label = ([v.size, v.color].filter(Boolean).join(' / ') || v.name) + (ship >= 0 && shipExact(p, v, land) == null ? ' *' : '');
       return cells(t, label, money, eur, v.price, ship ?? -1, q);
     }).join('');
@@ -142,7 +146,7 @@ ${row(t.catalog, pf ? `${pf.products?.length || 0} ${esc(t.products)} · ${varia
 ${p.text?.length ? `<p class="small"><b>${esc(t.material)}:</b> ${p.text.slice(0, 6).map(esc).join(' · ')}</p>` : ''}
 <div class="table-wrap"><table class="admin-table stack">${tableHead(t, land)}<tbody>${rows}</tbody></table></div></details>`;
   }).join('');
-  return `<p class="note">${esc(t.priceNote)}</p>${status}${picker(t, '/admin/printful', land, landName, !allProducts)}
+  return `<p class="note">${esc(s.one ? t.one : t.priceNote)}</p>${status}${picker(t, '/admin/printful', land, landName, !allProducts)}
 <h2>Printful · ${esc(landName(land))}</h2>${list || `<p class="warn">${esc(t.none)}</p>`}<p><a class="btn ghost" href="/admin/produk">${esc(t.compare)}</a></p>`;
 }
 

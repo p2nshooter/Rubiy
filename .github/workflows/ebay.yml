@@ -7,9 +7,9 @@ on:
     - cron: "23 * * * *"
   push:
     branches: [main]
-    paths: [".github/workflows/ebay.yml", "studio/ebay.mjs", "studio/ebay-siap.mjs", "studio/ebay-iklan.mjs", "src/ebay-us.js", "studio/websites.mjs"]
+    paths: [".github/workflows/ebay.yml", "studio/ebay.mjs", "studio/ebay-siap.mjs", "studio/ebay-iklan.mjs", "studio/ebay-printful.mjs", "src/ebay-us.js", "studio/websites.mjs"]
   pull_request:
-    paths: [".github/workflows/ebay.yml", "studio/ebay.mjs", "studio/ebay-siap.mjs", "studio/ebay-iklan.mjs", "src/ebay-us.js", "studio/websites.mjs"]
+    paths: [".github/workflows/ebay.yml", "studio/ebay.mjs", "studio/ebay-siap.mjs", "studio/ebay-iklan.mjs", "studio/ebay-printful.mjs", "src/ebay-us.js", "studio/websites.mjs"]
 permissions:
   contents: read
 concurrency:
@@ -47,7 +47,7 @@ jobs:
     needs: stores
     if: always()
     runs-on: ubuntu-latest
-    timeout-minutes: 65
+    timeout-minutes: 90
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
@@ -62,5 +62,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - run: npm ci --no-audit --no-fund
       - name: Ads (drafts at eBay, free ones only)
         run: node studio/ebay-iklan.mjs
+      - name: Designs in Printful (products only, no orders)
+        if: always()
+        run: node studio/ebay-printful.mjs
