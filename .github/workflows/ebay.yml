@@ -7,9 +7,9 @@ on:
     - cron: "23 * * * *"
   push:
     branches: [main]
-    paths: [".github/workflows/ebay.yml", "studio/ebay.mjs", "studio/ebay-siap.mjs", "studio/ebay-iklan.mjs", "studio/ebay-printful.mjs", "src/ebay-us.js", "studio/websites.mjs"]
+    paths: [".github/workflows/ebay.yml", "studio/ebay.mjs", "studio/ebay-siap.mjs", "studio/ebay-iklan.mjs", "studio/ebay-printful.mjs", "src/ebay-us.js", "studio/websites.mjs", "studio/uji-situs.mjs"]
   pull_request:
-    paths: [".github/workflows/ebay.yml", "studio/ebay.mjs", "studio/ebay-siap.mjs", "studio/ebay-iklan.mjs", "studio/ebay-printful.mjs", "src/ebay-us.js", "studio/websites.mjs"]
+    paths: [".github/workflows/ebay.yml", "studio/ebay.mjs", "studio/ebay-siap.mjs", "studio/ebay-iklan.mjs", "studio/ebay-printful.mjs", "src/ebay-us.js", "studio/websites.mjs", "studio/uji-situs.mjs"]
 permissions:
   contents: read
 concurrency:
@@ -18,7 +18,7 @@ concurrency:
 jobs:
   stores:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       CLOUDFLARE_API_KEY: ${{ secrets.CLOUDFLARE_API_KEY }}
