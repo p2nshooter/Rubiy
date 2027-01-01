@@ -3,7 +3,7 @@
 // POST = an eBay user closed their account. Rubiy stores no buyer data (only the owner's own token, below), so there is nothing to delete: the notice is
 // acknowledged and only its id is logged (no name, no user id). Before any buyer data is ever stored: check the
 // x-ebay-signature header here and delete that user's data.
-import { json, hex, enc, same } from './util.js';
+import { json, hex, enc, same, esc } from './util.js';
 import { getJSON, putJSON } from './store.js';
 
 export const EBAY_PATH = '/api/ebay/account-deletion';
@@ -48,14 +48,43 @@ const page = (title, text, status = 200, link = '<a href="/en">Back to rubiy.de<
 
 export const ebayDeclined = () => page('eBay access declined', 'Nothing was connected. You can close this page.');
 
+// Read-only: the newest orders, shown to the owner and not stored; no buyer data is shown.
+async function orders(env, mode, saved) {
+  const k = keys(env, mode), api = SITES[mode].api;
+  const t = await (await fetch(`${api}/identity/v1/oauth2/token`, {
+    method: 'POST',
+    headers: { authorization: `Basic ${btoa(`${k.id}:${k.secret}`)}`, 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: saved.refresh_token, scope: SCOPES }),
+  })).json();
+  if (!t.access_token) throw new Error(t.error || 'no token');
+  const r = await fetch(`${api}/sell/fulfillment/v1/order?limit=20`, { headers: { authorization: `Bearer ${t.access_token}` } });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return (await r.json()).orders || [];
+}
+
+async function ordersPage(env, mode) {
+  const back = '<a href="/admin/ebay">Back</a>';
+  const saved = await getJSON(env.DATA, tokenFile(mode));
+  if (!saved || !keys(env, mode)) return page('eBay orders', `${mode} is not connected.`, 409, back);
+  try {
+    const rows = (await orders(env, mode, saved)).map((o) => esc([o.creationDate?.slice(0, 10), o.orderId, `${o.pricingSummary?.total?.value} ${o.pricingSummary?.total?.currency}`, o.orderFulfillmentStatus,
+      (o.lineItems || []).map((l) => `${l.quantity}× ${l.title}`).join(', ')].join(' · ')));
+    return page(`eBay orders (${mode})`, rows.join('<br><br>') || 'No orders in the last 90 days.', 200, back);
+  } catch (e) {
+    return page('eBay orders', `eBay did not answer (${esc(e.message)}). If this stays, connect again.`, 502, back);
+  }
+}
+
 // Behind the admin sign-in. Without ?env= the status, with it the way to eBay's consent page.
 export async function ebayAdmin(url, env) {
+  const list = url.searchParams.get('orders') || '';
+  if (Object.hasOwn(SITES, list)) return ordersPage(env, list);
   const mode = url.searchParams.get('env') || '';
   if (!Object.hasOwn(SITES, mode)) {
     const rows = await Promise.all(Object.keys(SITES).map(async (m) => {
       const t = await getJSON(env.DATA, tokenFile(m));
       const s = !keys(env, m) ? 'keys missing' : t ? `connected since ${t.connected.slice(0, 10)}` : 'not connected';
-      return `<b>${m}</b>: ${s} · <a href="/admin/ebay?env=${m}">connect</a>`;
+      return `<b>${m}</b>: ${s} · <a href="/admin/ebay?env=${m}">connect</a>${t ? ` · <a href="/admin/ebay?orders=${m}">orders</a>` : ''}`;
     }));
     return page('eBay', rows.join('<br><br>'), 200, '<a href="/admin">Back to admin</a>');
   }

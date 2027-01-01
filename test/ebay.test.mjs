@@ -44,3 +44,16 @@ test('eBay OAuth: only a state from the admin is exchanged, once; the refresh to
   assert.equal(JSON.parse(mem.get('private/ebay-sandbox.json')).refresh_token, 'r1');
   assert.equal((await ebayCallback(back, e)).status, 400);
 });
+
+test('eBay orders: read with a fresh token, escaped, nothing stored', async () => {
+  const mem = new Map([['private/ebay-sandbox.json', JSON.stringify({ refresh_token: 'r1', connected: '2027-01-01T00:00:00Z' })]]);
+  const DATA = { get: async (k) => (mem.has(k) ? { json: async () => JSON.parse(mem.get(k)), text: async () => mem.get(k) } : null), put: async (k, v) => void mem.set(k, v) };
+  const e = { DATA, EBAY_CLIENT_ID_SANDBOX: 'id', EBAY_CLIENT_SECRET_SANDBOX: 'sec', EBAY_RUNAME_SANDBOX: 'ru' };
+  const real = globalThis.fetch;
+  globalThis.fetch = async (u) => Response.json(String(u).includes('/token') ? { access_token: 'a' } : { orders: [{ orderId: 'O-1', lineItems: [{ title: '<x>', quantity: 1 }] }] });
+  try {
+    const t = await (await ebayAdmin(new URL('https://rubiy.de/admin/ebay?orders=sandbox'), e)).text();
+    assert.ok(t.includes('O-1') && t.includes('&lt;x&gt;'));
+    assert.equal(mem.size, 1);
+  } finally { globalThis.fetch = real; }
+});

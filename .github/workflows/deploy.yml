@@ -31,6 +31,24 @@ jobs:
           echo "printify http: $C shops: $(jq -c '[.[]? | .title]' /tmp/pf.json 2>/dev/null)"
           Q=$(curl -sS -u "$(clean "$PP_ID"):$(clean "$PP_SECRET")" -d grant_type=client_credentials https://api-m.paypal.com/v1/oauth2/token)
           echo "paypal live oauth: $(echo "$Q" | jq -c '{ok: (.access_token != null), error: .error}')"
+      - name: Check eBay keys (values never printed)
+        continue-on-error: true
+        env:
+          PID: ${{ secrets.EBAY_CLIENT_ID_PRODUCTION }}
+          PSEC: ${{ secrets.EBAY_CLIENT_SECRET_PRODUCTION }}
+          PRU: ${{ secrets.EBAY_RUNAME }}
+          SID: ${{ secrets.EBAY_CLIENT_ID_SANDBOX }}
+          SSEC: ${{ secrets.EBAY_CLIENT_SECRET_SANDBOX }}
+          SRU: ${{ secrets.EBAY_RUNAME_SANDBOX }}
+        run: |
+          clean() { printf %s "$1" | tr -d '[:space:]'; }
+          check() {
+            R=$(clean "$5"); S=ok; [[ "$R" == http* || "$R" != *-*-*-* ]] && S=WRONG_SHAPE
+            Q=$(curl -sS -u "$(clean "$3"):$(clean "$4")" -d grant_type=client_credentials --data-urlencode scope=https://api.ebay.com/oauth/api_scope "$2/identity/v1/oauth2/token")
+            echo "ebay-check $1 keys: $(echo "$Q" | jq -c '{ok: (.access_token != null), error: .error}') runame: $S"
+          }
+          check production https://api.ebay.com "$PID" "$PSEC" "$PRU"
+          check sandbox https://api.sandbox.ebay.com "$SID" "$SSEC" "$SRU"
       - name: Detect Cloudflare auth
         env:
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
