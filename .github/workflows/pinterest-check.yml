@@ -1,0 +1,35 @@
+name: Pinterest check (temporary)
+on:
+  push:
+    branches: [claude/pinterest-check]
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Token, account and boards (read only, no secret or token printed)
+        env:
+          ID: ${{ secrets.PINTEREST_APP_ID }}
+          SECRET: ${{ secrets.PINTEREST_APP_SECRET }}
+        run: |
+          clean() { printf %s "$1" | tr -d '[:space:]'; }
+          API=https://api.pinterest.com/v5
+          get_token() {
+            curl -sS -o /tmp/t -w '%{http_code}' -u "$(clean "$ID"):$(clean "$SECRET")" --data-urlencode grant_type=client_credentials --data-urlencode "scope=$1" "$API/oauth/token"
+          }
+          for SC in boards:read,boards:write,pins:read,pins:write,user_accounts:read boards:read,boards:write,pins:read,pins:write; do
+            C=$(get_token "$SC")
+            T=$(jq -r '.access_token // empty' /tmp/t)
+            [ -n "$T" ] && echo "::add-mask::$T"
+            echo "token http $C: $(jq -c 'del(.access_token, .refresh_token)' /tmp/t)"
+            [ -n "$T" ] && break
+          done
+          [ -n "$T" ] || exit 0
+          C=$(curl -sS -D /tmp/h -o /tmp/b -w '%{http_code}' -H "Authorization: Bearer $T" "$API/user_account")
+          echo "account http $C: $(jq -c '{username, account_type, business_name, board_count, pin_count, follower_count, monthly_views, code, message}' /tmp/b)"
+          grep -i '^x-ratelimit' /tmp/h || true
+          C=$(curl -sS -D /tmp/h -o /tmp/b -w '%{http_code}' -H "Authorization: Bearer $T" "$API/boards?page_size=100")
+          echo "boards http $C: $(jq -c '{n: (.items | length), code, message}' /tmp/b)"
+          jq -r '.items[]? | "BOARD \(.id) | \(.name) | \(.privacy) | pins \(.pin_count)"' /tmp/b
+          grep -i '^x-ratelimit' /tmp/h || true
