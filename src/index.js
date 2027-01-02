@@ -24,7 +24,7 @@ import * as M from './member.js';
 import { chat } from './chat.js';
 import { ebayDeletion, ebayCallback, ebayDeclined, EBAY_PATH } from './ebay.js';
 import { buildKB } from './kb.js';
-import { autopostTick, socialImage } from './autopost.js';
+import { autopostTick, pinCallback, socialImage } from './autopost.js';
 import * as PP from './partner-pages.js';
 import { partnerApi } from './partner.js';
 import { shopApi } from './brand-partner.js';
@@ -291,6 +291,8 @@ async function handle(request, env) {
   if (slug === 'cdn') return fetch(request); // never ours: the pictures' own address (deploy.yml also keeps it off this Worker)
   if (slug && slug !== 'www') return brandShop(request, env, url, slug);
   if (path === '/ebay/declined') return ebayDeclined();
+  // Pinterest's consent page comes back here (src/autopost.js checks the state the owner's button made)
+  if (!env.BRAND && path === '/pinterest/callback') return new Response(null, { status: 303, headers: { location: `/admin/autopost?m=${encodeURIComponent(await pinCallback(env, url))}`, 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' } });
   const pic = !env.BRAND && path.match(/^\/social\/([a-z-]+-\d{2,4})\.jpg$/); // pictures the social networks fetch (src/autopost.js)
   if (pic) return socialImage(env, pic[1]);
   if (!env.BRAND) { const a = await arah(request, path, split(path).rest); if (a) return a; }

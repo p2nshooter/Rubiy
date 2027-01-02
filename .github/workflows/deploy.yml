@@ -167,6 +167,9 @@ jobs:
           THREADS_TOKEN: ${{ secrets.RUBIY_THREADS_TOKEN }}
           IG_TOKEN: ${{ secrets.RUBIY_IG_TOKEN }}
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+          PINTEREST_ACCESS_TOKEN: ${{ secrets.PINTEREST_ACCESS_TOKEN || secrets.RUBIY_PINTEREST_ACCESS_TOKEN || secrets.PINTEREST_TOKEN }}
+          PINTEREST_APP_ID: ${{ secrets.PINTEREST_APP_ID || secrets.RUBIY_PINTEREST_APP_ID }}
+          PINTEREST_APP_SECRET: ${{ secrets.PINTEREST_APP_SECRET || secrets.RUBIY_PINTEREST_APP_SECRET || secrets.PINTEREST_SECRET_ID || secrets.PINTEREST_APP_SECRET_KEY || secrets.PINTEREST_SECRET_KEY || secrets.PINTEREST_SECRET }}
           EBAY_CLIENT_ID_PRODUCTION: ${{ secrets.EBAY_CLIENT_ID_PRODUCTION }}
           EBAY_CLIENT_SECRET_PRODUCTION: ${{ secrets.EBAY_CLIENT_SECRET_PRODUCTION }}
           EBAY_RUNAME: ${{ secrets.EBAY_RUNAME }}
@@ -186,7 +189,7 @@ jobs:
           add ADMIN_EMAIL "$(clean "$ADMIN_EMAIL")"
           add ADMIN_PASSWORD "$ADMIN_PASSWORD"
           add AI_POOL "$AI_POOL"
-          for K in THREADS_TOKEN IG_TOKEN BUFFER_API_KEY; do add "$K" "$(clean "${!K}")"; done
+          for K in THREADS_TOKEN IG_TOKEN BUFFER_API_KEY PINTEREST_ACCESS_TOKEN PINTEREST_APP_ID PINTEREST_APP_SECRET; do add "$K" "$(clean "${!K}")"; done
           add EBAY_VERIFICATION_TOKEN "$(clean "$EBAY_TOKEN")"
           for K in EBAY_CLIENT_ID_PRODUCTION EBAY_CLIENT_SECRET_PRODUCTION EBAY_RUNAME EBAY_CLIENT_ID_SANDBOX EBAY_CLIENT_SECRET_SANDBOX EBAY_RUNAME_SANDBOX; do add "$K" "$(clean "${!K}")"; done
           # Keys the Worker needs that nobody has to type: created once, then kept (order links stay valid).
